@@ -125,7 +125,11 @@ const SCORE_MATRIX_METRICS=[
  {key:'lipdockq',label:'LIpDockQ',get:p=>Number.isFinite(p.lipdockq)?p.lipdockq:null,tip:'LIpDockQ=pDockQ 公式仅计 cLIR 对（LIVIA 口径）'},
  {key:'lipdockq2',label:'LIpDockQ2',get:p=>Number.isFinite(p.lipdockq2)?p.lipdockq2:null,tip:'LIpDockQ2=pDockQ2 公式仅计 cLIR 对（LIVIA 口径）'},
  {key:'ilia',label:'iLIA',get:p=>Number.isFinite(p.ilia)?p.ilia:null,tip:'iLIA=√(LIA×cLIA)：LIA=双向 PAE≤12 Å 格计数和、cLIA 再限接触格（LIVIA 口径，界面面积量纲非 0-1 分数）',relative:true},
- {key:'ilisa',label:'iLISA',get:p=>Number.isFinite(p.ilisa)?p.ilisa:null,tip:'iLISA=iLIS×iLIA：置信按界面面积加权（LIVIA 口径，非亲和度量纲）',relative:true}];
+ {key:'ilisa',label:'iLISA',get:p=>Number.isFinite(p.ilisa)?p.ilisa:null,tip:'iLISA=iLIS×iLIA：置信按界面面积加权（LIVIA 口径，非亲和度量纲）',relative:true},
+ {key:'pdockq',label:'pDockQ',get:p=>Number.isFinite(p.pdockq)?p.pdockq:null,tip:'pDockQ=界面残基 ⟨pLDDT⟩×log₁₀接触数 sigmoid（Bryant et al. 2022，纯几何界面、无 PAE）'},
+ {key:'pdockq2',label:'pDockQ2',get:p=>Number.isFinite(p.pdockq2)?p.pdockq2:null,tip:'pDockQ2=逐方向接触格 pLDDT×PAE 衰减 sigmoid、两方向最大（Zhu et al. 2023，Cα 界面）'},
+ {key:'lir',label:'LIR',get:p=>Array.isArray(p.lir)&&p.lir.every(Number.isFinite)?p.lir[0]+p.lir[1]:null,tip:'LIR 残基计数（两链合计；LIVIA 表 LIR(A/B) 合并口径）',relative:true},
+ {key:'clir',label:'cLIR',get:p=>Array.isArray(p.clir)&&p.clir.every(Number.isFinite)?p.clir[0]+p.clir[1]:null,tip:'cLIR 接触残基计数（两链合计；Cα≤8 Å 接触且 PAE≤12 Å）',relative:true}];
 function scoreMatrixGridHtml(job,result){
   // LIVIA universal Score Matrix convention: lower-left/upper-right triangles carry
   // independently selectable metrics (Oranges/Greens by value); the diagonal reuses the
@@ -149,7 +153,7 @@ function scoreMatrixGridHtml(job,result){
     const def=c.def,tint=i>j?'226,135,67':'96,168,122';
     const alpha=v==null?null:(def.relative?(vmax[def.key]>0?0.12+0.7*v/vmax[def.key]:0):0.12+0.7*Math.max(0,Math.min(1,v)));
     return `<div class="score-cell" data-cell="${i}-${j}" style="${alpha!=null?`background:rgba(${tint},${alpha.toFixed(2)})`:''}${v==null?';color:#8e9ca6':''}" title="链 ${escapeHTML(a)}×${escapeHTML(b)} · ${def.label}（${i>j?'下':'上'}三角）：${v!=null?`${def.tip} · 值 ${def.relative?v.toFixed(1):v.toFixed(2)}`:'该链对无此分数，不猜测'}">${v!=null?(def.relative?v.toFixed(1):v.toFixed(2)):'—'}</div>`;};
-  return `<div id="score-matrix-body">${`<div id="score-matrix-grid" style="display:grid;grid-template-columns:1.5em repeat(${chains.length},minmax(2.9em,1fr));gap:2px;font-size:11.5px;text-align:center"><div></div>${chains.map((c,i)=>`<div class="score-head" style="font-weight:600;color:#5f7a6e">${escapeHTML(id(c,i))}</div>`).join('')}${chains.map((c,i)=>`<div class="score-head" style="font-weight:600;color:#5f7a6e">${escapeHTML(id(c,i))}</div>${chains.map((_,j)=>cell(i,j)).join('')}`).join('')}</div>`}<div class="score-matrix-legend" style="margin-top:5px;font-size:11px;color:#7a8a7f">下三角 ${ll.label}（橙） · 上三角 ${ur.label}（绿） · 对角线 链内 LIS · 值越大越可信，缺失为 — 不猜测${(ll.relative||ur.relative)?' · 面积量纲（iLIA/iLISA）按矩阵内相对值着色':''}${trunc?` · 共 ${all.length} 链仅显示前 8`:''}</div></div>`;
+  return `<div id="score-matrix-body">${`<div id="score-matrix-grid" style="display:grid;grid-template-columns:1.5em repeat(${chains.length},minmax(2.9em,1fr));gap:2px;font-size:11.5px;text-align:center"><div></div>${chains.map((c,i)=>`<div class="score-head" style="font-weight:600;color:#5f7a6e">${escapeHTML(id(c,i))}</div>`).join('')}${chains.map((c,i)=>`<div class="score-head" style="font-weight:600;color:#5f7a6e">${escapeHTML(id(c,i))}</div>${chains.map((_,j)=>cell(i,j)).join('')}`).join('')}</div>`}<div class="score-matrix-legend" style="margin-top:5px;font-size:11px;color:#7a8a7f">下三角 ${ll.label}（橙） · 上三角 ${ur.label}（绿） · 对角线 链内 LIS · 值越大越可信，缺失为 — 不猜测${(ll.relative||ur.relative)?' · 计数/面积量纲（iLIA/iLISA/LIR/cLIR）按矩阵内相对值着色':''}${trunc?` · 共 ${all.length} 链仅显示前 8`:''}</div></div>`;
 }
 function renderScoreMatrix(job,result){
   const defs=SCORE_MATRIX_METRICS;

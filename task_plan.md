@@ -612,3 +612,11 @@ LIVIA universal 的 Score Matrix：下/上三角独立选分数。设计决策�
 1. [完成] tests/browser_pae_lazy.cjs：fixture 增 ilia/ilisa + 默认 iLISA 逐格断言 + 相对着色 alpha 断言 + ipsae/lis/ilia/actifptm 切换链，checks 数不变 23。
 2. [完成] web/app.js：SCORE_MATRIX_METRICS 增 ilia/ilisa（relative）、默认 UR=ilisa、grid 预扫+vmax 重构、tooltip/图例修正。
 3. [完成] 验证链：pae_lazy 23/23 绿×2、ranked 36/36 回归、npm run check 过、SEC-GREP CLEAN、README 修正 + 双 ledger。后端零触碰。
+
+## 2026-11-09 持续迭代：分数矩阵指标全量对齐（#45）
+
+补齐 LIVIA pairs 表 14 指标中可得的全集：+pDockQ/pDockQ2（0-1 直接着色）+LIR/cLIR 两链合计计数（relative 相对着色）= 13 项，唯 pair 级 ipTM 无引擎数据源、README 如实注明不虚构。
+
+1. [完成] tests/browser_pae_lazy.cjs：fixture 增 pdockq/pdockq2/lir/clir + pdockq 部分缺失对断言 + lir/clir 计数逐格断言 + 图例注记断言。
+2. [完成] web/app.js：SCORE_MATRIX_METRICS +4 定义、图例注记扩展。
+3. [完成] 验证链：pae_lazy 23/23 绿×2、ranked 36/36、node --check 过、SEC-GREP 0 命中、README + 双 ledger。后端零触碰。

@@ -143,7 +143,7 @@ async function hover(page,y,x){const canvas=page.locator('#pae-canvas'),box=awai
  assert.equal(await page.locator('.analysis-panel:not(.pae-panel) .intra-lis-chart').count(),0);
  checks.push('Per-residue intra-chain LIS series (LIVIA dimer/universal: same-chain symmetrized PAE, <=12 A gate, /(chain length-1) denominator, cross-chain PAE excluded, single-residue chain scores 0) renders a per-chain chart beside pLDDT only for aligned inline matrices; misaligned, non-square, artifact-token or PAE-less results render none');
  // Chain-pair score matrix (LIVIA universal Score Matrix convention: lower-left and upper-right triangles independently selectable, Oranges/Greens colormaps; diagonal = intra-chain LIS from the series above).
- await mount(page,{chains:[{id:'A',sequence:'CD'},{id:'B',sequence:'EF'},{id:'C',sequence:'G'}],result:{pae:[[0,4,30,30,30],[6,0,30,30,30],[30,30,0,8,30],[30,30,12,0,30],[30,30,30,30,0]],maxPae:30,chainPtm:[0.6,0.7,0.5],chainIptm:[0.55,0.62,0.4],interfacePae:[{a:'A',b:'B',mean:3},{a:'A',b:'C',mean:20},{a:'B',b:'C',mean:11}],ipSae:[{a:'A',b:'B',value:0.72},{a:'A',b:'C',value:0.35},{a:'B',b:'C',value:0.55}],interfaceScores:[{a:'A',b:'B',lis:0.8,clis:0.45,ilis:0.6,ilia:20.8,ilisa:12.48,actifptm:0.65,lipdockq:0.4},{a:'A',b:'C',lis:0.2,clis:0.1,ilis:0.14,ilia:4,ilisa:0.56},{a:'B',b:'C',lis:0.5,clis:0.2,ilis:0.32,ilia:9,ilisa:2.88}],structureUrl:base+'/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[{aa:'C',chain:'A',residueNumber:1},{aa:'D',chain:'A',residueNumber:2},{aa:'E',chain:'B',residueNumber:1},{aa:'F',chain:'B',residueNumber:2},{aa:'G',chain:'C',residueNumber:1}]}});
+ await mount(page,{chains:[{id:'A',sequence:'CD'},{id:'B',sequence:'EF'},{id:'C',sequence:'G'}],result:{pae:[[0,4,30,30,30],[6,0,30,30,30],[30,30,0,8,30],[30,30,12,0,30],[30,30,30,30,0]],maxPae:30,chainPtm:[0.6,0.7,0.5],chainIptm:[0.55,0.62,0.4],interfacePae:[{a:'A',b:'B',mean:3},{a:'A',b:'C',mean:20},{a:'B',b:'C',mean:11}],ipSae:[{a:'A',b:'B',value:0.72},{a:'A',b:'C',value:0.35},{a:'B',b:'C',value:0.55}],interfaceScores:[{a:'A',b:'B',lis:0.8,clis:0.45,ilis:0.6,ilia:20.8,ilisa:12.48,actifptm:0.65,lipdockq:0.4,pdockq:0.52,pdockq2:0.61,lir:[6,4],clir:[3,2]},{a:'A',b:'C',lis:0.2,clis:0.1,ilis:0.14,ilia:4,ilisa:0.56,lir:[2,1],clir:[1,1]},{a:'B',b:'C',lis:0.5,clis:0.2,ilis:0.32,ilia:9,ilisa:2.88,lir:[4,2],clir:[2,1]}],structureUrl:base+'/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[{aa:'C',chain:'A',residueNumber:1},{aa:'D',chain:'A',residueNumber:2},{aa:'E',chain:'B',residueNumber:1},{aa:'F',chain:'B',residueNumber:2},{aa:'G',chain:'C',residueNumber:1}]}});
  await page.waitForSelector('.chain-conf-panel .score-matrix');
  assert.equal(await page.locator('.score-matrix .score-cell').count(),9);
  const cellText=sel=>page.locator(`.score-matrix [data-cell="${sel}"]`).textContent();
@@ -161,6 +161,13 @@ async function hover(page,y,x){const canvas=page.locator('#pae-canvas'),box=awai
  assert.equal(await cellText('1-0'),'0.80');
  await page.selectOption('#score-matrix-ll','ilia');
  assert.equal(await cellText('1-0'),'20.8');
+ await page.selectOption('#score-matrix-ll','pdockq');
+ assert.equal(await cellText('1-0'),'0.52');assert.equal(await cellText('2-0'),'—');assert.equal(await cellText('2-1'),'—');
+ await page.selectOption('#score-matrix-ll','lir');
+ assert.equal(await cellText('1-0'),'10.0');assert.equal(await cellText('2-0'),'3.0');assert.equal(await cellText('2-1'),'6.0');
+ assert.match(await page.locator('.score-matrix').textContent(),/LIR\/cLIR/);
+ await page.selectOption('#score-matrix-ur','clir');
+ assert.equal(await cellText('0-1'),'5.0');assert.equal(await cellText('0-2'),'2.0');assert.equal(await cellText('1-2'),'3.0');
  await page.selectOption('#score-matrix-ur','actifptm');
  assert.equal(await cellText('0-1'),'0.65');assert.equal(await cellText('0-2'),'—');assert.equal(await cellText('1-2'),'—');
  await mount(page,{chains:[{id:'A',sequence:'CD'}],result:{interfaceScores:[{a:'A',b:'A',lis:0.5,clis:0.3,ilis:0.4}],structureUrl:base+'/structure',provenance:{mode:'reference'}}});

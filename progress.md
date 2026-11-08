@@ -329,3 +329,9 @@
 - **事实修正**：核证时发现后端 #33（commit 31eec39）起就计算 lia/clia/ilia/ilisa 且 #39 CSV 已导出、job-r fixture 已带——#43 我写的「iLISA 本工具未计算、以 ipSAE 代替」是**事实错误**（tooltip+README 已带出）。本迭代补齐矩阵选项并同步修正三处表述（矩阵 tooltip、README、图例）。
 - 实现：前端-only。SCORE_MATRIX_METRICS 增 ilia/ilisa（relative:true——面积量纲非 0-1，按当前矩阵该分数非空格最大值归一着色 0.12+0.7·v/vmax，文本 toFixed(1) 与 LIVIA CSV 同式）；默认上三角 ipsae→ilisa（LIVIA 默认 iLIS/iLISA 完整对齐）；scoreMatrixGridHtml 重构为预扫 grid+vmax 再渲染（着色归一与文本格式解耦）；图例与 tooltip 注明面积量纲相对着色。
 - 验证：TDD 红→绿。fixture 增 ilia/ilisa（A-B 20.8/12.48、A-C 4/0.56、B-C 9/2.88）：默认上三角 iLISA 逐格断言（12.5/0.6/2.9）、相对着色 alpha 断言（0.82= vmax 格、0.15=0.56/12.48 格）、UR 切 ipsae→0.72/0.35/0.55、LL 切 lis→0.80、LL 切 ilia→20.8、actifptm 缺失对 '—'、单链负例。pae_lazy 23/23 绿×2、ranked 36/36 回归绿（job-r 自带 lia 族默认渲染 iLISA 上三角）、npm run check 过、后端零触碰。SEC-GREP CLEAN（本 diff 无命中）。English commit: feat: score matrix ilia ilisa options。
+
+### 2026-11-09 迭代 #45：分数矩阵指标全量对齐（feat: score matrix full metric parity）
+
+- 源（双源核证，均在手）：LIVIA dimer.html pairs 表头（line 198：iLIS/iLISA/ipSAE/actifpTM/ipTM/LIS/cLIS/pDockQ/LIpDockQ/pDockQ2/LIpDockQ2/iLIA/LIR(A/B)/cLIR(A/B) 14 列）+ about.html Score Matrix 特性（三角可选指标含 pDockQ/pDockQ2/LIR/cLIR）。本工具唯一不可得的 pair 级 ipTM（需引擎逐对输出）如实注明、不虚构。
+- 实现：前端-only。SCORE_MATRIX_METRICS 增 4 项：pdockq/pdockq2（0-1 分数，直接着色）、lir/clir（两链合计计数，relative:true 相对着色）；图例相对着色注记扩为「计数/面积量纲（iLIA/iLISA/LIR/cLIR）」。合计 13 项指标 = LIVIA 除 pair 级 ipTM 外全量。
+- 验证：TDD 红→绿。fixture 增 pdockq:0.52/pdockq2:0.61/lir[6,4]/clir[3,2] 等：LL 切 pdockq→(1,0)=0.52、无分数对 (2,0)/(2,1)='—'；LL 切 lir→10.0/3.0/6.0 + 图例 /LIR\/cLIR/；UR 切 clir→5.0/2.0/3.0；actifptm 缺失链复验。pae_lazy 23/23 绿×2、ranked 36/36 回归、node --check 过、SEC-GREP 0 命中、后端零触碰。English commit: feat: score matrix full metric parity。
