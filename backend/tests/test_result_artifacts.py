@@ -227,7 +227,8 @@ class ResultArtifactsTests(unittest.TestCase):
                                             'clia': 2, 'ilia': 3.5, 'ilisa': 2.47,
                                             'lir': [3, 2], 'clir': [1, 1],
                                             'lirRanges': [[[0, 2]], [[3, 4]]],
-                                            'clirRanges': [[[0, 0]], [[3, 3]]]}])
+                                            'clirRanges': [[[0, 0]], [[3, 3]]],
+                                            'lipdockqn': 1}])
         # Same confident PAE block with no pair within 8 A: LIS stays but the
         # geometric mean forces iLIS to 0 - the false-positive class LIVIA
         # zeroes out (confident but physically distant).
@@ -300,7 +301,8 @@ class ResultArtifactsTests(unittest.TestCase):
                                                        'clia': 2, 'ilia': 2.0, 'ilisa': 1.5,
                                                        'lir': [1, 1], 'clir': [1, 1],
                                                        'lirRanges': [[[0, 0]], [[1, 1]]],
-                                                       'clirRanges': [[[0, 0]], [[1, 1]]]}])
+                                                       'clirRanges': [[[0, 0]], [[1, 1]]],
+                                                       'lipdockqn': 1}])
         # Row count differing from residues, or a token-kind axis where a
         # residue can span tokens, never guesses a join.
         for bad in ({'residues': payload['residues'][:1]}, {'residues': payload['residues'] + [None]}):
@@ -375,6 +377,79 @@ class ResultArtifactsTests(unittest.TestCase):
         scores = parsers.interface_contacts(matrix, partial)['scores']
         self.assertNotIn('lipLddt', scores[0])
         self.assertNotIn('clipLddt', scores[0])
+
+    def test_interface_scores_carry_lipdockq_family(self):
+        # LIpDockQ / LIpDockQ2 (LIVIA, Kim & Perrimon 2026): the pDockQ /
+        # pDockQ2 formulas restricted to cLIR-qualifying pair cells -- a
+        # contacted cell (C-alpha <= 8 A) with PAE <= 12 A in EITHER
+        # direction (either_contact in flyark's lis.py), so contacts the
+        # PAE does not support no longer count. N counts cells once, not
+        # per direction; LIpDockQ averages cLIpLDDT weighted by per-side
+        # cLIR counts; LIpDockQ2 keeps pDockQ2's per-direction
+        # decay-x-pLDDT cell means and reports their two-value mean.
+        residues = [{'chain': 'A', 'x': 0.0, 'y': 0.0, 'z': 0.0, 'plddt': 90.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 10.0, 'z': 0.0, 'plddt': 80.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 20.0, 'z': 0.0, 'plddt': 70.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 60.0, 'z': 0.0, 'plddt': 60.0},
+                    {'chain': 'B', 'x': 5.0, 'y': 5.0, 'z': 0.0, 'plddt': 85.0},
+                    {'chain': 'B', 'x': 50.0, 'y': 0.0, 'z': 0.0, 'plddt': 55.0}]
+        matrix = [[0, 0, 0, 0, 2, 30],
+                  [0, 0, 0, 0, 10, 20],
+                  [0, 0, 0, 0, 13, 11],
+                  [0, 0, 0, 0, 30, 1],
+                  [2, 10, 13, 30, 0, 0],
+                  [30, 20, 11, 1, 0, 0]]
+        # Close cells (A0,B4) PAE 2/2 and (A1,B4) PAE 10/10 both qualify:
+        # N=2; cLIpLDDT (85,85) weighted by cLIR counts (2,1) stays 85.0.
+        scores = parsers.interface_contacts(matrix, residues)['scores']
+        self.assertEqual(scores[0]['lipdockqn'], 2)
+        self.assertEqual(scores[0]['lipdockq'], 0.019)
+        self.assertEqual(scores[0]['lipdockq2'], 0.208)
+        # One-directional confidence still qualifies the cell (either
+        # direction, not both): B-side decay now reads the 30 A value.
+        asymmetric = [[0, 0, 0, 0, 2, 30],
+                      [0, 0, 0, 0, 10, 20],
+                      [0, 0, 0, 0, 13, 11],
+                      [0, 0, 0, 0, 30, 1],
+                      [30, 10, 13, 30, 0, 0],
+                      [30, 20, 11, 1, 0, 0]]
+        scores = parsers.interface_contacts(asymmetric, residues)['scores']
+        self.assertEqual(scores[0]['lipdockqn'], 2)
+        self.assertEqual(scores[0]['lipdockq'], 0.019)
+        self.assertEqual(scores[0]['lipdockq2'], 0.114)
+        # A cLIR residue without pLDDT voids LIpDockQ (no guessed mean)
+        # but LIpDockQ2 keeps the per-direction valid-cell masking: the
+        # A direction falls back to its one usable cell (A1, PAE 10).
+        miss = [dict(residue) for residue in residues]
+        miss[0].pop('plddt')
+        scores = parsers.interface_contacts(matrix, miss)['scores']
+        self.assertNotIn('lipdockq', scores[0])
+        self.assertEqual(scores[0]['lipdockq2'], 0.129)
+        # Contacted but PAE-unsupported cells (14/20 > 12 both ways) give
+        # the reference implementation's literal zero, not an absent key.
+        unsupported = [[0, 0, 0, 0, 14, 30],
+                       [0, 0, 0, 0, 20, 20],
+                       [0, 0, 0, 0, 13, 11],
+                       [0, 0, 0, 0, 30, 1],
+                       [14, 20, 13, 30, 0, 0],
+                       [30, 20, 11, 1, 0, 0]]
+        scores = parsers.interface_contacts(unsupported, residues)['scores']
+        self.assertEqual(scores[0]['lipdockqn'], 0)
+        self.assertEqual(scores[0]['lipdockq'], 0.0)
+        self.assertEqual(scores[0]['lipdockq2'], 0.0)
+        # No structural contacts at all -> no cLIR basis, keys absent.
+        far = [dict(residue) for residue in residues]
+        far[4]['x'], far[4]['y'] = 80.0, 80.0
+        scores = parsers.interface_contacts(matrix, far)['scores']
+        self.assertNotIn('lipdockqn', scores[0])
+        self.assertNotIn('lipdockq', scores[0])
+        self.assertNotIn('lipdockq2', scores[0])
+        # No pLDDT anywhere: neither formula guesses.
+        bare = [{key: value for key, value in residue.items() if key != 'plddt'}
+                for residue in residues]
+        scores = parsers.interface_contacts(matrix, bare)['scores']
+        self.assertNotIn('lipdockq', scores[0])
+        self.assertNotIn('lipdockq2', scores[0])
 
     def test_invalid_matrices_never_publish_or_invent_values(self):
         bad = [[], [[0, 1]], [[0], [2, 0]], [[0, None], [1, 0]], [[0, True], [1, 0]],

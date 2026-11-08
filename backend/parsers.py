@@ -373,10 +373,36 @@ def interface_contacts(rows, residues, lines=False):
         key = (first_chain, second_chain) if first_chain < second_chain else (second_chain, first_chain)
         entry = pdockq_stats.setdefault(key, {'n': 0, 'interface': set(),
                                               'side_plddt': [0.0, 0.0], 'side_n': [0, 0],
-                                              'side_t': [0.0, 0.0]})
+                                              'side_t': [0.0, 0.0],
+                                              'lipdockq_n': 0,
+                                              'lipdockq2_plddt': [0.0, 0.0],
+                                              'lipdockq2_decay': [0.0, 0.0],
+                                              'lipdockq2_n': [0, 0]})
         entry['n'] += 1
         entry['interface'].add(first_index)
         entry['interface'].add(second_index)
+        # LIpDockQ / LIpDockQ2 (LIVIA lis.py, Kim & Perrimon 2026): a cell
+        # qualifies when the contact (C-alpha <= 8 A) is supported by PAE
+        # < cutoff in EITHER direction (either_contact) -- counted once per
+        # cell, not once per direction.
+        a_index, b_index = ((first_index, second_index)
+                            if first_chain == key[0] else (second_index, first_index))
+        pae_ab = directed.get((a_index, b_index))
+        pae_ba = directed.get((b_index, a_index))
+        if (isinstance(pae_ab, (int, float)) and pae_ab < LIS_PAE_CUTOFF) \
+                or (isinstance(pae_ba, (int, float)) and pae_ba < LIS_PAE_CUTOFF):
+            entry['lipdockq_n'] += 1
+            # LIpDockQ2 keeps pDockQ2's per-direction cell means; a side's
+            # cell only feeds that side when its own residue pLDDT and the
+            # direction's PAE are both present (the reference valid-mask).
+            for side, pae_value, row_index in ((0, pae_ab, a_index), (1, pae_ba, b_index)):
+                plddt = plddt_values[row_index]
+                if not isinstance(pae_value, (int, float)) \
+                        or not isinstance(plddt, (int, float)) or not math.isfinite(plddt):
+                    continue
+                entry['lipdockq2_plddt'][side] += plddt
+                entry['lipdockq2_decay'][side] += 1.0 / (1.0 + (pae_value / PDOCKQ2_PAE_SCALE) ** 2)
+                entry['lipdockq2_n'][side] += 1
         for row_index, column_index in ((first_index, second_index), (second_index, first_index)):
             side = 0 if residues[row_index]['chain'] == key[0] else 1
             plddt = plddt_values[row_index]
@@ -466,6 +492,32 @@ def interface_contacts(rows, residues, lines=False):
                                  + PDOCKQ2_B)
             if sides:
                 score_rows[-1]['pdockq2'] = round(max(sides), 3)
+            # LIpDockQ / LIpDockQ2 (LIVIA): the same formulas over the
+            # cLIR pair cells -- zero PAE-supported contacts is a real
+            # "no interface" finding worth a literal 0.0 (reference
+            # special case), while missing pLDDT stays an absent key.
+            lipdockq_n = stats['lipdockq_n']
+            score_rows[-1]['lipdockqn'] = lipdockq_n
+            if lipdockq_n == 0:
+                score_rows[-1]['lipdockq'] = 0.0
+                score_rows[-1]['lipdockq2'] = 0.0
+            else:
+                clip = score_rows[-1].get('clipLddt')
+                if clip:
+                    weight_a, weight_b = len(entry['clir'][0]), len(entry['clir'][1])
+                    x = (clip[0] * weight_a + clip[1] * weight_b) / (weight_a + weight_b) \
+                        * math.log10(lipdockq_n)
+                    score_rows[-1]['lipdockq'] = round(
+                        PDOCKQ_L / (1.0 + math.exp(-PDOCKQ_K * (x - PDOCKQ_X0))) + PDOCKQ_B, 3)
+                sides2 = []
+                for side in (0, 1):
+                    if stats['lipdockq2_n'][side]:
+                        x = (stats['lipdockq2_plddt'][side] / stats['lipdockq2_n'][side]) \
+                            * (stats['lipdockq2_decay'][side] / stats['lipdockq2_n'][side])
+                        sides2.append(PDOCKQ2_L / (1.0 + math.exp(-PDOCKQ2_K * (x - PDOCKQ2_X0)))
+                                      + PDOCKQ2_B)
+                if sides2:
+                    score_rows[-1]['lipdockq2'] = round(sum(sides2) / len(sides2), 3)
     result = {'contacts': summary, 'scores': score_rows, 'truncated': truncated}
     if lines:
         line_records = []

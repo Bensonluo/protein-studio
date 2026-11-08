@@ -544,3 +544,13 @@
 验证计划：browser 红→绿 31/31 + node --check + 全量后端 unittest（零后端改动回归确认）+ SEC-GREP diff-scoped。
 
 验证结果：红 lir option 0≠1 → 绿 31/31 首跑过（原子颜色精确值验证 shadeHex 数学与 6 原子模型推断）；npm run check exit 0；SEC-GREP CLEAN（"task-actions" 子串误报）。
+
+## 2026-11-09 持续迭代：LIpDockQ/LIpDockQ2 cLIR 限定分（#37）
+
+#34/#35 落了 LIR/cLIR 集与 LIpLDDT/cLIpLDDT，但 pDockQ/pDockQ2 chips 仍按纯几何界面计——LIVIA 的核心洞察「contacts the PAE does not support no longer count」未落地。研究：Exa 限流、通用搜索空，改 gh api 取 flyark/LIVIA python/lis.py 权威实现逐行核证（either_contact=接触∩(PAE≤12 任一向)；N=合格格每格一次；cLIpLDDT 按 cLIR 数加权；N=0 字面 0.0 特判；LIpDockQ2 同格逐方向 decay×pLDDT、pLDDT 按格重复、逐方向 valid-mask、裸值两向均值）。设计决策：积累放 pdockq_stats 同 pass（directed 全量 PAE 已随机可取，零二次遍历）；lipdockqn 恒出（计数不需 pLDDT）；lipdockq 需 clipLddt（沿 #35 逐集 all-or-nothing，不采 LIVIA 单侧 NaN 零权 local fix——缺即缺席）；lipdockq2 两方向全无 valid 格时缺席而非仿参考 0.0（CIF 无 B-factor=缺数据非无界面结论，诚实偏差入 tooltip/ledger）；分带复用 pdockqBand/pdockq2Band（同 DockQ 族刻度）。
+
+1. [完成] backend/tests/test_result_artifacts.py：test_interface_scores_carry_lipdockq_family 七场景（主例/非对称单向/缺 A0 pLDDT/PAE 不支持 0.0/无接触缺席/全缺缺席），字面量 python 复算；两处 exact-equality dict +lipdockqn:1。
+2. [完成] backend/parsers.py：pdockq_stats 积累（lipdockq_n + 逐方向 lipdockq2_{plddt,decay,n}）+ stats 块 emission（N=0 特判 / clipLddt 加权 / 两向均值）。
+3. [完成] web/app.js：chips LIpDockQ/LIpDockQ2（pdockqBand/pdockq2Band 分带）+ tooltip 口径句。
+4. [完成] tests/browser_ranked_models.cjs：job-r fixture +lipdockq/lipdockq2/lipdockqn、chips/tooltip 断言、ipsae-mid 1→3、checks 31→32。
+5. [完成] 验证链：后端 335 unittest 全绿（334→335）、browser 32/32、node --check 过、SEC-GREP diff-scoped CLEAN、README（line 57 LIpDockQ 句 + model-ui 32 项）与双 ledger 更新。
