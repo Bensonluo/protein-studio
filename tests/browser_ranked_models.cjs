@@ -76,6 +76,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.equal(await page.locator('#color-mode option[value="lir"]').count(),0);
   // No interface metrics -> no CSV export button (single-chain job).
   assert.equal(await page.locator('#export-interface-csv').count(),0);
+  assert.equal(await page.locator('.sequence-lir-legend').count(),0);
   const modelTable=page.locator('section.panel:has-text("模型与结果制品") tbody');
   const headers=await page.locator('section.panel:has-text("模型与结果制品") thead th').allTextContents();
   assert.ok(headers.includes('排名分'));
@@ -279,6 +280,19 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
       &&[1,6].every(n=>atoms.filter(a=>a.resi===n).every(a=>a.style?.cartoon?.color==='#8e9ca6'));},null,{timeout:8000});
   await colorMode.selectOption('chain');
   await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).every(a=>!a.style?.cartoon?.color),null,{timeout:8000});
+  // LIVIA sequence-viewer LIR/cLIR strips mirror the 3D gradient onto the
+  // sequence bar: top strip light for LIR-only residues (A4-A5), dark for
+  // cLIR (A2-A3, subset precedence), none elsewhere (A1); legend explains
+  // the two channels.
+  const seqRes=page.locator('.sequence-row .residue');
+  const stripStyle=await seqRes.nth(3).getAttribute('style');
+  assert.match(stripStyle,/linear-gradient\(to bottom,#c5e9dd 0 2px,transparent 2px\)/);
+  assert.match(await seqRes.nth(3).getAttribute('title'),/LIR 残基/);
+  assert.doesNotMatch(await seqRes.nth(3).getAttribute('title'),/cLIR/);
+  assert.match(await seqRes.nth(1).getAttribute('style'),/linear-gradient\(to bottom,#6f998b 0 2px,transparent 2px\)/);
+  assert.match(await seqRes.nth(1).getAttribute('title'),/cLIR 残基/);
+  assert.doesNotMatch((await seqRes.nth(0).getAttribute('style'))||'',/linear-gradient/);
+  assert.equal(await page.locator('.sequence-lir-legend').count(),1);
   checks.push('Per-chain pTM and average interface ipTM render for multichain jobs, banded by the ipTM thresholds (AF3 Server convention)');
   checks.push('Interface PAE means per chain pair shown as chips (⟨PAE⟩_int, Zhu et al. 2023 convention, both directed blocks averaged)');
   checks.push('Interface chips append ipSAE per chain pair (Dunbrack 2025 convention, max of both directions) colored by AFDB interpretation bands (>=0.8/0.7/0.6)');
@@ -296,6 +310,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   checks.push('Interface chips append LIpDockQ/LIpDockQ2: pDockQ/pDockQ2 restricted to cLIR pair cells (either-direction PAE support, LIVIA convention) with N and weighting documented in the tooltip; 0.0 for PAE-unsupported contacts, keys absent without pLDDT or structure');
   checks.push('Interface chips append actifpTM (actual interface pTM, Varga et al. 2025; LIVIA approximation: TM transform of PAE over contacted cells, d0 from complex length, max over interface rows and directions) with the convention in the tooltip; plain span, no invented band');
   checks.push('Interface metrics CSV export: LIVIA-deliverable-style download of every chain pair row (ipSAE/actifpTM/LIS family/LIR-cLIR counts+ranges/LIpLDDT/LIpDockQ family/pDockQ family), missing values blank, no button without interface metrics');
+  checks.push('Sequence bar marks LIR residues with a light top strip and cLIR residues with a dark top strip in the chain palette (LIVIA sequence-viewer convention, mirroring the 3D gradient; primary model only), with a legend distinguishing the strip from the contact underline');
   checks.push('LIR/cLIR color mode shades LIR residues light and cLIR residues dark in chain colors with non-LIR residues gray (LIVIA gradient convention, Kim & Perrimon 2026); option only offered on the primary model with interfaceScores ranges');
   checks.push('Per-chain-pair focus button re-centers the camera on that pair\'s interface residues and toggles back to the full scene (Mol* focus-on-selection / ChimeraX view spec convention, 3Dmol zoomTo with an interface selection); gated to the primary model and absent without contact data');
   checks.push('Single-model reference jobs keep the plain viewer without a picker or per-row view actions');

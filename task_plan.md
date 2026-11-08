@@ -572,3 +572,11 @@ LIVIA lis.py（#37 研究副产物）自带 calc_actifptm，bench 第一候选�
 1. [完成] tests/browser_ranked_models.cjs：job-m 负例 + job-r 下载事件/文件名/逐列行断言（BOM 剥离后 ^name 匹配），checks 33→34。
 2. [完成] web/app.js：downloadInterfaceCsv + chips 面板按钮 + #export-job 同区 handler。
 3. [完成] 验证链：browser 34/34、node --check 过、SEC-GREP CLEAN、README（CSV 句 + model-ui 34 项）与双 ledger。后端零触碰。
+
+## 2026-11-09 持续迭代：序列条 LIR/cLIR 双色顶条（#40）
+
+#36 把 LIR/cLIR 双色落进 3D，序列条只有接触下划线（#21）。设计决策：复用 lirSelection() 同一守卫与 #36 同源色值（markPalette+shadeHex，零新调色逻辑）；cLIR 子集优先取暗条（与 3D colorfunc 判定序一致）；顶条与下划线两通道正交（LIS 隶属 vs 物理接触）；图例内联样式、零 CSS 文件改动；前端-only 无后端触碰。
+
+1. [完成] tests/browser_ranked_models.cjs：nth 精确断言（A2 暗条 cLIR/A4 亮条 LIR/A1 无条 + title 后缀 + 图例计数），job-m 负例无图例，checks 34→35。
+2. [完成] web/app.js renderSequence：lirSelection 复用、逐残基 strip、title 追加、.sequence-lir-legend 图例。
+3. [完成] 验证链：browser 35/35、node --check 过、SEC-GREP CLEAN、README（序列条句扩展 + model-ui 35 项）与双 ledger。
