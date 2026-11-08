@@ -77,6 +77,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   // No interface metrics -> no CSV export button (single-chain job).
   assert.equal(await page.locator('#export-interface-csv').count(),0);
   assert.equal(await page.locator('.sequence-lir-legend').count(),0);
+  assert.equal(await page.locator('#lir-display-params').count(),0);
   const modelTable=page.locator('section.panel:has-text("模型与结果制品") tbody');
   const headers=await page.locator('section.panel:has-text("模型与结果制品") thead th').allTextContents();
   assert.ok(headers.includes('排名分'));
@@ -293,6 +294,46 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.match(await seqRes.nth(1).getAttribute('title'),/cLIR 残基/);
   assert.doesNotMatch((await seqRes.nth(0).getAttribute('style'))||'',/linear-gradient/);
   assert.equal(await page.locator('.sequence-lir-legend').count(),1);
+  // LIVIA display params (about.html): gap filling bridges breaks of <=N
+  // non-LIR residues between segments; min segment drops shorter fragments
+  // (cLIR inside a dropped segment goes with it). Display-only semantics
+  // verified at function level first...
+  const refined=await page.evaluate(()=>[refineLirSegments([[1,2],[5,7],[20,20]],10,3),refineLirSegments([[1,1],[4,4]],10,1),refineLirSegments([[1,4]],10,5),refineLirSegments([[10,10],[14,14]],3,1),refineLirSegments('x',10,3)]);
+  assert.deepEqual(refined,[[[1,7]],[[1,4]],[],[[10,14]],[]]);
+  // ...then end-to-end: min-seg 5 prunes chain A's single 4-residue LIR
+  // segment (and chain B's 2-residue one) - strips, legend and the 3D LIR
+  // coloring all degrade honestly instead of keeping fragments.
+  assert.equal(await page.locator('#lir-display-params').count(),1);
+  await page.locator('#lir-min-seg').fill('5');
+  await page.locator('#lir-apply').click();
+  await page.waitForFunction(()=>document.querySelector('.sequence-row .residue')?.getAttribute('style')===null,null,{timeout:15000});
+  assert.equal(await page.locator('.sequence-lir-legend').count(),0);
+  await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
+  await page.locator('#color-mode').selectOption('lir');
+  await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).every(a=>!a.style?.cartoon?.color),null,{timeout:8000});
+  await page.locator('#color-mode').selectOption('chain');
+  await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).every(a=>!a.style?.cartoon?.color),null,{timeout:8000});
+  // The refined params persist as view state: after navigating away and
+  // back (a fresh viewer bootstrap), min-seg 5 still prunes every strip.
+  await page.locator('[data-job-id="job-m"] .row-action').click();
+  await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
+  await page.locator('[data-job-id="job-r"] .row-action').click();
+  await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
+  await page.waitForFunction(()=>document.querySelector('.sequence-row .residue')?.getAttribute('style')===null,null,{timeout:15000});
+  assert.equal(await page.locator('.sequence-lir-legend').count(),0);
+  // Restore min-seg 3: strips return on Apply, the rebuilt viewer comes
+  // back (swiftshader bootstraps take seconds), and selecting LIR mode
+  // again shows the restored cLIR dark shade in 3D.
+  await page.locator('#lir-min-seg').fill('3');
+  await page.locator('#lir-apply').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.sequence-row .residue')[1]?.getAttribute('style')?.includes('#6f998b'),null,{timeout:15000});
+  await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
+  await page.locator('#color-mode').selectOption('lir');
+  await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).some(a=>a.style?.cartoon?.color==='#6f998b'),null,{timeout:8000});
+  await page.locator('#color-mode').selectOption('chain');
+  await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).every(a=>!a.style?.cartoon?.color),null,{timeout:8000});
+  await page.locator('#color-mode').selectOption('chain');
+  await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).every(a=>!a.style?.cartoon?.color),null,{timeout:8000});
   checks.push('Per-chain pTM and average interface ipTM render for multichain jobs, banded by the ipTM thresholds (AF3 Server convention)');
   checks.push('Interface PAE means per chain pair shown as chips (⟨PAE⟩_int, Zhu et al. 2023 convention, both directed blocks averaged)');
   checks.push('Interface chips append ipSAE per chain pair (Dunbrack 2025 convention, max of both directions) colored by AFDB interpretation bands (>=0.8/0.7/0.6)');
@@ -311,6 +352,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   checks.push('Interface chips append actifpTM (actual interface pTM, Varga et al. 2025; LIVIA approximation: TM transform of PAE over contacted cells, d0 from complex length, max over interface rows and directions) with the convention in the tooltip; plain span, no invented band');
   checks.push('Interface metrics CSV export: LIVIA-deliverable-style download of every chain pair row (ipSAE/actifpTM/LIS family/LIR-cLIR counts+ranges/LIpLDDT/LIpDockQ family/pDockQ family), missing values blank, no button without interface metrics');
   checks.push('Sequence bar marks LIR residues with a light top strip and cLIR residues with a dark top strip in the chain palette (LIVIA sequence-viewer convention, mirroring the 3D gradient; primary model only), with a legend distinguishing the strip from the contact underline');
+  checks.push('LIR display refinement params (LIVIA display options): gap filling bridges <=N-residue breaks between LIR segments, min segment drops shorter fragments together with their cLIR; Apply flows to the 3D gradient, sequence strips and legend, full pruning degrades honestly to chain coloring, scores and CSV ranges stay raw');
   checks.push('LIR/cLIR color mode shades LIR residues light and cLIR residues dark in chain colors with non-LIR residues gray (LIVIA gradient convention, Kim & Perrimon 2026); option only offered on the primary model with interfaceScores ranges');
   checks.push('Per-chain-pair focus button re-centers the camera on that pair\'s interface residues and toggles back to the full scene (Mol* focus-on-selection / ChimeraX view spec convention, 3Dmol zoomTo with an interface selection); gated to the primary model and absent without contact data');
   checks.push('Single-model reference jobs keep the plain viewer without a picker or per-row view actions');

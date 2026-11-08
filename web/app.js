@@ -24,7 +24,7 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.molecule}</svg>`;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null};
+const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3};
 const statusLabels = {completed:'已完成',running:'运行中',queued:'排队中',failed:'失败',cancelled:'已取消'};
 const engineNames = {reference:'参考结构',alphafold2:'AlphaFold 2',alphafold3:'AlphaFold 3',colabfold:'ColabFold',import:'结构导入'};
 const views = {studio:['结构工作台','从序列，到结构。','连接预测、计算与发现，探索蛋白质的三维世界。'],jobs:['任务队列','每一次探索，都有迹可循。','管理预测任务，查看执行进展、参数与交付结果。'],pipeline:['预测管线','让科学计算，流动起来。','从输入校验到结果交付，连接每一个计算阶段。'],sources:['研究与依据','站在开放科学的肩膀上。','采用经过核查的官方实现，让技术选择与结果来源可追溯。'],environment:['运行环境','为真实计算，做好准备。','检查引擎可用状态，将工作台连接到你的 GPU 与预测环境。']};
@@ -111,7 +111,7 @@ function renderStudio() {
   const name=escapeHTML(job.name), source=result.provenance||{};
   const detail=`<div class="job-detail-bar"><div><strong>${name}</strong>${statusPill(job.status)}<span class="model-badge" style="margin-left:8px">${escapeHTML(engineNames[job.engine]||job.engine)}</span></div><div class="task-actions">${job.status==='running'||job.status==='queued'?`<button class="text-button" data-cancel="${job.id}">取消任务</button>`:''}${job.status==='failed'||job.status==='cancelled'?`<button class="text-button" data-retry="${job.id}">重新运行</button>`:''}<button class="text-button" id="export-job">导出任务 ${icon('download')}</button></div></div>`;
   if(job.resultAvailability?.status==='legacy-large-result')return summary+detail+window.renderResultAvailability(job);
-  const viewerPanel=`<div class="panel viewer-panel"><div class="panel-heading"><h2>${icon('molecule')}三维结构<span class="structure-name">${name}</span></h2><div class="viewer-tabline">${renderViewerTabline(job)}</div></div><div class="viewer-container ${state.light?'light-viewer':''}" id="viewer-container"><div class="viewer-grid"></div><div id="molecule-viewer" class="viewer-canvas"></div><div class="viewer-loading" id="viewer-loading">${job.status==='completed'?'<div class="loader"></div><span>构建三维视图</span>':`<div class="${job.status==='running'?'loader':''}"></div><span>${escapeHTML(job.error||statusLabels[job.status]||'等待计算结果')}</span>`}</div><div class="viewer-topline"><span class="viewer-badge"><i></i>${job.engine==='reference'?'公开参考结构':job.engine==='import'?'导入结构':'预测结构'}</span><span class="viewer-chip">${length} RESIDUES · ${chains} CHAIN${chains>1?'S':''}</span></div><div class="viewer-actions"><button class="viewer-action ${state.spinning?'active':''}" id="rotate-view" title="自动旋转" aria-label="自动旋转">${icon('rotate')}</button><button class="viewer-action" id="reset-view" title="重置视角" aria-label="重置视角">${icon('target')}</button><button class="viewer-action" id="light-view" title="切换背景" aria-label="切换背景">${icon('sun')}</button><button class="viewer-action" id="snapshot-view" title="导出图片" aria-label="导出三维图片">${icon('camera')}</button><button class="viewer-action" id="fullscreen-view" title="全屏查看" aria-label="全屏查看">${icon('expand')}</button></div><div class="viewer-overlay-bottom"><svg class="axis" viewBox="0 0 40 40"><path d="M13 27V6M13 27h23M13 27 3 36" stroke-width="1" stroke="#8aa6a7"/><text x="10" y="5" font-size="6" fill="#a2c4b1">Y</text><text x="35" y="25" font-size="6" fill="#adc391">X</text><text x="1" y="39" font-size="6" fill="#7fa1b9">Z</text></svg><span class="viewer-instructions">拖动旋转 · 滚轮缩放 · 点击残基</span></div></div><div class="viewer-toolbar"><div class="segmented" aria-label="分子显示方式"><button data-style="cartoon" class="${state.style==='cartoon'?'active':''}">Cartoon</button><button data-style="stick" class="${state.style==='stick'?'active':''}">Ball & stick</button><button data-style="surface" class="${state.style==='surface'?'active':''}">Surface</button></div><select class="color-select" id="color-mode" aria-label="结构着色"><option value="confidence" ${state.color==='confidence'?'selected':''}>${confidence.length?'按 pLDDT 着色':'按链着色'}</option><option value="spectrum" ${state.color==='spectrum'?'selected':''}>N → C 光谱</option><option value="chain" ${state.color==='chain'||(state.color==='interface'&&!ifaceData)||(state.color==='lir'&&!lirData)?'selected':''}>按链着色</option>${ifaceData?`<option value="interface" ${state.color==='interface'?'selected':''} title="界面着色（LIVIA Gray non-LIR 惯例）：非界面残基灰化、界面残基保持链色，界面即视觉焦点；ChimeraX interfaces 亦以浅灰剪影呈现非接触部分。仅依据后端已计算的高置信接触区间，前端不自行推距离；仅主模型可用，其余情况按链着色">界面着色</option>`:''}${lirData?`<option value="lir" ${state.color==='lir'?'selected':''} title="LIR/cLIR 着色（LIVIA gradient 惯例）：LIR 残基=链色浅色调、cLIR 接触残基=链色深色调、其余非 LIR 残基灰化——一图读出「可信界面在哪、其中真正接触在哪」（AFM-LIS/LIVIA，Kim &amp; Perrimon 2026；cLIS 接触以 Cα≤8 Å 代 Cβ 口径）。仅依据主模型 interfaceScores 的后端区间，前端不自行推距离；其余情况按链着色">LIR/cLIR 着色</option>`:''}</select><button class="text-button lowconf-toggle" id="lowconf-toggle" title="低置信区域显示（AF DB FAQ / PDBe-KB / PyMOL 惯例）：pLDDT<50 常为无结构带状、不应解读；PDBe-KB 查看器默认 <70 低不透明度；PyMOL 惯例隐藏 b<50。仅 Cartoon / Ball & stick 生效">低置信显示：${state.lowConf===1?'淡化 <70':state.lowConf===2?'隐藏 <50':'关'}</button>${ifaceData?`<button class="text-button" id="iface-toggle" title="界面接触残基高亮（PyMOL show sticks, byres … within N of 惯例：界面残基以强调色棍状显示）：高亮后端已计算的 PAE&lt;10 Å 且 Cα&lt;15 Å 高置信接触参与残基，前端不另行猜测距离。仅主模型、Cartoon / Ball & stick 生效">界面残基：${state.iface?'高亮':'关'}</button>`:''}${linesData?`<button class="text-button" id="contactlines-toggle" title="界面接触线（ChimeraX alphafold contacts 惯例：跨链 Cα&lt;8 Å 残基对之间画线，按该对较低方向 PAE 着色，0/5/10/15/20 Å 五档蓝→黄）：距离不过滤 PAE，PAE 着色传达置信；PAE 缺失的对不上色、不画；上限 2048 对。仅主模型、Cartoon / Ball & stick 生效">接触线：${state.contactLines?'显示':'关'}</button>`:''}</div><div class="viewer-legend">${confidence.length?`<div class="legend-stops"><span><i style="background:#65a5e8"></i>≥90</span><span><i style="background:#66d0d8"></i>70–90</span><span><i style="background:#e7ce68"></i>50–70</span><span><i style="background:#e59263"></i>&lt;50</span><span>pLDDT</span><span title="缺失置信度或无法精确对应残基"><i style="background:#8e9ca6"></i>未匹配</span></div>`:'<span>颜色表示链或序列位置</span>'}<span class="viewer-origin">${safeSourceLink(source)}</span></div></div>`;
+  const viewerPanel=`<div class="panel viewer-panel"><div class="panel-heading"><h2>${icon('molecule')}三维结构<span class="structure-name">${name}</span></h2><div class="viewer-tabline">${renderViewerTabline(job)}</div></div><div class="viewer-container ${state.light?'light-viewer':''}" id="viewer-container"><div class="viewer-grid"></div><div id="molecule-viewer" class="viewer-canvas"></div><div class="viewer-loading" id="viewer-loading">${job.status==='completed'?'<div class="loader"></div><span>构建三维视图</span>':`<div class="${job.status==='running'?'loader':''}"></div><span>${escapeHTML(job.error||statusLabels[job.status]||'等待计算结果')}</span>`}</div><div class="viewer-topline"><span class="viewer-badge"><i></i>${job.engine==='reference'?'公开参考结构':job.engine==='import'?'导入结构':'预测结构'}</span><span class="viewer-chip">${length} RESIDUES · ${chains} CHAIN${chains>1?'S':''}</span></div><div class="viewer-actions"><button class="viewer-action ${state.spinning?'active':''}" id="rotate-view" title="自动旋转" aria-label="自动旋转">${icon('rotate')}</button><button class="viewer-action" id="reset-view" title="重置视角" aria-label="重置视角">${icon('target')}</button><button class="viewer-action" id="light-view" title="切换背景" aria-label="切换背景">${icon('sun')}</button><button class="viewer-action" id="snapshot-view" title="导出图片" aria-label="导出三维图片">${icon('camera')}</button><button class="viewer-action" id="fullscreen-view" title="全屏查看" aria-label="全屏查看">${icon('expand')}</button></div><div class="viewer-overlay-bottom"><svg class="axis" viewBox="0 0 40 40"><path d="M13 27V6M13 27h23M13 27 3 36" stroke-width="1" stroke="#8aa6a7"/><text x="10" y="5" font-size="6" fill="#a2c4b1">Y</text><text x="35" y="25" font-size="6" fill="#adc391">X</text><text x="1" y="39" font-size="6" fill="#7fa1b9">Z</text></svg><span class="viewer-instructions">拖动旋转 · 滚轮缩放 · 点击残基</span></div></div><div class="viewer-toolbar"><div class="segmented" aria-label="分子显示方式"><button data-style="cartoon" class="${state.style==='cartoon'?'active':''}">Cartoon</button><button data-style="stick" class="${state.style==='stick'?'active':''}">Ball & stick</button><button data-style="surface" class="${state.style==='surface'?'active':''}">Surface</button></div><select class="color-select" id="color-mode" aria-label="结构着色"><option value="confidence" ${state.color==='confidence'?'selected':''}>${confidence.length?'按 pLDDT 着色':'按链着色'}</option><option value="spectrum" ${state.color==='spectrum'?'selected':''}>N → C 光谱</option><option value="chain" ${state.color==='chain'||(state.color==='interface'&&!ifaceData)||(state.color==='lir'&&!lirData)?'selected':''}>按链着色</option>${ifaceData?`<option value="interface" ${state.color==='interface'?'selected':''} title="界面着色（LIVIA Gray non-LIR 惯例）：非界面残基灰化、界面残基保持链色，界面即视觉焦点；ChimeraX interfaces 亦以浅灰剪影呈现非接触部分。仅依据后端已计算的高置信接触区间，前端不自行推距离；仅主模型可用，其余情况按链着色">界面着色</option>`:''}${lirData?`<option value="lir" ${state.color==='lir'?'selected':''} title="LIR/cLIR 着色（LIVIA gradient 惯例）：LIR 残基=链色浅色调、cLIR 接触残基=链色深色调、其余非 LIR 残基灰化——一图读出「可信界面在哪、其中真正接触在哪」（AFM-LIS/LIVIA，Kim &amp; Perrimon 2026；cLIS 接触以 Cα≤8 Å 代 Cβ 口径）。仅依据主模型 interfaceScores 的后端区间，前端不自行推距离；其余情况按链着色">LIR/cLIR 着色</option>`:''}</select><button class="text-button lowconf-toggle" id="lowconf-toggle" title="低置信区域显示（AF DB FAQ / PDBe-KB / PyMOL 惯例）：pLDDT<50 常为无结构带状、不应解读；PDBe-KB 查看器默认 <70 低不透明度；PyMOL 惯例隐藏 b<50。仅 Cartoon / Ball & stick 生效">低置信显示：${state.lowConf===1?'淡化 <70':state.lowConf===2?'隐藏 <50':'关'}</button>${ifaceData?`<button class="text-button" id="iface-toggle" title="界面接触残基高亮（PyMOL show sticks, byres … within N of 惯例：界面残基以强调色棍状显示）：高亮后端已计算的 PAE&lt;10 Å 且 Cα&lt;15 Å 高置信接触参与残基，前端不另行猜测距离。仅主模型、Cartoon / Ball & stick 生效">界面残基：${state.iface?'高亮':'关'}</button>`:''}${linesData?`<button class="text-button" id="contactlines-toggle" title="界面接触线（ChimeraX alphafold contacts 惯例：跨链 Cα&lt;8 Å 残基对之间画线，按该对较低方向 PAE 着色，0/5/10/15/20 Å 五档蓝→黄）：距离不过滤 PAE，PAE 着色传达置信；PAE 缺失的对不上色、不画；上限 2048 对。仅主模型、Cartoon / Ball & stick 生效">接触线：${state.contactLines?'显示':'关'}</button>`:''}${lirData?`<span class="lir-display-params" id="lir-display-params" style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#7a8a7f" title="LIR 显示精修（LIVIA display options）：补隙 ≤N 桥接 LIR 段间 ≤N 个非 LIR 残基的断口（连续显示）；最短段 ≥N 剔除长度不足的孤立 LIR 碎片、段内 cLIR 一并剔除。仅影响 3D LIR/cLIR 着色与序列条双色条，分数与 CSV 区间保持原始口径"><label>补隙 ≤<input type="number" id="lir-fill-gaps" min="0" max="50" step="1" value="${clampLirParam(state.lirFillGaps,0,50,10)}" style="width:3.2em"></label><label>最短段 ≥<input type="number" id="lir-min-seg" min="1" max="50" step="1" value="${clampLirParam(state.lirMinSeg,1,50,3)}" style="width:3.2em"></label><button class="text-button" id="lir-apply">应用</button></span>`:''}</div><div class="viewer-legend">${confidence.length?`<div class="legend-stops"><span><i style="background:#65a5e8"></i>≥90</span><span><i style="background:#66d0d8"></i>70–90</span><span><i style="background:#e7ce68"></i>50–70</span><span><i style="background:#e59263"></i>&lt;50</span><span>pLDDT</span><span title="缺失置信度或无法精确对应残基"><i style="background:#8e9ca6"></i>未匹配</span></div>`:'<span>颜色表示链或序列位置</span>'}<span class="viewer-origin">${safeSourceLink(source)}</span></div></div>`;
   return summary+detail+(result.warnings?.length?`<div class="error-banner">${result.warnings.map(escapeHTML).join('<br>')}</div>`:'')+`<div class="workspace-grid"><div class="left-column">${viewerPanel}${renderSequence(job,result)}${renderStageProgress(job)}${renderResultArtifacts(job)}</div><aside class="right-column">${renderConfidence(result)}${renderChainConfidence(job,result)}${renderPAE(result)}<div class="provenance-card"><div class="provenance-label">${icon('shield')}来源与可复现性</div><p>${escapeHTML(source.mode==='reference'?'已发布的公开结构及分析数据，用于体验工作流。提交新的真实预测需配置对应引擎。':source.mode==='import'?'已导入的结构文件。结构本身不会自动产生模型置信度。':'输入序列、参数、执行日志与结果随任务保存在本地。')}<br>${escapeHTML(source.sourceLabel||source.model||engineNames[job.engine]||'')}</p></div></aside></div><div class="lower-grid">${renderJobsTable(state.jobs.slice(0,4),'最近任务',true)}</div>`;
 }
 
@@ -281,7 +281,7 @@ function renderSequence(job,result) {const residues=getResidues(result);let list
   // (LIVIA sequence-viewer convention): light tint of the chain color for
   // LIR, dark shade for cLIR (subset, takes precedence). Same lirSelection()
   // guard - primary model with backend interfaceScores ranges only.
-  const lirMarks=lirSelection();
+  const lirMarks=displayLirSelection();
   const markPalette=['#9edac6','#b7cb85','#8cbbde','#e9bf95','#bdabdb'];
   const stripLegend=lirMarks?`<div class="sequence-lir-legend" style="margin-top:6px;font-size:11px;color:#7a8a7f"><span style="display:inline-block;width:16px;height:2px;background:${shadeHex(markPalette[0],0.4)};vertical-align:middle;margin-right:4px"></span>LIR 残基&nbsp;&nbsp;<span style="display:inline-block;width:16px;height:2px;background:${shadeHex(markPalette[0],-0.3)};vertical-align:middle;margin-right:4px"></span>cLIR 残基（Cα≤8 Å 接触）&nbsp;&nbsp;·&nbsp;&nbsp;下划线 = 界面接触残基</div>`:'';
   return `<section class="panel sequence-panel"><div class="panel-heading"><h3>${icon('chain')}残基序列</h3><span class="chain-label"><i class="chain-dot"></i>Chain ${chainIds.map(escapeHTML).join(' / ')}</span></div><div class="sequence-container"><div class="sequence-index">N-TERMINUS <span style="float:right">${list.length} RESIDUES · C-TERMINUS</span></div><div class="sequence-row">${list.map((r,i)=>{
@@ -624,6 +624,45 @@ function lirSelection(){
   }
   return lir.size||clir.size?{lir,clir}:null;
 }
+function clampLirParam(v,lo,hi,dflt){const n=Math.round(Number(v));return Number.isFinite(n)?Math.max(lo,Math.min(hi,n)):dflt;}
+function refineLirSegments(segments,fillGaps,minSeg){
+  // LIVIA display convention (about.html "LIR Display Options"): gap
+  // filling bridges breaks of up to fillGaps non-LIR residues between
+  // segments for continuous display; min segment then drops fragments
+  // shorter than minSeg (cLIR inside a dropped segment goes with it).
+  // Display-only - scores and CSV ranges stay raw.
+  if(!Array.isArray(segments))return [];
+  const spans=segments.filter(s=>Array.isArray(s)&&Number.isInteger(s[0])&&Number.isInteger(s[1])&&s[0]<=s[1]).map(s=>[s[0],s[1]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const bridged=[];
+  for(const s of spans){const last=bridged[bridged.length-1];
+    if(last&&s[0]-last[1]-1<=fillGaps)last[1]=Math.max(last[1],s[1]);
+    else bridged.push([s[0],s[1]]);}
+  return bridged.filter(s=>s[1]-s[0]+1>=minSeg);
+}
+function displayLirSelection(){
+  // Raw lirSelection refined by the LIVIA display params (fill gaps / min
+  // segment). cLIR stays a subset: bridging never invents contacts, pruning
+  // removes cLIR with its segment. All-LIR-pruned -> null so every consumer
+  // degrades honestly (3D chain fallback, no sequence strips/legend).
+  const sets=lirSelection();if(!sets)return null;
+  const fill=clampLirParam(state.lirFillGaps,0,50,10),min=clampLirParam(state.lirMinSeg,1,50,3);
+  const lir=new Map(),clir=new Map();let any=false;
+  for(const chain of new Set([...sets.lir.keys(),...sets.clir.keys()])){
+    const nums=[...(sets.lir.get(chain)||[])].sort((a,b)=>a-b);
+    if(!nums.length)continue;
+    const spans=[];let start=nums[0],prev=nums[0];
+    for(const n of nums.slice(1)){if(n===prev+1)prev=n;else{spans.push([start,prev]);start=prev=n;}}
+    spans.push([start,prev]);
+    const kept=refineLirSegments(spans,fill,min);
+    if(!kept.length)continue;
+    const lirSet=new Set();for(const [a,b] of kept)for(let n=a;n<=b;n++)lirSet.add(n);
+    lir.set(chain,lirSet);
+    const c=sets.clir.get(chain);
+    if(c&&c.size){const clirSet=new Set([...c].filter(n=>lirSet.has(n)));if(clirSet.size)clir.set(chain,clirSet);}
+    any=true;
+  }
+  return any?{lir,clir}:null;
+}
 function applyViewerStyle() {
   const v=state.viewer;if(!v)return;v.removeAllSurfaces();v.removeAllShapes();v.setStyle({},{});const hasConfidence=getPlddt().length>0;
   const chainPalette=['#9edac6','#b7cb85','#8cbbde','#e9bf95','#bdabdb'];const chainIds=[...new Set(getResidues().map(r=>r.chain||'A'))];
@@ -657,7 +696,7 @@ function applyViewerStyle() {
     // else gray - the interface and its contacting core read at a glance.
     // Backend interfaceScores ranges only; the same fallback ladder as the
     // interface mode (sample views / range-less jobs fall back to chains).
-    const sets=lirSelection();
+    const sets=displayLirSelection();
     if(sets&&state.style!=='surface')coloring={color:'#8e9ca6'};
     else if(sets){
       coloring={colorfunc:atom=>{const chain=String(atom.chain||'A').trim();
@@ -685,7 +724,7 @@ function applyViewerStyle() {
   if(state.color==='lir'&&state.style!=='surface'){
     // LIR then cLIR so the darker contact shade lands on top of the light
     // LIR tint (cLIR is a subset; the later addStyle wins the shared atoms).
-    const sets=lirSelection();
+    const sets=displayLirSelection();
     if(sets)for(const [map,amount] of [[sets.lir,0.4],[sets.clir,-0.3]]){
       for(const [chain,set] of map){
         const color=shadeHex(chainPalette[Math.max(0,chainIds.indexOf(chain))%chainPalette.length],amount);
@@ -835,6 +874,11 @@ function bindViewEvents() {
   $('#job-filter')?.addEventListener('change',e=>{state.filter=e.target.value;refreshJobsTable();});
   document.querySelectorAll('[data-style]').forEach(el=>el.addEventListener('click',()=>{state.style=el.dataset.style;if(state.style==='surface'&&state.lowConf)toast('Surface 模式不参与低置信区域显示');document.querySelectorAll('[data-style]').forEach(b=>b.classList.toggle('active',b===el));applyViewerStyle();}));
   $('#color-mode')?.addEventListener('change',e=>{state.color=e.target.value;applyViewerStyle();});
+  $('#lir-apply')?.addEventListener('click',()=>{
+    state.lirFillGaps=clampLirParam($('#lir-fill-gaps')?.value,0,50,10);
+    state.lirMinSeg=clampLirParam($('#lir-min-seg')?.value,1,50,3);
+    renderMain();
+  });
   $('#lowconf-toggle')?.addEventListener('click',()=>{
     const next=(state.lowConf+1)%3, threshold=next===1?70:50;
     if(next&&state.style==='surface'){toast('Surface 模式不参与低置信区域显示');return;}

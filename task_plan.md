@@ -580,3 +580,11 @@ LIVIA lis.py（#37 研究副产物）自带 calc_actifptm，bench 第一候选�
 1. [完成] tests/browser_ranked_models.cjs：nth 精确断言（A2 暗条 cLIR/A4 亮条 LIR/A1 无条 + title 后缀 + 图例计数），job-m 负例无图例，checks 34→35。
 2. [完成] web/app.js renderSequence：lirSelection 复用、逐残基 strip、title 追加、.sequence-lir-legend 图例。
 3. [完成] 验证链：browser 35/35、node --check 过、SEC-GREP CLEAN、README（序列条句扩展 + model-ui 35 项）与双 ledger。
+
+## 2026-11-09 持续迭代：LIR 显示精修参数（#41）
+
+LIVIA 对齐收官项：显示层 LIR 段精修。设计决策：displayLirSelection 包装（消费点统一切换、raw 口径不动分数/CSV/tooltip）；cLIR⊆LIR 不变量（桥接不造接触、剔除带走段内 cLIR——about.html 原文语义）；全剔除返回 null 走既有「无数据回退按链着色」阶梯；参数为视图状态跨导航持久；Apply 走 renderMain 全量重渲惯例。
+
+1. [完成] tests/browser_ranked_models.cjs：函数级 5 断言 + min5 全剔除降级（序列条/图例/3D）+ 导航持久 + min3 恢复（viewer 15s 重建等待 + lir 模式断言），job-m 负例，checks 35→36。
+2. [完成] web/app.js：refineLirSegments/clampLirParam/displayLirSelection 三 helper、三消费点切换、#lir-display-params 控件 + Apply 处理器、state 默认 10/3。
+3. [完成] 验证链：browser 36/36 绿×2、node --check 过、SEC-GREP CLEAN（仅 sk-actions 类名子串误报）、README（LIR 精修句 + model-ui 36 项）与双 ledger。后端零触碰。
