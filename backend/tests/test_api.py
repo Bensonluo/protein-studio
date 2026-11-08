@@ -303,7 +303,9 @@ class APITests(unittest.TestCase):
         # filter, so the geometric mean honestly zeroes iLIS.
         self.assertEqual(contacts["result"]["interfaceScores"],
                          [{"a": "A", "b": "B", "lis": 0.7917, "clis": 0.0, "ilis": 0.0,
-                           "lia": 8, "clia": 0, "ilia": 0.0, "ilisa": 0.0}])
+                           "lia": 8, "clia": 0, "ilia": 0.0, "ilisa": 0.0,
+                           "lir": [2, 2], "clir": [0, 0],
+                           "lirRanges": [[[0, 1]], [[2, 3]]], "clirRanges": [[], []]}])
 
 
 class StorageTests(unittest.TestCase):

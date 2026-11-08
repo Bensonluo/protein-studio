@@ -507,3 +507,15 @@
 验证计划：browser_pae_lazy 21/21（TDD 红→绿）+ npm run check + 全量后端 unittest（零后端改动回归确认）+ SEC-GREP diff-scoped。
 
 验证结果：红如预期（[data-pae-mode] 超时）；绿 21/21 首跑通过；node --check 全过；后端 333 OK/1 skip（82.5s）；SEC-GREP CLEAN（3 文件 +75/−10，无凭据模式）。
+
+## 2026-11-08 持续迭代：逐链 LIR/cLIR 残基集（#34）
+
+#33 后 LIS/cLIS 有了逐格热图，但「哪些残基构成这个界面」只有 PAE<10&Cα<15 的高置信接触集（interfaceContacts），缺 LIVIA 的残基级口径全集——LIR（对侧链存在 PAE≤12 Å 格）与 cLIR（其中再限接触）恰是 AFM-LIS 家族「残基级证据」的正式定义，也是诱变设计（mutagenesis）的直接输入。依据三源：LIVIA 官方文档（LIR/cLIR 定义原文、CSV 的 LIR_i/j 计数 + LIR_indices_i/j 紧缩区间列、Fill gaps ≤10/Min segment ≥3 为展示层参数不进口径）；AFM-LIS GitHub 仓库（同一口径、Cβ≤8 Å 接触距）；DeepWiki AFM-LIS（公式与实现行号）。设计决策：与 LIS 同一遍矩阵扫描累积（每个 PAE<12 格两侧残基同时入 LIR；同格再判 close_pairs 入 cLIR——与 cLIS 的接触格判定完全同源，零新几何）；输出双链计数 + 紧缩区间（0 起结构索引与 interfaceContacts resA/resB 同基，前端 +1 显示沿用 fmtRanges）；Cα 代 Cβ 变体沿用 #28 起声明口径；区间超 CONTACT_MAX_RANGES=512 截断加 lirTruncated（诚实截断先例）；LIVIA 的 gap-fill/min-segment 是展示层参数，不进口径（未来 3D LIR 卡通着色迭代再引入）；残基级假阳性形态可读——「PAE 可信但物理远距」残基停在 LIR、进不了 cLIR，与 iLIS 几何平均的过滤同构。
+
+1. [完成] backend/parsers.py：lis entry 增 lir/clir 双侧 set；LIS 循环逐格入集（行/列各归其链侧）；score row 追加 lir/clir 计数 + lirRanges/clirRanges 区间 + 超限 lirTruncated。
+2. [完成] web/app.js：fmtRanges 上移至 chips 前（原在 contactList 前定义、chips 用不到的 TDZ 顺序问题顺手根治）；chips tooltip 追加 LIR/cLIR 全口径段（含 Cα 变体声明与逐链 1 起区间）；chip 行追加「LIR a+b · cLIR c+d」计数文本。
+3. [完成] 测试：后端新测（手算 6 残基 fixture：LIR A=[0,3]/B=[4,5]、cLIR A=[0,1]/B=[4]，远距变体 clir=[0,0]）；既有 4 处精确断言补新键；browser job-r interfaceScores 加 lir/clir/区间 → chips 文本 + tooltip 区间断言（checks 28→29）。README 功能句 + model-ui 29 项计数。
+
+验证计划：后端新测红→绿 + test_result_artifacts/test_api 全绿 + browser_ranked_models 29/29 + node --check + 全量后端 unittest + SEC-GREP diff-scoped。
+
+验证结果：后端红 KeyError 'lir' → 绿（42/42 两模块）；browser 红 /LIR 4\+2/ → 绿 29/29；npm run check exit 0；全量后端套件运行中（结果见 progress.md）；SEC-GREP CLEAN（唯一命中为「token-kind axis」领域注释）。

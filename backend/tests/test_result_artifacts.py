@@ -137,7 +137,10 @@ class ResultArtifactsTests(unittest.TestCase):
                                                'resA': [[0, 1]], 'resB': [[2, 2]]}],
                                  'scores': [{'a': 'A', 'b': 'B', 'lis': 0.7917, 'clis': 0.0,
                                              'ilis': 0.0, 'lia': 8, 'clia': 0,
-                                             'ilia': 0.0, 'ilisa': 0.0}], 'truncated': False})
+                                             'ilia': 0.0, 'ilisa': 0.0,
+                                             'lir': [2, 2], 'clir': [0, 0],
+                                             'lirRanges': [[[0, 1]], [[2, 3]]],
+                                             'clirRanges': [[], []]}], 'truncated': False})
         # The pair qualifies on the lower directed PAE only: 3 vs 12.
         directed = parsers.interface_contacts([[0, 0, 3, 0], [0, 0, 12, 0], [12, 12, 0, 0], [0, 0, 0, 0]], residues)
         self.assertEqual(directed['contacts'], [{'a': 'A', 'b': 'B', 'pairs': 1,
@@ -221,7 +224,10 @@ class ResultArtifactsTests(unittest.TestCase):
         # contacts: both directions keep 0.6667 / 0.8333, cLIS 0.75, cLIA 2.
         self.assertEqual(close['scores'], [{'a': 'A', 'b': 'B', 'lis': 0.6806,
                                             'clis': 0.75, 'ilis': 0.7144, 'lia': 6,
-                                            'clia': 2, 'ilia': 3.5, 'ilisa': 2.47}])
+                                            'clia': 2, 'ilia': 3.5, 'ilisa': 2.47,
+                                            'lir': [3, 2], 'clir': [1, 1],
+                                            'lirRanges': [[[0, 2]], [[3, 4]]],
+                                            'clirRanges': [[[0, 0]], [[3, 3]]]}])
         # Same confident PAE block with no pair within 8 A: LIS stays but the
         # geometric mean forces iLIS to 0 - the false-positive class LIVIA
         # zeroes out (confident but physically distant).
@@ -230,7 +236,10 @@ class ResultArtifactsTests(unittest.TestCase):
         distant = parsers.interface_contacts(matrix, far)
         self.assertEqual(distant['scores'], [{'a': 'A', 'b': 'B', 'lis': 0.6806,
                                               'clis': 0.0, 'ilis': 0.0, 'lia': 6,
-                                              'clia': 0, 'ilia': 0.0, 'ilisa': 0.0}])
+                                              'clia': 0, 'ilia': 0.0, 'ilisa': 0.0,
+                                              'lir': [3, 2], 'clir': [0, 0],
+                                              'lirRanges': [[[0, 2]], [[3, 4]]],
+                                              'clirRanges': [[], []]}])
         # No cell below the cutoff leaves the pair unlisted rather than 0.
         self.assertEqual(parsers.interface_contacts([[30.0] * 5 for _ in range(5)],
                                                     residues)['scores'], [])
@@ -288,7 +297,10 @@ class ResultArtifactsTests(unittest.TestCase):
         # AFM-LIS scores ride along the same aligned-join path.
         self.assertEqual(payload['interfaceScores'], [{'a': 'A', 'b': 'B', 'lis': 0.75,
                                                        'clis': 0.75, 'ilis': 0.75, 'lia': 2,
-                                                       'clia': 2, 'ilia': 2.0, 'ilisa': 1.5}])
+                                                       'clia': 2, 'ilia': 2.0, 'ilisa': 1.5,
+                                                       'lir': [1, 1], 'clir': [1, 1],
+                                                       'lirRanges': [[[0, 0]], [[1, 1]]],
+                                                       'clirRanges': [[[0, 0]], [[1, 1]]]}])
         # Row count differing from residues, or a token-kind axis where a
         # residue can span tokens, never guesses a join.
         for bad in ({'residues': payload['residues'][:1]}, {'residues': payload['residues'] + [None]}):
@@ -303,6 +315,40 @@ class ResultArtifactsTests(unittest.TestCase):
         self.assertNotIn('interfaceContacts', skipped)
         self.assertNotIn('interfaceLines', skipped)
         self.assertNotIn('interfaceScores', skipped)
+
+    def test_interface_scores_carry_lir_clir_sets(self):
+        # LIR / cLIR (AFM-LIS / LIVIA, Kim et al. 2026): local interaction
+        # residues are residues with at least one PAE < 12 A cell to the
+        # partner chain; cLIR keeps only those also in a C-alpha <= 8 A
+        # contact (the C-beta <= 8 A convention, C-alpha variant as stored).
+        # Residue-level evidence for the confident-but-distant class: A2/A3
+        # are LIR only through far-away B5 (78 A) and never reach cLIR.
+        residues = [{'chain': 'A', 'x': 0.0, 'y': 0.0, 'z': 0.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 10.0, 'z': 0.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 20.0, 'z': 0.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 60.0, 'z': 0.0},
+                    {'chain': 'B', 'x': 5.0, 'y': 5.0, 'z': 0.0},
+                    {'chain': 'B', 'x': 50.0, 'y': 0.0, 'z': 0.0}]
+        matrix = [[0, 0, 0, 0, 2, 30],
+                  [0, 0, 0, 0, 10, 20],
+                  [0, 0, 0, 0, 13, 11],
+                  [0, 0, 0, 0, 30, 1],
+                  [2, 10, 13, 30, 0, 0],
+                  [30, 20, 11, 1, 0, 0]]
+        scores = parsers.interface_contacts(matrix, residues)['scores']
+        self.assertEqual(scores[0]['lir'], [4, 2])
+        self.assertEqual(scores[0]['clir'], [2, 1])
+        self.assertEqual(scores[0]['lirRanges'], [[[0, 3]], [[4, 5]]])
+        self.assertEqual(scores[0]['clirRanges'], [[[0, 1]], [[4, 4]]])
+        # No pair within 8 A keeps every LIR residue but empties cLIR
+        # (same geometry-only honesty as the iLIS zeroing).
+        far = [dict(residue) for residue in residues]
+        far[4]['x'], far[4]['y'] = 80.0, 80.0
+        scores = parsers.interface_contacts(matrix, far)['scores']
+        self.assertEqual(scores[0]['lir'], [4, 2])
+        self.assertEqual(scores[0]['clir'], [0, 0])
+        self.assertEqual(scores[0]['clirRanges'], [[], []])
+        self.assertNotIn('lirTruncated', scores[0])
 
     def test_invalid_matrices_never_publish_or_invent_values(self):
         bad = [[], [[0, 1]], [[0], [2, 0]], [[0, None], [1, 0]], [[0, True], [1, 0]],

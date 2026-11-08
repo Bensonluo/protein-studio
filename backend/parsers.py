@@ -349,13 +349,22 @@ def interface_contacts(rows, residues, lines=False):
             confidence = 1.0 - value / LIS_PAE_CUTOFF
             key = (row_chain, other_chain) if row_chain < other_chain else (other_chain, row_chain)
             entry = lis.setdefault(key, {'sum': [0.0, 0.0], 'count': [0, 0],
-                                         'contact_sum': [0.0, 0.0], 'contact_count': [0, 0]})
+                                         'contact_sum': [0.0, 0.0], 'contact_count': [0, 0],
+                                         'lir': [set(), set()], 'clir': [set(), set()]})
             forward = 0 if row_chain == key[0] else 1
             entry['sum'][forward] += confidence
             entry['count'][forward] += 1
+            # LIR / cLIR (AFM-LIS / LIVIA, Kim et al. 2026): a confident cell
+            # makes both of its residues local interaction residues for the
+            # pair (row side and column side); a confident contact cell also
+            # feeds cLIR (C-alpha <= 8 A variant of the C-beta convention).
+            entry['lir'][forward].add(row_index)
+            entry['lir'][1 - forward].add(column)
             if (row_index, column) in close_pairs or (column, row_index) in close_pairs:
                 entry['contact_sum'][forward] += confidence
                 entry['contact_count'][forward] += 1
+                entry['clir'][forward].add(row_index)
+                entry['clir'][1 - forward].add(column)
     plddt_values = [residue.get('plddt') for residue in residues]
     pdockq_stats = {}
     for first_index, second_index in close_pairs:
@@ -415,6 +424,16 @@ def interface_contacts(rows, residues, lines=False):
                            'clis': round(clis_value, 4), 'ilis': round(ilis_value, 4),
                            'lia': lia, 'clia': clia, 'ilia': round(ilia_value, 1),
                            'ilisa': round(ilis_value * ilia_value, 2)})
+        lir_ranges = [_index_ranges(sorted(entry['lir'][side])) for side in (0, 1)]
+        clir_ranges = [_index_ranges(sorted(entry['clir'][side])) for side in (0, 1)]
+        if any(len(runs) > CONTACT_MAX_RANGES for runs in lir_ranges + clir_ranges):
+            lir_ranges = [runs[:CONTACT_MAX_RANGES] for runs in lir_ranges]
+            clir_ranges = [runs[:CONTACT_MAX_RANGES] for runs in clir_ranges]
+            score_rows[-1]['lirTruncated'] = True
+        score_rows[-1]['lir'] = [len(entry['lir'][0]), len(entry['lir'][1])]
+        score_rows[-1]['clir'] = [len(entry['clir'][0]), len(entry['clir'][1])]
+        score_rows[-1]['lirRanges'] = lir_ranges
+        score_rows[-1]['clirRanges'] = clir_ranges
         stats = pdockq_stats.get((first, second))
         if stats:
             interface_plddt = [plddt_values[index] for index in stats['interface']]
