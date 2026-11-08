@@ -74,6 +74,8 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.equal(await page.locator('.pae-interface-chip').count(),0);
   assert.equal(await page.locator('#color-mode option[value="interface"]').count(),0);
   assert.equal(await page.locator('#color-mode option[value="lir"]').count(),0);
+  // No interface metrics -> no CSV export button (single-chain job).
+  assert.equal(await page.locator('#export-interface-csv').count(),0);
   const modelTable=page.locator('section.panel:has-text("模型与结果制品") tbody');
   const headers=await page.locator('section.panel:has-text("模型与结果制品") thead th').allTextContents();
   assert.ok(headers.includes('排名分'));
@@ -187,6 +189,16 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.match(lirTitle,/N=cLIR 对数（每格一次）/);
   assert.match(await chainConf.locator('.pae-interface-chip').textContent(),/actifpTM 0\.83/);
   assert.match(lirTitle,/actifpTM：actual interface pTM——仅计参与接触的残基/);
+  // Interface metrics CSV export (LIVIA CSV deliverable, adapted columns).
+  const csvBtn=chainConf.locator('#export-interface-csv');
+  assert.equal(await csvBtn.count(),1);
+  const csvDl=page.waitForEvent('download');
+  await csvBtn.click();
+  const csvEvent=await csvDl;
+  assert.match(csvEvent.suggestedFilename(),/interface-metrics\.csv$/);
+  const csvText=(await (await import('node:fs')).readFileSync(await csvEvent.path(),'utf8')).replace(/^﻿/,'');
+  assert.match(csvText,/^name,job_id,chain_a,chain_b,mean_pae_int,ipSAE,actifpTM,LIS,cLIS,iLIS,LIA,cLIA,iLIA,iLISA,/);
+  assert.match(csvText,/,A,B,3\.2,0\.85,0\.83,0\.83,0\.79,0\.81,24,18,20\.78,16\.85,4,2,3,1,2–5,7–8,2–3,7,84\.5,71,88,80\.5,18,0\.44,0\.52,0\.52,0\.61\r?\n?$/m);
   assert.equal(await chainConf.locator('.ipsae-band.ipsae-high').count(),3);
   assert.equal(await chainConf.locator('.ipsae-band.ipsae-mid').count(),3);
   assert.equal(await chainConf.locator('.pae-contact-row').count(),1);
@@ -283,6 +295,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   checks.push('Interface chips append LIpLDDT/cLIpLDDT per-chain means over the LIR/cLIR sets (LIVIA CSV convention) with the AF DB four-band reading in the tooltip; keys absent without pLDDT (all-or-nothing per set, no guessed means)');
   checks.push('Interface chips append LIpDockQ/LIpDockQ2: pDockQ/pDockQ2 restricted to cLIR pair cells (either-direction PAE support, LIVIA convention) with N and weighting documented in the tooltip; 0.0 for PAE-unsupported contacts, keys absent without pLDDT or structure');
   checks.push('Interface chips append actifpTM (actual interface pTM, Varga et al. 2025; LIVIA approximation: TM transform of PAE over contacted cells, d0 from complex length, max over interface rows and directions) with the convention in the tooltip; plain span, no invented band');
+  checks.push('Interface metrics CSV export: LIVIA-deliverable-style download of every chain pair row (ipSAE/actifpTM/LIS family/LIR-cLIR counts+ranges/LIpLDDT/LIpDockQ family/pDockQ family), missing values blank, no button without interface metrics');
   checks.push('LIR/cLIR color mode shades LIR residues light and cLIR residues dark in chain colors with non-LIR residues gray (LIVIA gradient convention, Kim & Perrimon 2026); option only offered on the primary model with interfaceScores ranges');
   checks.push('Per-chain-pair focus button re-centers the camera on that pair\'s interface residues and toggles back to the full scene (Mol* focus-on-selection / ChimeraX view spec convention, 3Dmol zoomTo with an interface selection); gated to the primary model and absent without contact data');
   checks.push('Single-model reference jobs keep the plain viewer without a picker or per-row view actions');

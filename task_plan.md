@@ -564,3 +564,11 @@ LIVIA lis.py（#37 研究副产物）自带 calc_actifptm，bench 第一候选�
 3. [完成] web/app.js：actifpTM chip（朴素 span）+ tooltip 口径句（Varga 2025 引用 + LIVIA 近似声明）。
 4. [完成] tests/browser_ranked_models.cjs：fixture +actifptm、chips/tooltip 断言、checks 32→33。
 5. [完成] 验证链：后端全量 336 绿（335→336）、browser 33/33、node --check 过、SEC-GREP CLEAN、README（actifpTM 句 + model-ui 33 项）与双 ledger 更新。
+
+## 2026-11-09 持续迭代：界面指标 CSV 导出（#39）
+
+#33–#38 把 LIVIA 度量族全部落进 chips，但只能看不能导——LIVIA 的核心交付物是逐链对 CSV（CSV_HEADER 已在 #37 研究中取回）。设计决策：前端-only（数据全在 result），31 列按本工具 schema 适配 LIVIA 列族（无 per-direction 列不虚设）；UTF-8 BOM + CRLF + RFC 4180 转义（Excel 友好）；缺失留空不猜测；按钮门控 iscores 非空（单链任务不出现）；与渲染同源（state.job.result）避免双份过滤逻辑漂移。
+
+1. [完成] tests/browser_ranked_models.cjs：job-m 负例 + job-r 下载事件/文件名/逐列行断言（BOM 剥离后 ^name 匹配），checks 33→34。
+2. [完成] web/app.js：downloadInterfaceCsv + chips 面板按钮 + #export-job 同区 handler。
+3. [完成] 验证链：browser 34/34、node --check 过、SEC-GREP CLEAN、README（CSV 句 + model-ui 34 项）与双 ledger。后端零触碰。

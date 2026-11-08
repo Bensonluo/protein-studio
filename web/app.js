@@ -163,7 +163,7 @@ function renderChainConfidence(job,result) {
       lscore&&Number.isFinite(lscore.lipdockq)?` · <span class="ipsae-band ipsae-${pdockqBand(lscore.lipdockq)}">LIpDockQ ${lscore.lipdockq.toFixed(2)}</span>`:'',
       lscore&&Number.isFinite(lscore.lipdockq2)?` · <span class="ipsae-band ipsae-${pdockq2Band(lscore.lipdockq2)}">LIpDockQ2 ${lscore.lipdockq2.toFixed(2)}</span>`:'',
       lscore&&Number.isFinite(lscore.actifptm)?` · actifpTM ${lscore.actifptm.toFixed(2)}`:''].join('');
-    return `<span class="pae-interface-chip" title="${tip}">${spans}</span>`;}).join('')}</div>`:'';
+    return `<span class="pae-interface-chip" title="${tip}">${spans}</span>`;}).join('')}${iscores.length?`<button type="button" class="text-button" id="export-interface-csv" title="导出全部链对的界面指标 CSV（LIVIA CSV 交付物口径、按本工具字段适配：ipSAE/actifpTM/LIS 族/LIR/cLIR 计数与区间/LIpLDDT/LIpDockQ 族/pDockQ 族）；缺失数据留空不猜测">导出界面指标 CSV ${icon('download')}</button>`:''}</div>`:'';
   const contactList=contacts.length?`<div class="pae-interface-contacts">${contacts.map(p=>`<div class="pae-contact-row" title="高置信界面接触对：PAE&lt;10 Å 且 Cα&lt;15 Å（两方向取较低 PAE，AFDB ipSAE 对口径）；残基号为 1 起的结构序号（ChimeraX alphafold interfaces 亦按参与残基汇报）">${escapeHTML(p.a)}↔${escapeHTML(p.b)}：高置信接触 ${p.pairs} 对 · ${escapeHTML(p.a)} 残基 ${escapeHTML(fmtRanges(p.resA))} · ${escapeHTML(p.b)} 残基 ${escapeHTML(fmtRanges(p.resB))}<button type="button" class="iface-focus-btn" data-a="${escapeHTML(p.a)}" data-b="${escapeHTML(p.b)}" title="聚焦相机至该链对界面残基（Mol*「选中即聚焦」/ ChimeraX view spec 惯例：平移+缩放+裁剪面包裹界面残基包围盒）；再次点击复位全貌。仅主模型可用">聚焦界面</button></div>`).join('')}</div>`:'';
   // Inter-chain 2D contact map (COcaDA convention: one axis per chain, one
   // dot per contacting residue pair; the contact-map form is standard in
@@ -744,6 +744,38 @@ function selectAtom(atom) {state.viewer?.removeAllLabels();state.viewer?.addLabe
 function highlightSequence(index) {document.querySelectorAll('.residue.selected').forEach(el=>el.classList.remove('selected'));const el=document.querySelector(`[data-residue="${index}"]`);el?.classList.add('selected');const residue=getResidues()[index];if(!residue)return;$('#sequence-selection').textContent=`${residue.chain||'A'}:${residue.residueNumber??residue.index??index+1} · ${residue.aa||''}${Number.isFinite(residue.plddt)?` · pLDDT ${residue.plddt.toFixed(1)}`:''}`;}
 function downloadJSON(value,name) {const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'});downloadBlob(blob,name);}
 function downloadBlob(blob,name) {const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);}
+// Interface metrics CSV (LIVIA's core deliverable, adapted to this tool's
+// schema): one row per chain pair, missing values left blank (LIVIA writes
+// '' for None) - never guessed.
+function downloadInterfaceCsv(job) {
+  const result=job?.result||{};
+  const iscores=Array.isArray(result.interfaceScores)?result.interfaceScores.filter(p=>p&&typeof p.a==='string'&&typeof p.b==='string'&&Number.isFinite(p.lis)&&Number.isFinite(p.clis)&&Number.isFinite(p.ilis)):[];
+  if(!iscores.length)return;
+  const ipsae=Array.isArray(result.ipSae)?result.ipSae.filter(p=>p&&typeof p.a==='string'&&typeof p.b==='string'&&Number.isFinite(p.value)):[];
+  const iface=Array.isArray(result.interfacePae)?result.interfacePae.filter(p=>p&&typeof p.a==='string'&&typeof p.b==='string'&&Number.isFinite(p.mean)):[];
+  const pairOf=(arr,a,b)=>arr.find(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a));
+  const num=v=>Number.isFinite(v)?String(v):'';
+  const fmtRanges=r=>Array.isArray(r)?r.filter(x=>Array.isArray(x)&&x.length===2&&Number.isInteger(x[0])&&Number.isInteger(x[1])).map(x=>x[0]===x[1]?`${x[0]+1}`:`${x[0]+1}–${x[1]+1}`).join(', '):'';
+  const cell=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+  const header=['name','job_id','chain_a','chain_b','mean_pae_int','ipSAE','actifpTM','LIS','cLIS','iLIS','LIA','cLIA','iLIA','iLISA',
+    'LIR_a','LIR_b','cLIR_a','cLIR_b','LIR_ranges_a','LIR_ranges_b','cLIR_ranges_a','cLIR_ranges_b',
+    'LIpLDDT_a','LIpLDDT_b','cLIpLDDT_a','cLIpLDDT_b','LIpDockQN','LIpDockQ','LIpDockQ2','pDockQ','pDockQ2'];
+  const lines=[header.join(',')];
+  for(const row of iscores){
+    const mean=pairOf(iface,row.a,row.b),ips=pairOf(ipsae,row.a,row.b);
+    const values=[job?.name,job?.id,row.a,row.b,num(mean&&mean.mean),num(ips&&ips.value),num(row.actifptm),
+      row.lis,row.clis,row.ilis,row.lia,row.clia,row.ilia,row.ilisa,
+      Array.isArray(row.lir)?row.lir[0]:'',Array.isArray(row.lir)?row.lir[1]:'',
+      Array.isArray(row.clir)?row.clir[0]:'',Array.isArray(row.clir)?row.clir[1]:'',
+      fmtRanges(row.lirRanges&&row.lirRanges[0]),fmtRanges(row.lirRanges&&row.lirRanges[1]),
+      fmtRanges(row.clirRanges&&row.clirRanges[0]),fmtRanges(row.clirRanges&&row.clirRanges[1]),
+      Array.isArray(row.lipLddt)?num(row.lipLddt[0]):'',Array.isArray(row.lipLddt)?num(row.lipLddt[1]):'',
+      Array.isArray(row.clipLddt)?num(row.clipLddt[0]):'',Array.isArray(row.clipLddt)?num(row.clipLddt[1]):'',
+      num(row.lipdockqn),num(row.lipdockq),num(row.lipdockq2),num(row.pdockq),num(row.pdockq2)];
+    lines.push(values.map(cell).join(','));
+  }
+  downloadBlob(new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),`${(job?.name||'protein').replace(/[^\w.-]+/g,'-')}-interface-metrics.csv`);
+}
 function focusPageHeading() { window.scrollTo({top:0,behavior:'instant'});$('#page-title')?.focus({preventScroll:true}); }
 function jobIdFromHash(hash=location.hash){const match=/^#job\/([^/]+)$/.exec(hash||'');return match?decodeURIComponent(match[1]):null;}
 async function selectJob(id) {
@@ -786,6 +818,7 @@ function bindViewEvents() {
   document.querySelectorAll('[data-retry]').forEach(el=>el.addEventListener('click',async()=>{try{const job=await api(`/api/jobs/${el.dataset.retry}/retry`,{method:'POST',body:'{}'});toast('已重新提交任务');await refreshJobs();await selectJob(job.id||el.dataset.retry);}catch(e){toast(e.message,true);}}));
   $('#toggle-logs')?.addEventListener('click',()=>$('#inline-logs').classList.toggle('hidden'));
   $('#export-job')?.addEventListener('click',()=>downloadJSON(state.job,`${state.job.id}.json`));
+  $('#export-interface-csv')?.addEventListener('click',()=>{if(state.job?.result)downloadInterfaceCsv(state.job);});
   $('#export-jobs')?.addEventListener('click',()=>downloadJSON(filteredJobs(),'foldspace-filtered-jobs.json'));
   $('#job-search')?.addEventListener('input',e=>{state.search=e.target.value;refreshJobsTable();});
   $('#job-filter')?.addEventListener('change',e=>{state.filter=e.target.value;refreshJobsTable();});
