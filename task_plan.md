@@ -637,3 +637,11 @@ LIVIA 核心交付物对齐：分析结果一键产出 ChimeraX .cxc / PyMOL .pm
 1. [完成] RED：tests/browser_viz_scripts.cjs（cxc/pml 命令逐条、精修参数流入、下载契约、无区间负例）。
 2. [完成] GREEN：web/app.js 7 顶层函数（vizRangeRuns/vizCxcSpec/vizPmlSpec/vizHexToRgbFloat/vizStructureFilename/vizScriptBase/buildCxcScript/buildPmlScript）+ lir-display-params 双按钮 + 下载接线。
 3. [完成] 验证链：viz-scripts 5/5 绿、pae_lazy 23/23 绿×2、ranked 36/36 回归、npm run check、SEC-GREP 0 实命中（sk-actions=task-actions 良性子串）、README + progress.md + task_plan.md。后端零触碰。partial（裁剪结构）变体留作后续。
+
+## 迭代 #48（完成）：partial 变体——裁剪结构 + 指向裁剪文件的脚本
+
+补齐 #47 留下的 LIVIA partial 变体：仅保留精修后 LIR 残基的裁剪结构下载（无 LIR 链整链不保留、残基号原序号），脚本指向 -lir 文件并逐链 spec-show LIR 段；PDB/CIF 双格式。
+
+1. [完成] RED：viz-scripts 增 4 断言组（trimPdb/trimCif 单元、keepMap、partial 脚本、select+裁剪下载 UI 契约）。
+2. [完成] GREEN：trimPdbText/trimCifText/buildLirKeepMap + 生成器 {partial} 选项 + select/裁剪结构按钮与接线。
+3. [完成] 验证链：viz 9/9、pae_lazy 23/23、ranked 36/36、npm run check、SEC-GREP 0 命中、README + progress.md + task_plan.md。后端零触碰。
