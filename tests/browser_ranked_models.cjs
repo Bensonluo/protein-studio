@@ -23,7 +23,7 @@ const detail={
       {rank:1,name:'sample-0',structureUrl:'/api/jobs/job-m/artifact?name=sample-0.pdb',structureFormat:'pdb',meanPlddt:88.1,ptm:0.8,iptm:0.85,rankingScore:0.842},
       {rank:2,name:'sample-1',structureUrl:'/api/jobs/job-m/artifact?name=sample-1.pdb',structureFormat:'pdb',meanPlddt:71.4,ptm:0.6,iptm:0.62,rankingScore:0.610},
     ],artifacts:[{name:'scores.json',url:'/api/jobs/job-m/artifact?name=scores.json',size:2048}]}},
-  'job-r':{...jobs.find(j=>j.id==='job-r'),result:{structureUrl:'/api/jobs/job-r/structure',structureFormat:'pdb',sequenceLength:6,meanPlddt:80.2,chainPtm:[0.82,0.55],chainIptm:[0.71,0.48],interfacePae:[{a:'A',b:'B',mean:3.2}],ipSae:[{a:'A',b:'B',value:0.85}],interfaceScores:[{a:'A',b:'B',lis:0.83,clis:0.79,ilis:0.81,lia:24,clia:18,ilia:20.78,ilisa:16.85,pdockq:0.52,pdockq2:0.61,lir:[4,2],clir:[3,1],lirRanges:[[[1,4]],[[6,7]]],clirRanges:[[[1,2]],[[6,6]]]}],interfaceContacts:[{a:'A',b:'B',pairs:23,resA:[[11,44],[97,109]],resB:[[4,29]]}],interfaceLines:[{i:4,j:5,pae:6.5},{i:3,j:5,pae:13},{i:5,j:6,pae:6.5},{i:4,j:6,pae:13}],plddt:[],residues:[...Array(6)].map((_,i)=>({aa:'A',chain:'A',residueNumber:i+1})).concat([...Array(4)].map((_,i)=>({aa:'A',chain:'B',residueNumber:i+1}))),provenance:{mode:'reference'},
+  'job-r':{...jobs.find(j=>j.id==='job-r'),result:{structureUrl:'/api/jobs/job-r/structure',structureFormat:'pdb',sequenceLength:6,meanPlddt:80.2,chainPtm:[0.82,0.55],chainIptm:[0.71,0.48],interfacePae:[{a:'A',b:'B',mean:3.2}],ipSae:[{a:'A',b:'B',value:0.85}],interfaceScores:[{a:'A',b:'B',lis:0.83,clis:0.79,ilis:0.81,lia:24,clia:18,ilia:20.78,ilisa:16.85,pdockq:0.52,pdockq2:0.61,lir:[4,2],clir:[3,1],lirRanges:[[[1,4]],[[6,7]]],clirRanges:[[[1,2]],[[6,6]]],lipLddt:[84.5,71.0],clipLddt:[88.0,80.5]}],interfaceContacts:[{a:'A',b:'B',pairs:23,resA:[[11,44],[97,109]],resB:[[4,29]]}],interfaceLines:[{i:4,j:5,pae:6.5},{i:3,j:5,pae:13},{i:5,j:6,pae:6.5},{i:4,j:6,pae:13}],plddt:[],residues:[...Array(6)].map((_,i)=>({aa:'A',chain:'A',residueNumber:i+1})).concat([...Array(4)].map((_,i)=>({aa:'A',chain:'B',residueNumber:i+1}))),provenance:{mode:'reference'},
     rankedModels:[{rank:1,name:'Polyubiquitin-B',structureUrl:'/api/jobs/job-r/artifact?name=afdb.pdb',structureFormat:'pdb',meanPlddt:80.2}],artifacts:[]}},
   'job-t':{...jobs.find(j=>j.id==='job-t'),result:{structureUrl:'/api/jobs/job-t/structure',structureFormat:'pdb',sequenceLength:9,meanPlddt:60.4,plddt:[95,72,73,30,88,41,15,78,52],interfacePae:[{a:'A',b:'B',mean:4.1}],interfaceLines:[{i:1,j:6,pae:4},{i:3,j:7,pae:9},{i:3,j:8,pae:16},{i:5,j:6,pae:25}],residues:[...Array(6)].map((_,i)=>({aa:'A',chain:'A',residueNumber:i+1})).concat([...Array(3)].map((_,i)=>({aa:'B',chain:'B',residueNumber:i+1}))),provenance:{mode:'prediction'},rankedModels:[],artifacts:[]}},
 };
@@ -178,6 +178,8 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.match(lirTitle,/LIR=对侧链存在 PAE<12 Å 格的残基/);
   assert.match(lirTitle,/LIR A 2–5 · B 7–8/);
   assert.match(lirTitle,/cLIR A 2–3 · B 7；/);
+  assert.match(await chainConf.locator('.pae-interface-chip').textContent(),/LIpLDDT 84\.5\+71\.0 · cLIpLDDT 88\.0\+80\.5/);
+  assert.match(lirTitle,/LIpLDDT\/cLIpLDDT：LIR\/cLIR 残基的逐链平均 pLDDT/);
   assert.equal(await chainConf.locator('.ipsae-band.ipsae-high').count(),3);
   assert.equal(await chainConf.locator('.ipsae-band.ipsae-mid').count(),1);
   assert.equal(await chainConf.locator('.pae-contact-row').count(),1);
@@ -260,6 +262,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   checks.push('Sequence row marks confident interface-contact residues with a chain-palette underline and tooltip tag (LIVIA sequence-viewer LIR/cLIR highlighting, ProSAT+/RCSB sequence-feature mapping convention); absent without contact data and on sample views via the shared primary-model selection guard');
   checks.push('Interface chips render pDockQ and pDockQ2 with DockQ-class bands (Bryant et al. 2022; Zhu et al. 2023; CA-for-CB variant and AFM over-prediction caveats in the tooltip); keys absent when pLDDT or contact-cell PAE are missing');
   checks.push('Interface chips append per-chain LIR/cLIR residue counts with compact 1-based ranges in the tooltip (AFM-LIS/LIVIA local interaction residues: PAE<12 A cells to the partner chain, cLIR also C-alpha<=8 A contact; Kim & Perrimon 2026); confident-but-distant residues stay LIR and never reach cLIR');
+  checks.push('Interface chips append LIpLDDT/cLIpLDDT per-chain means over the LIR/cLIR sets (LIVIA CSV convention) with the AF DB four-band reading in the tooltip; keys absent without pLDDT (all-or-nothing per set, no guessed means)');
   checks.push('Per-chain-pair focus button re-centers the camera on that pair\'s interface residues and toggles back to the full scene (Mol* focus-on-selection / ChimeraX view spec convention, 3Dmol zoomTo with an interface selection); gated to the primary model and absent without contact data');
   checks.push('Single-model reference jobs keep the plain viewer without a picker or per-row view actions');
   await page.locator('[data-view="jobs"]').click();

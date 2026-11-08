@@ -519,3 +519,15 @@
 验证计划：后端新测红→绿 + test_result_artifacts/test_api 全绿 + browser_ranked_models 29/29 + node --check + 全量后端 unittest + SEC-GREP diff-scoped。
 
 验证结果：后端红 KeyError 'lir' → 绿（42/42 两模块）；browser 红 /LIR 4\+2/ → 绿 29/29；npm run check exit 0；全量后端套件运行中（结果见 progress.md）；SEC-GREP CLEAN（唯一命中为「token-kind axis」领域注释）。
+
+## 2026-11-08 持续迭代：LIpLDDT/cLIpLDDT 逐链界面 pLDDT（#35）
+
+#34 有了残基集（哪些残基构成界面），缺「这些残基本身可不可信」的度量——LIVIA 的 LIpLDDT/cLIpLDDT 正是 LIR/cLIR 残基的逐链平均 pLDDT（CSV 标准列），与 iLIS（位置可信度）正交：LIpLDDT 高=界面残基本身模型得好。依据：LIVIA 官方文档指标表 + AFM-LIS GitHub CSV 列定义（#34 研究三源已覆盖，无新研究）。设计决策：逐集 all-or-nothing（该集任一残基缺有限 pLDDT → 该集键缺席，不猜部分均值——pDockQ 先例）；两集独立裁决（LIR 缺 pLDDT 不连坐 cLIR，cLIR ⊂ LIR 但均值域不同）；cLIR 空（无接触）→ clipLddt 自然缺席（空集无均值）；chips 纯文本不带 band 类（单 band 类无法诚实表达双链两值，AF DB 四带解读放 tooltip）。
+
+1. [完成] backend/parsers.py：lirRanges 块后追加 lipLddt/clipLddt 计算（集并集校验 all finite → 逐侧 round(sum/len,1)）。
+2. [完成] web/app.js：chips tooltip 追加 LIpLDDT 段（LIVIA CSV 口径 + AF DB 四带解读 + 不猜均值声明）；chip 行追加两个条件 span。
+3. [完成] 测试：后端扩展 #34 测试（含逐集独立负例：A2 ∈ LIR ∉ cLIR 去 pLDDT → lipLddt 缺席 clipLddt 存活；再去 A0 pLDDT → 双缺席）；browser job-r 加 lipLddt/clipLddt → chips 文本 + tooltip 断言（checks 29→30）。README 功能句 + model-ui 30 项计数。
+
+验证计划：后端红→绿 + 两模块全绿 + browser 30/30 + node --check + 全量后端 unittest + SEC-GREP。
+
+验证结果：后端红 KeyError 'lipLddt' → 绿（修正一处我方测试预期错误：逐集 vs 并集 gating）；browser 红 /LIpLDDT/ → 绿 30/30；npm run check exit 0；SEC-GREP CLEAN。

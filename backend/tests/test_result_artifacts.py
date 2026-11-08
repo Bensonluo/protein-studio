@@ -323,12 +323,14 @@ class ResultArtifactsTests(unittest.TestCase):
         # contact (the C-beta <= 8 A convention, C-alpha variant as stored).
         # Residue-level evidence for the confident-but-distant class: A2/A3
         # are LIR only through far-away B5 (78 A) and never reach cLIR.
-        residues = [{'chain': 'A', 'x': 0.0, 'y': 0.0, 'z': 0.0},
-                    {'chain': 'A', 'x': 0.0, 'y': 10.0, 'z': 0.0},
-                    {'chain': 'A', 'x': 0.0, 'y': 20.0, 'z': 0.0},
-                    {'chain': 'A', 'x': 0.0, 'y': 60.0, 'z': 0.0},
-                    {'chain': 'B', 'x': 5.0, 'y': 5.0, 'z': 0.0},
-                    {'chain': 'B', 'x': 50.0, 'y': 0.0, 'z': 0.0}]
+        # LIpLDDT / cLIpLDDT average pLDDT over those sets per chain
+        # (LIVIA CSV columns); all-or-nothing on missing pLDDT like pDockQ.
+        residues = [{'chain': 'A', 'x': 0.0, 'y': 0.0, 'z': 0.0, 'plddt': 90.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 10.0, 'z': 0.0, 'plddt': 80.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 20.0, 'z': 0.0, 'plddt': 70.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 60.0, 'z': 0.0, 'plddt': 60.0},
+                    {'chain': 'B', 'x': 5.0, 'y': 5.0, 'z': 0.0, 'plddt': 85.0},
+                    {'chain': 'B', 'x': 50.0, 'y': 0.0, 'z': 0.0, 'plddt': 55.0}]
         matrix = [[0, 0, 0, 0, 2, 30],
                   [0, 0, 0, 0, 10, 20],
                   [0, 0, 0, 0, 13, 11],
@@ -340,15 +342,39 @@ class ResultArtifactsTests(unittest.TestCase):
         self.assertEqual(scores[0]['clir'], [2, 1])
         self.assertEqual(scores[0]['lirRanges'], [[[0, 3]], [[4, 5]]])
         self.assertEqual(scores[0]['clirRanges'], [[[0, 1]], [[4, 4]]])
+        # LIR means: A (90+80+70+60)/4=75.0, B (85+55)/2=70.0; cLIR means:
+        # A (90+80)/2=85.0, B 85.0 (B5 with its 55 never reaches cLIR).
+        self.assertEqual(scores[0]['lipLddt'], [75.0, 70.0])
+        self.assertEqual(scores[0]['clipLddt'], [85.0, 85.0])
         # No pair within 8 A keeps every LIR residue but empties cLIR
-        # (same geometry-only honesty as the iLIS zeroing).
+        # (same geometry-only honesty as the iLIS zeroing); cLIpLDDT
+        # drops with the empty set while LIpLDDT survives.
         far = [dict(residue) for residue in residues]
         far[4]['x'], far[4]['y'] = 80.0, 80.0
         scores = parsers.interface_contacts(matrix, far)['scores']
         self.assertEqual(scores[0]['lir'], [4, 2])
         self.assertEqual(scores[0]['clir'], [0, 0])
         self.assertEqual(scores[0]['clirRanges'], [[], []])
+        self.assertEqual(scores[0]['lipLddt'], [75.0, 70.0])
+        self.assertNotIn('clipLddt', scores[0])
         self.assertNotIn('lirTruncated', scores[0])
+        # Missing or partial pLDDT never guesses a mean (pDockQ precedent).
+        bare = [{key: value for key, value in residue.items() if key != 'plddt'}
+                for residue in residues]
+        scores = parsers.interface_contacts(matrix, bare)['scores']
+        self.assertNotIn('lipLddt', scores[0])
+        self.assertNotIn('clipLddt', scores[0])
+        partial = [dict(residue) for residue in residues]
+        partial[2].pop('plddt')
+        scores = parsers.interface_contacts(matrix, partial)['scores']
+        self.assertNotIn('lipLddt', scores[0])
+        # A2 sits in LIR but never in cLIR, so cLIpLDDT stays computable
+        # over its own set (per-set gating, not a shared union).
+        self.assertEqual(scores[0]['clipLddt'], [85.0, 85.0])
+        partial[0].pop('plddt')
+        scores = parsers.interface_contacts(matrix, partial)['scores']
+        self.assertNotIn('lipLddt', scores[0])
+        self.assertNotIn('clipLddt', scores[0])
 
     def test_invalid_matrices_never_publish_or_invent_values(self):
         bad = [[], [[0, 1]], [[0], [2, 0]], [[0, None], [1, 0]], [[0, True], [1, 0]],

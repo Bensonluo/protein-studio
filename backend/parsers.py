@@ -434,6 +434,21 @@ def interface_contacts(rows, residues, lines=False):
         score_rows[-1]['clir'] = [len(entry['clir'][0]), len(entry['clir'][1])]
         score_rows[-1]['lirRanges'] = lir_ranges
         score_rows[-1]['clirRanges'] = clir_ranges
+        # LIpLDDT / cLIpLDDT (LIVIA): per-chain mean pLDDT over the LIR /
+        # cLIR sets, all-or-nothing on missing pLDDT like pDockQ (a mean
+        # over part of the set would silently overstate confidence).
+        lir_plddt = [plddt_values[index] for index in entry['lir'][0] | entry['lir'][1]]
+        if lir_plddt and all(isinstance(value, (int, float)) and math.isfinite(value)
+                             for value in lir_plddt):
+            score_rows[-1]['lipLddt'] = [
+                round(sum(plddt_values[index] for index in entry['lir'][side])
+                      / len(entry['lir'][side]), 1) for side in (0, 1)]
+        clir_plddt = [plddt_values[index] for index in entry['clir'][0] | entry['clir'][1]]
+        if clir_plddt and all(isinstance(value, (int, float)) and math.isfinite(value)
+                              for value in clir_plddt):
+            score_rows[-1]['clipLddt'] = [
+                round(sum(plddt_values[index] for index in entry['clir'][side])
+                      / len(entry['clir'][side]), 1) for side in (0, 1)]
         stats = pdockq_stats.get((first, second))
         if stats:
             interface_plddt = [plddt_values[index] for index in stats['interface']]
