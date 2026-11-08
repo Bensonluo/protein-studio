@@ -125,6 +125,23 @@ async function hover(page,y,x){const canvas=page.locator('#pae-canvas'),box=awai
  assert.equal(await page.locator('[data-pae-mode="clis"]').isVisible(),false);
  assert.equal(await page.locator('[data-pae-mode="lis"]').isVisible(),true);
  checks.push('cLIS mode stays hidden without interface contact lines while the pure-transform LIS view remains available (no guessed contacts)');
+ // Intra-chain LIS per residue (LIVIA dimer/universal convention: same-chain symmetrized PAE average, <=12 A contributes 1-PAE/12, denominator chain length-1, cross-chain PAE excluded).
+ await mount(page,{result:{pae:[[0,4,30,30,30],[6,0,30,30,30],[30,30,0,8,30],[30,30,12,0,30],[30,30,30,30,0]],maxPae:30,structureUrl:base+'/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[{aa:'C',chain:'A',residueNumber:1},{aa:'D',chain:'A',residueNumber:2},{aa:'E',chain:'B',residueNumber:1},{aa:'F',chain:'B',residueNumber:2},{aa:'G',chain:'C',residueNumber:1}]}});
+ await page.waitForSelector('#pae-plot:not([hidden])');
+ const intraSeries=await page.evaluate(()=>{const s=intraChainLisSeries(state.job.result);return s&&{total:s.total,series:s.series.map(x=>({chain:x.chain,len:x.len,mean:+x.mean.toFixed(6),points:x.points.map(p=>({i:p.i,v:+p.v.toFixed(6)}))}))};});
+ assert.deepEqual(intraSeries,{total:5,series:[{chain:'A',len:2,mean:0.583333,points:[{i:0,v:0.583333},{i:1,v:0.583333}]},{chain:'B',len:2,mean:0.166667,points:[{i:2,v:0.166667},{i:3,v:0.166667}]},{chain:'C',len:1,mean:0,points:[{i:4,v:0}]}]});
+ assert.equal(await page.locator('.analysis-panel:not(.pae-panel) .intra-lis-chart').count(),1);
+ assert.equal(await page.locator('.intra-lis-chart path.intra-lis-line').count(),3);
+ assert.equal(await page.locator('.intra-lis-chart circle.intra-lis-line').count(),1);
+ assert.equal(await page.locator('.intra-lis-chart path.intra-lis-line[stroke="#9edac6"]').count(),1);
+ assert.match(await page.locator('.intra-lis-chart').textContent(),/链 A μ0\.58/);
+ assert.match(await page.locator('.intra-lis-chart').textContent(),/链 C μ0\.00/);
+ const intraEdge=await page.evaluate(()=>{const fmt=s=>s&&{total:s.total,series:s.series.map(x=>({chain:x.chain,len:x.len,mean:+x.mean.toFixed(6),points:x.points.map(p=>({i:p.i,v:+p.v.toFixed(6)}))}))};return [fmt(intraChainLisSeries({pae:[[1,2],[3,4]],residues:[{chain:'A',residueNumber:1},{chain:'A',residueNumber:2},{chain:'A',residueNumber:3}]})),fmt(intraChainLisSeries({pae:[[1,2,3],[4,5,6]],residues:[{chain:'A',residueNumber:1},{chain:'A',residueNumber:2},{chain:'A',residueNumber:3}]})),fmt(intraChainLisSeries({pae:null,residues:[{chain:'A',residueNumber:1}]})),fmt(intraChainLisSeries({pae:[[1,2],[3,4]],residues:[{chain:'A',residueNumber:1},{chain:'A',residueNumber:2}]}))];});
+ assert.deepEqual(intraEdge[0],null);assert.deepEqual(intraEdge[1],null);assert.deepEqual(intraEdge[2],null);
+ assert.deepEqual(intraEdge[3],{total:2,series:[{chain:'A',len:2,mean:0.791667,points:[{i:0,v:0.791667},{i:1,v:0.791667}]}]});
+ await mount(page,{result:{...result,paeArtifact:{...descriptor,sha256:'no-intra-chart'}}});
+ assert.equal(await page.locator('.analysis-panel:not(.pae-panel) .intra-lis-chart').count(),0);
+ checks.push('Per-residue intra-chain LIS series (LIVIA dimer/universal: same-chain symmetrized PAE, <=12 A gate, /(chain length-1) denominator, cross-chain PAE excluded, single-residue chain scores 0) renders a per-chain chart beside pLDDT only for aligned inline matrices; misaligned, non-square, artifact-token or PAE-less results render none');
  await mount(page,{result:{pae:[[1,2,3],[4,5,6],[7,8,9]],maxPae:9,structureUrl:base+'/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[{aa:'C',chain:'A',residueNumber:1},{aa:'D',chain:'A',residueNumber:2},{aa:'E',chain:'A',residueNumber:3}]}});
  await page.waitForSelector('#pae-plot:not([hidden])');
  const selBox=await page.locator('#pae-canvas').boundingBox();

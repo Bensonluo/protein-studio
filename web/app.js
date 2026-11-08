@@ -254,9 +254,42 @@ function renderChainConfidence(job,result) {
   const contactLegend=mapGroups.size?`<div class="contact-map-legend">PAE Å：<span><i style="background:#2b6cb0"></i>≤5</span><span><i style="background:#4fa8d8"></i>–10</span><span><i style="background:#a8c95a"></i>–15</span><span><i style="background:#e0c341"></i>–20</span><span><i style="background:#e89a3c"></i>&gt;20</span>${trackDrawn?' · pLDDT：<span><i style="background:#65a5e8"></i>≥90</span><span><i style="background:#66d0d8"></i>70–90</span><span><i style="background:#e7ce68"></i>50–70</span><span><i style="background:#e59263"></i>&lt;50</span>':''}</div>`:'';
   return `<section class="panel analysis-panel chain-conf-panel"><div class="panel-heading"><h3>${icon('shield')}链间界面置信度</h3><span class="subtle">CHAIN CONFIDENCE</span></div>${table}${chips}${contactList}<div class="pae-interface-contacts contact-maps">${contactMaps}${contactChord}</div>${contactLegend}<div class="analysis-title-note">逐链 pTM 与平均界面 ipTM · 均值为 AF3 chain_iptm 口径，非对称界面建议结合 PAE 判断</div></section>`;
 }
+const CHAIN_COLORS=['#9edac6','#b7cb85','#8cbbde','#e9bf95','#bdabdb'];
+function intraChainLisSeries(result){
+  // LIVIA dimer/universal convention (Kim & Perrimon 2026): per residue, sum 1-avg/12 over same-chain
+  // partners whose symmetrized PAE average ((pae[i][j]+pae[j][i])/2) stays <=12 A, then divide by
+  // chain length-1 (missing cells contribute 0, cross-chain PAE never counts, single-residue chain -> 0).
+  if(!result||!Array.isArray(result.pae)||!Array.isArray(result.residues))return null;
+  const n=result.residues.length,rows=result.pae.length;
+  if(n<2||n!==rows||!Array.isArray(result.pae[0])||result.pae[0].length!==rows)return null;
+  const byChain=new Map();
+  result.residues.forEach((r,i)=>{const chain=r?.chain||'A';if(!byChain.has(chain))byChain.set(chain,[]);byChain.get(chain).push(i);});
+  const series=[];
+  for(const[chain,idx]of byChain){
+    const len=idx.length;
+    const points=idx.map(i=>{let s=0;
+      for(const j of idx){if(j===i)continue;const a=result.pae[i][j],b=result.pae[j][i];
+        if(!Number.isFinite(a)||!Number.isFinite(b))continue;const avg=(a+b)/2;
+        if(avg<=12)s+=1-avg/12;}
+      return {i,v:len>1?s/(len-1):0};});
+    const m=mean(points.map(p=>p.v));
+    series.push({chain,len,mean:m??0,points});
+  }
+  return {total:n,series};
+}
+function renderIntraLisChart(series){
+  const w=250,h=74,pad=4,n=series.total,y=v=>h-Math.max(0,Math.min(1,v))*(h-8);
+  const lines=series.series.map((s,ci)=>{const color=CHAIN_COLORS[ci%CHAIN_COLORS.length];
+    const d=s.points.map((p,k)=>(k?'L':'M')+(pad+p.i/Math.max(n-1,1)*(w-pad*2)).toFixed(1)+','+y(p.v).toFixed(1)).join(' ');
+    const dot=s.points.length===1?`<circle class="intra-lis-line" cx="${(pad+s.points[0].i/Math.max(n-1,1)*(w-pad*2)).toFixed(1)}" cy="${y(s.points[0].v).toFixed(1)}" r="2" fill="${color}" stroke="${color}"/>`:'';
+    return `<path class="intra-lis-line" d="${d}" fill="none" stroke="${color}" stroke-width="1.35"><title>链 ${escapeHTML(s.chain)}（${s.len} 残基）· 链内 LIS 均值 ${s.mean.toFixed(2)}</title></path>${dot}`;}).join('');
+  const legend=series.series.map((s,ci)=>`<span style="color:${CHAIN_COLORS[ci%CHAIN_COLORS.length]}">链 ${escapeHTML(s.chain)} μ${s.mean.toFixed(2)}</span>`).join(' · ');
+  return `<div class="intra-lis-chart" style="margin-top:10px" title="逐残基链内 LIS（LIVIA dimer/universal 口径，Kim &amp; Perrimon 2026）：对每个残基取同链其余残基的双向 PAE 均值，≤12 Å 的计入 1−PAE/12，除以链长−1（缺失格计 0、跨链 PAE 不计入、单残基链计 0）；衡量链内折叠与结构域堆积置信度。仅当内联 PAE 矩阵与残基一一对齐且查看主模型时绘制，大矩阵 artifact 不自动拉全量。">链内 LIS · 逐残基<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="逐残基链内LIS折线图"><path d="M4 8H246M4 41H246M4 74H246" stroke="#e9efe2" stroke-width=".7" stroke-dasharray="2 3"/>${lines}</svg><div class="chart-labels"><span>${legend}</span><span>conf 0–1 · conf=1−PAE/12</span></div></div>`;
+}
 function renderConfidence(result) {
   const sampleCurve=viewerModelInfo().index>0?state.modelCurve:null;
   const values=sampleCurve||getPlddt(result), avg=sampleCurve?mean(values):result.meanPlddt??mean(values);
+  const intraLis=sampleCurve?null:intraChainLisSeries(result);
   let body;
   if(!values.length) body=`<div class="empty-analysis">${icon('chart')}<strong>暂无模型置信度</strong><p>预测输出包含 pLDDT 后显示。<br>实验结构的 B 因子不作为 pLDDT。</p></div>`;
   else {
@@ -264,7 +297,7 @@ function renderConfidence(result) {
     const line=points.map((p,i)=>(i?'L':'M')+p.map(v=>v.toFixed(1)).join(',')).join(' '),area=`${line} L${w-pad},${h} L${pad},${h} Z`,high=values.filter(v=>v>=90).length/values.length*100;
     body=`<div class="confidence-value"><strong>${avg!=null?Number(avg).toFixed(1):'—'}</strong><span class="quality-pill">${avg>=90?'非常高':avg>=70?'较高':avg>=50?'需检查':'较低'}</span></div><div class="confidence-chart"><svg viewBox="0 0 ${w} ${h+5}" preserveAspectRatio="none" role="img" aria-label="逐残基pLDDT折线图"><defs><linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9abf75" stop-opacity=".35"/><stop offset="100%" stop-color="#9abf75" stop-opacity=".02"/></linearGradient></defs><path d="M4 15H246M4 39H246M4 64H246" stroke="#e9efe2" stroke-width=".7" stroke-dasharray="2 3"/><path d="${area}" fill="url(#chart-fill)"/><path d="${line}" fill="none" stroke="#7fa66d" stroke-width="1.35"/></svg><div class="chart-labels"><span>1</span><span>Residue index</span><span>${values.length}</span></div></div><div class="confidence-bands"><div class="bandbar"><span style="width:${high}%"></span></div><small>${high.toFixed(0)}% ≥ 90</small></div>`;
   }
-  return `<section class="panel analysis-panel"><div class="panel-heading"><h3>${icon('chart')}置信度分析</h3><span class="subtle">pLDDT</span></div><div class="analysis-title-note">${sampleCurve?'当前查看采样 · 曲线由结构文件 B 因子（pLDDT 惯例）导出':'局部结构的预测可信程度'}</div>${body}</section>`;
+  return `<section class="panel analysis-panel"><div class="panel-heading"><h3>${icon('chart')}置信度分析</h3><span class="subtle">pLDDT${intraLis?' · 链内 LIS':''}</span></div><div class="analysis-title-note">${sampleCurve?'当前查看采样 · 曲线由结构文件 B 因子（pLDDT 惯例）导出':'局部结构的预测可信程度'}</div>${body}${intraLis?renderIntraLisChart(intraLis):''}</section>`;
 }
 function renderPAE(result) {return window.renderPAEPanel(result);}
 function drawPAE() {window.mountPAEPanel(state.job?.result);}

@@ -588,3 +588,11 @@ LIVIA 对齐收官项：显示层 LIR 段精修。设计决策：displayLirSelec
 1. [完成] tests/browser_ranked_models.cjs：函数级 5 断言 + min5 全剔除降级（序列条/图例/3D）+ 导航持久 + min3 恢复（viewer 15s 重建等待 + lir 模式断言），job-m 负例，checks 35→36。
 2. [完成] web/app.js：refineLirSegments/clampLirParam/displayLirSelection 三 helper、三消费点切换、#lir-display-params 控件 + Apply 处理器、state 默认 10/3。
 3. [完成] 验证链：browser 36/36 绿×2、node --check 过、SEC-GREP CLEAN（仅 sk-actions 类名子串误报）、README（LIR 精修句 + model-ui 36 项）与双 ledger。后端零触碰。
+
+## 2026-11-09 持续迭代：逐残基链内 LIS 曲线（#42）
+
+LIVIA 论文侧尚未对齐的「逐残基链内 LIS 图」。定义从 dimer.html 权威实现钉死：同链双向对称化 PAE 均值、≤12 Å 计入 1−PAE/12、分母恒为链长−1（缺失格计 0、跨链不计、单残基链 0）。设计决策：前端-only（result.pae 内联矩阵已可用）；挂在 renderConfidence 与 pLDDT 曲线同面板；采样视图隐藏（PAE 属主模型）；token 轴 artifact 不自动拉全量（有界预览原则不变）；顶层 CHAIN_COLORS 常量（避 #40 局部作用域坑）。
+
+1. [完成] tests/browser_pae_lazy.cjs：5×5 三链夹具函数级 deepEqual（手算 7/12、1/6、0）+ 4 边缘负例 + UI 计数/图例/负 mount，checks 21→22。
+2. [完成] web/app.js：intraChainLisSeries + renderIntraLisChart + renderConfidence 集成（sampleCurve 守卫、副标题）。
+3. [完成] 验证链：pae_lazy 22/22 绿×2、ranked 36/36 回归、node --check 过、SEC-GREP CLEAN（artifact-token prose 子串误报）、README 分析句扩展与双 ledger。后端零触碰。
