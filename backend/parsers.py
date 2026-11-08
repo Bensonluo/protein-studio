@@ -366,6 +366,10 @@ def interface_contacts(rows, residues, lines=False):
                 entry['clir'][forward].add(row_index)
                 entry['clir'][1 - forward].add(column)
     plddt_values = [residue.get('plddt') for residue in residues]
+    # actifpTM d0 from the full complex length, clamped at 19 like
+    # TM-score (short complexes must not go negative under the cube root).
+    actif_d0 = 1.24 * (max(len(residues), 19) - 15) ** (1.0 / 3.0) - 1.8
+    actif_d0sq = actif_d0 * actif_d0
     pdockq_stats = {}
     for first_index, second_index in close_pairs:
         first_chain = residues[first_index]['chain']
@@ -377,7 +381,8 @@ def interface_contacts(rows, residues, lines=False):
                                               'lipdockq_n': 0,
                                               'lipdockq2_plddt': [0.0, 0.0],
                                               'lipdockq2_decay': [0.0, 0.0],
-                                              'lipdockq2_n': [0, 0]})
+                                              'lipdockq2_n': [0, 0],
+                                              'actif_rows': {}})
         entry['n'] += 1
         entry['interface'].add(first_index)
         entry['interface'].add(second_index)
@@ -403,6 +408,17 @@ def interface_contacts(rows, residues, lines=False):
                 entry['lipdockq2_plddt'][side] += plddt
                 entry['lipdockq2_decay'][side] += 1.0 / (1.0 + (pae_value / PDOCKQ2_PAE_SCALE) ** 2)
                 entry['lipdockq2_n'][side] += 1
+        # actifpTM (Varga et al. 2025, Bioinformatics 41(3):btaf107, as
+        # approximated in LIVIA's lis.py): TM-score transform of the PAE
+        # over contacted cells only, one row mean per interface residue.
+        if isinstance(pae_ab, (int, float)):
+            row = entry['actif_rows'].setdefault((0, a_index), [0.0, 0])
+            row[0] += 1.0 / (1.0 + pae_ab ** 2 / actif_d0sq)
+            row[1] += 1
+        if isinstance(pae_ba, (int, float)):
+            row = entry['actif_rows'].setdefault((1, b_index), [0.0, 0])
+            row[0] += 1.0 / (1.0 + pae_ba ** 2 / actif_d0sq)
+            row[1] += 1
         for row_index, column_index in ((first_index, second_index), (second_index, first_index)):
             side = 0 if residues[row_index]['chain'] == key[0] else 1
             plddt = plddt_values[row_index]
@@ -518,6 +534,17 @@ def interface_contacts(rows, residues, lines=False):
                                       + PDOCKQ2_B)
                 if sides2:
                     score_rows[-1]['lipdockq2'] = round(sum(sides2) / len(sides2), 3)
+            # actifpTM: max over interface rows, then over the two chain
+            # directions (ipTM convention); no PAE-backed contact cell on
+            # either side leaves the key absent rather than guessing 0.
+            actif_directions = []
+            for side in (0, 1):
+                rows = [values for (row_side, _), values in stats['actif_rows'].items()
+                        if row_side == side and values[1]]
+                if rows:
+                    actif_directions.append(max(total / count for total, count in rows))
+            if actif_directions:
+                score_rows[-1]['actifptm'] = round(max(actif_directions), 4)
     result = {'contacts': summary, 'scores': score_rows, 'truncated': truncated}
     if lines:
         line_records = []

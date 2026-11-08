@@ -554,3 +554,13 @@
 3. [完成] web/app.js：chips LIpDockQ/LIpDockQ2（pdockqBand/pdockq2Band 分带）+ tooltip 口径句。
 4. [完成] tests/browser_ranked_models.cjs：job-r fixture +lipdockq/lipdockq2/lipdockqn、chips/tooltip 断言、ipsae-mid 1→3、checks 31→32。
 5. [完成] 验证链：后端 335 unittest 全绿（334→335）、browser 32/32、node --check 过、SEC-GREP diff-scoped CLEAN、README（line 57 LIpDockQ 句 + model-ui 32 项）与双 ledger 更新。
+
+## 2026-11-09 持续迭代：actifpTM 界面 pTM（#38）
+
+LIVIA lis.py（#37 研究副产物）自带 calc_actifptm，bench 第一候选直接落地。研究：web-search-prime 确认 Varga et al. 2025 Bioinformatics 41(3):btaf107 原始论文（ipTM 的界面残基聚焦修正）+ lis.py 近似实现逐行核证 + livia-util.js 确认无分带惯例。设计决策：积累放 pdockq_stats 同 pass（接触格一次遍历）；d0 全复合物长含 19 钳制（短复合物负立方根防御，测试直接覆盖）；方向聚合取最大（ipTM 同式，与 LIS/pDockQ2 的均值/最大口径差异如实入 tooltip）；两方向全无 PAE 支持接触格则键缺席（沿 #37 诚实偏差，不仿参考 0.0）；前端朴素 span 不发明分带。
+
+1. [完成] backend/tests/test_result_artifacts.py：test_interface_scores_carry_actifptm（主例/非对称/无接触缺席，字面量 python 复算）；两处 exact dict +actifptm。
+2. [完成] backend/parsers.py：actif_d0 预计算 + actif_rows 积累 + emission（行均值最大 × 方向最大）。
+3. [完成] web/app.js：actifpTM chip（朴素 span）+ tooltip 口径句（Varga 2025 引用 + LIVIA 近似声明）。
+4. [完成] tests/browser_ranked_models.cjs：fixture +actifptm、chips/tooltip 断言、checks 32→33。
+5. [完成] 验证链：后端全量 336 绿（335→336）、browser 33/33、node --check 过、SEC-GREP CLEAN、README（actifpTM 句 + model-ui 33 项）与双 ledger 更新。

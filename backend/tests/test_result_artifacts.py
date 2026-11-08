@@ -228,7 +228,7 @@ class ResultArtifactsTests(unittest.TestCase):
                                             'lir': [3, 2], 'clir': [1, 1],
                                             'lirRanges': [[[0, 2]], [[3, 4]]],
                                             'clirRanges': [[[0, 0]], [[3, 3]]],
-                                            'lipdockqn': 1}])
+                                            'lipdockqn': 1, 'actifptm': 0.007}])
         # Same confident PAE block with no pair within 8 A: LIS stays but the
         # geometric mean forces iLIS to 0 - the false-positive class LIVIA
         # zeroes out (confident but physically distant).
@@ -302,7 +302,7 @@ class ResultArtifactsTests(unittest.TestCase):
                                                        'lir': [1, 1], 'clir': [1, 1],
                                                        'lirRanges': [[[0, 0]], [[1, 1]]],
                                                        'clirRanges': [[[0, 0]], [[1, 1]]],
-                                                       'lipdockqn': 1}])
+                                                       'lipdockqn': 1, 'actifptm': 0.0031}])
         # Row count differing from residues, or a token-kind axis where a
         # residue can span tokens, never guesses a join.
         for bad in ({'residues': payload['residues'][:1]}, {'residues': payload['residues'] + [None]}):
@@ -450,6 +450,46 @@ class ResultArtifactsTests(unittest.TestCase):
         scores = parsers.interface_contacts(matrix, bare)['scores']
         self.assertNotIn('lipdockq', scores[0])
         self.assertNotIn('lipdockq2', scores[0])
+
+    def test_interface_scores_carry_actifptm(self):
+        # actifpTM (actual interface pTM, Varga et al. 2025, Bioinformatics
+        # 41(3):btaf107) as approximated by LIVIA's lis.py: TM-score
+        # transform of PAE over contacted cells only, d0 from the full
+        # complex length (clamped at 19 like TM-score), per interface
+        # residue row the mean over its contact cells, the pair score the
+        # max over rows and then over the two chain directions.
+        residues = [{'chain': 'A', 'x': 0.0, 'y': 0.0, 'z': 0.0, 'plddt': 90.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 10.0, 'z': 0.0, 'plddt': 80.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 20.0, 'z': 0.0, 'plddt': 70.0},
+                    {'chain': 'A', 'x': 0.0, 'y': 60.0, 'z': 0.0, 'plddt': 60.0},
+                    {'chain': 'B', 'x': 5.0, 'y': 5.0, 'z': 0.0, 'plddt': 85.0},
+                    {'chain': 'B', 'x': 50.0, 'y': 0.0, 'z': 0.0, 'plddt': 55.0}]
+        matrix = [[0, 0, 0, 0, 2, 30],
+                  [0, 0, 0, 0, 10, 20],
+                  [0, 0, 0, 0, 13, 11],
+                  [0, 0, 0, 0, 30, 1],
+                  [2, 10, 13, 30, 0, 0],
+                  [30, 20, 11, 1, 0, 0]]
+        # n=6 exercises the length clamp (d0 from L=19, not (-9)^(1/3));
+        # dir0 rows A0 tm(2)=0.00704 > A1 tm(10); dir1 row B4 means over
+        # both cells, so the pair takes A0's row -> 0.007.
+        scores = parsers.interface_contacts(matrix, residues)['scores']
+        self.assertEqual(scores[0]['actifptm'], 0.007)
+        # The A-side direction is unaffected by the mirrored PAE; B's row
+        # mean worsens but the direction max still rules.
+        asymmetric = [[0, 0, 0, 0, 2, 30],
+                      [0, 0, 0, 0, 10, 20],
+                      [0, 0, 0, 0, 13, 11],
+                      [0, 0, 0, 0, 30, 1],
+                      [30, 10, 13, 30, 0, 0],
+                      [30, 20, 11, 1, 0, 0]]
+        scores = parsers.interface_contacts(asymmetric, residues)['scores']
+        self.assertEqual(scores[0]['actifptm'], 0.007)
+        # No structural contacts at all -> no interface, key absent.
+        far = [dict(residue) for residue in residues]
+        far[4]['x'], far[4]['y'] = 80.0, 80.0
+        scores = parsers.interface_contacts(matrix, far)['scores']
+        self.assertNotIn('actifptm', scores[0])
 
     def test_invalid_matrices_never_publish_or_invent_values(self):
         bad = [[], [[0, 1]], [[0], [2, 0]], [[0, None], [1, 0]], [[0, True], [1, 0]],
