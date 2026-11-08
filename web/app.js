@@ -175,11 +175,22 @@ function renderChainConfidence(job,result) {
   }
   const mapPalette=['#9edac6','#b7cb85','#8cbbde','#e9bf95','#bdabdb'];
   const chainColorOf=chain=>mapPalette[Math.max(0,chains.findIndex(c=>c.id===chain))%mapPalette.length];
+  // #32: pLDDT confidence tracks flanking the 2D contact maps (ConPlot
+  // Bioinformatics 2021 track convention; SeqVisToolkit stacks 1D tracks
+  // onto the 2D map; LIVIA renders a pLDDT track beside its contact views;
+  // easyFold links 1D confidence to the 2D map). AF DB four-band palette
+  // (same confidenceColor as the 3D viewer); consecutive same-band residues
+  // merge into one run; a side with no finite pLDDT draws no track.
+  const plddtAll=getPlddt(result);
+  const tracksOk=Array.isArray(resAll)&&resAll.length>0&&plddtAll.length===resAll.length&&plddtAll.some(Number.isFinite);
+  const trackRuns=vals=>{const runs=[];vals.forEach((v,k)=>{if(!Number.isFinite(v))return;const fill=confidenceColor(v);const last=runs[runs.length-1];if(last&&last.fill===fill&&last.start+last.n===k)last.n+=1;else runs.push({fill,start:k,n:1});});return runs;};
+  const resIndex=Array.isArray(resAll)?new Map(resAll.map((r,k)=>[r,k])):null;
+  let trackDrawn=false;
   const contactMaps=[...mapGroups].map(([key,group])=>{
     const [a,b]=key.split('|');
     const axisA=resAll.filter(r=>r?.chain===a),axisB=resAll.filter(r=>r?.chain===b);
     if(!axisA.length||!axisB.length)return '';
-    const px=n=>30+(n+0.5)/axisA.length*124,py=n=>134-(n+0.5)/axisB.length*124;
+    const px=n=>38+(n+0.5)/axisA.length*124,py=n=>138-(n+0.5)/axisB.length*124;
     const dots=group.map(line=>{
       const first=resAll[line.i],second=resAll[line.j];
       const aRes=first.chain===a?first:second,bRes=first.chain===a?second:first;
@@ -187,7 +198,12 @@ function renderChainConfidence(job,result) {
       if(ia<0||ib<0)return '';
       return `<circle cx="${px(ia).toFixed(1)}" cy="${py(ib).toFixed(1)}" r="3" fill="${lineColor(Number(line.pae))}"><title>${escapeHTML(`${a}:${aRes.residueNumber??''} ${aRes.aa||'X'} ↔ ${b}:${bRes.residueNumber??''} ${bRes.aa||'X'} · Cα≤8 Å · PAE ${Number(line.pae)} Å`)}</title></circle>`;
     }).join('');
-    return `<div class="contact-map" data-pair="${escapeHTML(`${a}-${b}`)}" title="链间接触图（COcaDA 接触图惯例：每轴一条链、每个点一对 Cα≤8 Å 接触残基；LIVIA 线性接触图连接同一组 cLIR 对）：点颜色为该对较低方向 PAE 的五档分带，与三维接触线一致；点位置为两条链上的序列位置，读出哪段序列面对哪段">${escapeHTML(a)}↔${escapeHTML(b)} 接触图 · ${group.length} 对<svg viewBox="0 0 160 150" role="img" aria-label="${escapeHTML(`${a} ${b} inter-chain contact map`)}"><rect x="30" y="10" width="124" height="124" fill="#ffffff" stroke="#dfe8da"/><line x1="30" y1="134" x2="154" y2="134" stroke="#8aa6a7"/><line x1="30" y1="10" x2="30" y2="134" stroke="#8aa6a7"/>${dots}<text x="92" y="147" font-size="7" text-anchor="middle" fill="${chainColorOf(a)}">Chain ${escapeHTML(a)}</text><text x="10" y="72" font-size="7" text-anchor="middle" fill="${chainColorOf(b)}" transform="rotate(-90 10 72)">Chain ${escapeHTML(b)}</text><text x="30" y="142" font-size="7" fill="#5b6f62">${escapeHTML(String(axisA[0].residueNumber??1))}</text><text x="154" y="142" font-size="7" fill="#5b6f62" text-anchor="end">${escapeHTML(String(axisA[axisA.length-1].residueNumber??axisA.length))}</text><text x="26" y="137" font-size="7" fill="#5b6f62" text-anchor="end">${escapeHTML(String(axisB[0].residueNumber??1))}</text><text x="26" y="16" font-size="7" fill="#5b6f62" text-anchor="end">${escapeHTML(String(axisB[axisB.length-1].residueNumber??axisB.length))}</text></svg></div>`;
+    const aVals=tracksOk&&resIndex?axisA.map(r=>plddtAll[resIndex.get(r)]):[];
+    const bVals=tracksOk&&resIndex?axisB.map(r=>plddtAll[resIndex.get(r)]):[];
+    const topTrack=aVals.some(Number.isFinite)?`<g class="plddt-track plddt-track-top"><title>pLDDT 轨道（ConPlot track 惯例、AF DB 四带）：与横轴链残基一一对齐，接触点上方读该残基置信度；缺失 pLDDT 的残基段留空</title>${trackRuns(aVals).map(r=>`<rect x="${(38+r.start/axisA.length*124).toFixed(1)}" y="5" width="${(r.n/axisA.length*124).toFixed(1)}" height="6" fill="${r.fill}"/>`).join('')}</g>`:'';
+    const leftTrack=bVals.some(Number.isFinite)?`<g class="plddt-track plddt-track-left"><title>pLDDT 轨道（同横轴，纵轴链）：自上而下与纵轴残基对齐；缺失 pLDDT 的残基段留空</title>${trackRuns(bVals).map(r=>`<rect x="29" y="${(138-(r.start+r.n)/axisB.length*124).toFixed(1)}" width="6" height="${(r.n/axisB.length*124).toFixed(1)}" fill="${r.fill}"/>`).join('')}</g>`:'';
+    if(topTrack||leftTrack)trackDrawn=true;
+    return `<div class="contact-map" data-pair="${escapeHTML(`${a}-${b}`)}" title="链间接触图（COcaDA 接触图惯例：每轴一条链、每个点一对 Cα≤8 Å 接触残基；LIVIA 线性接触图连接同一组 cLIR 对）：点颜色为该对较低方向 PAE 的五档分带，与三维接触线一致；点位置为两条链上的序列位置，读出哪段序列面对哪段${topTrack||leftTrack?'；两轴外侧 pLDDT 置信度轨道（ConPlot track / SeqVisToolkit 1D-to-2D 惯例）：与各轴残基一一对齐、AF DB 四带着色，缺失残基留空':''}">${escapeHTML(a)}↔${escapeHTML(b)} 接触图 · ${group.length} 对<svg viewBox="0 0 164 158" role="img" aria-label="${escapeHTML(`${a} ${b} inter-chain contact map`)}">${topTrack}${leftTrack}<rect x="38" y="14" width="124" height="124" fill="#ffffff" stroke="#dfe8da"/><line x1="38" y1="138" x2="162" y2="138" stroke="#8aa6a7"/><line x1="38" y1="14" x2="38" y2="138" stroke="#8aa6a7"/>${dots}<text x="100" y="152" font-size="7" text-anchor="middle" fill="${chainColorOf(a)}">Chain ${escapeHTML(a)}</text><text x="8" y="77" font-size="7" text-anchor="middle" fill="${chainColorOf(b)}" transform="rotate(-90 8 77)">Chain ${escapeHTML(b)}</text><text x="38" y="146" font-size="7" fill="#5b6f62">${escapeHTML(String(axisA[0].residueNumber??1))}</text><text x="162" y="146" font-size="7" fill="#5b6f62" text-anchor="end">${escapeHTML(String(axisA[axisA.length-1].residueNumber??axisA.length))}</text><text x="26" y="141" font-size="7" fill="#5b6f62" text-anchor="end">${escapeHTML(String(axisB[0].residueNumber??1))}</text><text x="26" y="22" font-size="7" fill="#5b6f62" text-anchor="end">${escapeHTML(String(axisB[axisB.length-1].residueNumber??axisB.length))}</text></svg></div>`;
   }).join('');
   // Circular contact map (LIVIA Circular Contact Map chord diagram;
   // AlphaBridge ribbon_plot is an independent instance of the same
@@ -224,7 +240,7 @@ function renderChainConfidence(job,result) {
     const labels=arcs.map(a=>{const mid=a.a0+a.da/2,x=cx+Math.cos(mid)*(R+11),y=cy+Math.sin(mid)*(R+11);return `<text x="${x.toFixed(1)}" y="${(y+2.4).toFixed(1)}" font-size="7" text-anchor="middle" fill="${a.color}">${escapeHTML(a.id)}</text>`;}).join('');
     return `<div class="contact-map contact-chord" title="环形接触图（LIVIA Circular Contact Map / chord diagram 惯例；AlphaBridge ribbon_plot 同式）：弧=链（弧长∝残基数、链色带），弦=Cα≤8 Å 跨链接触残基对、按较低方向 PAE 五档着色，一图总览全部链对接触；仅主模型">${escapeHTML('全链对接触总览')}<svg viewBox="0 0 170 170" role="img" aria-label="inter-chain contact chord diagram">${chords}${band}${labels}</svg></div>`;
   })():'';
-  const contactLegend=mapGroups.size?`<div class="contact-map-legend">PAE Å：<span><i style="background:#2b6cb0"></i>≤5</span><span><i style="background:#4fa8d8"></i>–10</span><span><i style="background:#a8c95a"></i>–15</span><span><i style="background:#e0c341"></i>–20</span><span><i style="background:#e89a3c"></i>&gt;20</span></div>`:'';
+  const contactLegend=mapGroups.size?`<div class="contact-map-legend">PAE Å：<span><i style="background:#2b6cb0"></i>≤5</span><span><i style="background:#4fa8d8"></i>–10</span><span><i style="background:#a8c95a"></i>–15</span><span><i style="background:#e0c341"></i>–20</span><span><i style="background:#e89a3c"></i>&gt;20</span>${trackDrawn?' · pLDDT：<span><i style="background:#65a5e8"></i>≥90</span><span><i style="background:#66d0d8"></i>70–90</span><span><i style="background:#e7ce68"></i>50–70</span><span><i style="background:#e59263"></i>&lt;50</span>':''}</div>`:'';
   return `<section class="panel analysis-panel chain-conf-panel"><div class="panel-heading"><h3>${icon('shield')}链间界面置信度</h3><span class="subtle">CHAIN CONFIDENCE</span></div>${table}${chips}${contactList}<div class="pae-interface-contacts contact-maps">${contactMaps}${contactChord}</div>${contactLegend}<div class="analysis-title-note">逐链 pTM 与平均界面 ipTM · 均值为 AF3 chain_iptm 口径，非对称界面建议结合 PAE 判断</div></section>`;
 }
 function renderConfidence(result) {

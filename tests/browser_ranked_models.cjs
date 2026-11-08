@@ -15,6 +15,7 @@ const jobs=[
   {id:'job-r',name:'公开参考回放',engine:'reference',status:'completed',updatedAt:'2026-10-24T10:00:00Z',chains:[{id:'A',sequence:'ACDEFG'},{id:'B',sequence:'ACDE'}],result:{sequenceLength:6,meanPlddt:80.2}},
   {id:'job-m',name:'多采样模型任务',engine:'alphafold3',status:'completed',updatedAt:'2026-10-24T10:00:00Z',chains:[{id:'A',sequence:'ACDEFGHIKL'}],result:{sequenceLength:10,meanPlddt:81.0,iptm:0.85}},
   {id:'job-q',name:'排队中任务',engine:'alphafold3',status:'queued',updatedAt:'2026-10-24T10:00:00Z',chains:[{id:'A',sequence:'ACDEFG'}]},
+  {id:'job-t',name:'双链界面任务',engine:'alphafold3',status:'completed',updatedAt:'2026-10-24T10:00:00Z',chains:[{id:'A',sequence:'ACDEFG'},{id:'B',sequence:'IKL'}],result:{sequenceLength:9,meanPlddt:60.4}},
 ];
 const detail={
   'job-m':{...jobs.find(j=>j.id==='job-m'),result:{structureUrl:'/api/jobs/job-m/structure',structureFormat:'pdb',sequenceLength:10,meanPlddt:81.0,ptm:0.8,iptm:0.85,rankingScore:0.842,rankingMetric:'0.8 ipTM + 0.2 pTM',plddt:[88,85,82,79,76,73,70,67,64,61],residues:[],provenance:{mode:'prediction'},
@@ -24,6 +25,7 @@ const detail={
     ],artifacts:[{name:'scores.json',url:'/api/jobs/job-m/artifact?name=scores.json',size:2048}]}},
   'job-r':{...jobs.find(j=>j.id==='job-r'),result:{structureUrl:'/api/jobs/job-r/structure',structureFormat:'pdb',sequenceLength:6,meanPlddt:80.2,chainPtm:[0.82,0.55],chainIptm:[0.71,0.48],interfacePae:[{a:'A',b:'B',mean:3.2}],ipSae:[{a:'A',b:'B',value:0.85}],interfaceScores:[{a:'A',b:'B',lis:0.83,clis:0.79,ilis:0.81,lia:24,clia:18,ilia:20.78,ilisa:16.85,pdockq:0.52,pdockq2:0.61}],interfaceContacts:[{a:'A',b:'B',pairs:23,resA:[[11,44],[97,109]],resB:[[4,29]]}],interfaceLines:[{i:4,j:5,pae:6.5},{i:3,j:5,pae:13},{i:5,j:6,pae:6.5},{i:4,j:6,pae:13}],plddt:[],residues:[...Array(6)].map((_,i)=>({aa:'A',chain:'A',residueNumber:i+1})).concat([...Array(4)].map((_,i)=>({aa:'A',chain:'B',residueNumber:i+1}))),provenance:{mode:'reference'},
     rankedModels:[{rank:1,name:'Polyubiquitin-B',structureUrl:'/api/jobs/job-r/artifact?name=afdb.pdb',structureFormat:'pdb',meanPlddt:80.2}],artifacts:[]}},
+  'job-t':{...jobs.find(j=>j.id==='job-t'),result:{structureUrl:'/api/jobs/job-t/structure',structureFormat:'pdb',sequenceLength:9,meanPlddt:60.4,plddt:[95,72,73,30,88,41,15,78,52],interfacePae:[{a:'A',b:'B',mean:4.1}],interfaceLines:[{i:1,j:6,pae:4},{i:3,j:7,pae:9},{i:3,j:8,pae:16},{i:5,j:6,pae:25}],residues:[...Array(6)].map((_,i)=>({aa:'A',chain:'A',residueNumber:i+1})).concat([...Array(3)].map((_,i)=>({aa:'B',chain:'B',residueNumber:i+1}))),provenance:{mode:'prediction'},rankedModels:[],artifacts:[]}},
 };
 const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.stringify(data)});
 (async()=>{
@@ -39,6 +41,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
     else if(u.pathname==='/api/jobs')payload=json(jobs);
     else if(u.pathname==='/api/jobs/job-m/structure')payload={status:200,contentType:'text/plain',body:pdbPrimary};
     else if(u.pathname==='/api/jobs/job-r/structure')payload={status:200,contentType:'text/plain',body:pdbPrimary};
+    else if(u.pathname==='/api/jobs/job-t/structure')payload={status:200,contentType:'text/plain',body:pdbPrimary};
     else if(u.pathname==='/api/jobs/job-m/artifact')payload={status:200,contentType:'text/plain',body:u.searchParams.get('name')==='sample-1.pdb'?pdbModel2:pdbPrimary};
     else if(u.pathname==='/api/jobs/job-m/archive')payload={status:200,contentType:'application/zip',headers:{'Content-Disposition':'attachment; filename="job-job-m.zip"'},body:Buffer.from([0x50,0x4b,0x03,0x04,0x14,0x00,0x00,0x00,0x08,0x00])};
     else if(u.pathname==='/api/jobs/job-r/artifact')payload={status:200,contentType:'text/plain',body:pdbPrimary};
@@ -141,7 +144,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   await page.waitForFunction(()=>document.querySelector('tbody tr[data-job-id]')?.getAttribute('data-job-id')==='job-m',null,{timeout:5000});
   assert.match(await page.locator('#jobs-sort-confidence').textContent(),/置信度 ↓/);
   assert.equal(await page.locator('thead th[aria-sort="descending"]').count(),1);
-  assert.deepEqual(await page.locator('tbody tr[data-job-id]').evaluateAll(rows=>rows.map(r=>r.getAttribute('data-job-id'))),['job-m','job-r','job-q']);
+  assert.deepEqual(await page.locator('tbody tr[data-job-id]').evaluateAll(rows=>rows.map(r=>r.getAttribute('data-job-id'))),['job-m','job-r','job-t','job-q']);
   await page.locator('[data-jobs-sort]').click();
   await page.waitForFunction(()=>document.querySelector('tbody tr[data-job-id]')?.getAttribute('data-job-id')==='job-r',null,{timeout:5000});
   checks.push('Confidence column header sorts completed jobs by mean pLDDT descending (BLAST-style), toggling back restores recency');
@@ -195,6 +198,8 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.match(chordTitles[1],/A:6 A ↔ B:1 A · Cα≤8 Å · PAE 6\.5/);
   const chordStrokes=await chordCard.locator('path.chord-line').evaluateAll(ps=>ps.map(p=>p.getAttribute('stroke')).sort());
   assert.deepEqual(chordStrokes,['#4fa8d8','#a8c95a']);
+  assert.equal(await contactMap.locator('g.plddt-track').count(),0);
+  assert.doesNotMatch(await chainConf.locator('.contact-map-legend').textContent(),/pLDDT/);
   const focusBtn=chainConf.locator('.iface-focus-btn[data-a="A"][data-b="B"]');
   assert.equal(await focusBtn.count(),1);
   assert.match(await focusBtn.getAttribute('title'),/聚焦相机至该链对界面残基/);
@@ -251,6 +256,25 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   checks.push('Interface chips render pDockQ and pDockQ2 with DockQ-class bands (Bryant et al. 2022; Zhu et al. 2023; CA-for-CB variant and AFM over-prediction caveats in the tooltip); keys absent when pLDDT or contact-cell PAE are missing');
   checks.push('Per-chain-pair focus button re-centers the camera on that pair\'s interface residues and toggles back to the full scene (Mol* focus-on-selection / ChimeraX view spec convention, 3Dmol zoomTo with an interface selection); gated to the primary model and absent without contact data');
   checks.push('Single-model reference jobs keep the plain viewer without a picker or per-row view actions');
+  await page.locator('[data-view="jobs"]').click();
+  await page.locator('[data-job-id="job-t"] .row-action').click();
+  await page.waitForFunction(()=>document.querySelector('.job-detail-bar strong')?.textContent==='双链界面任务');
+  await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
+  const trackPanel=page.locator('.chain-conf-panel');
+  const trackMap=trackPanel.locator('.contact-map[data-pair="A-B"]');
+  assert.equal(await trackMap.count(),1);
+  assert.equal(await trackMap.locator('circle').count(),4);
+  const trackDotFills=await trackMap.locator('circle').evaluateAll(cs=>cs.map(c=>c.getAttribute('fill')).sort());
+  assert.deepEqual(trackDotFills,['#2b6cb0','#4fa8d8','#e0c341','#e89a3c']);
+  assert.equal(await trackMap.locator('g.plddt-track-top rect').count(),5);
+  assert.equal(await trackMap.locator('g.plddt-track-left rect').count(),3);
+  const topRuns=await trackMap.locator('g.plddt-track-top rect').evaluateAll(rs=>rs.map(r=>({fill:r.getAttribute('fill'),width:+(+r.getAttribute('width')).toFixed(1)})));
+  assert.deepEqual(topRuns,[{fill:'#65a5e8',width:20.7},{fill:'#66d0d8',width:41.3},{fill:'#e59263',width:20.7},{fill:'#66d0d8',width:20.7},{fill:'#e59263',width:20.7}]);
+  const leftRuns=await trackMap.locator('g.plddt-track-left rect').evaluateAll(rs=>rs.map(r=>r.getAttribute('fill')).sort());
+  assert.deepEqual(leftRuns,['#66d0d8','#e59263','#e7ce68']);
+  assert.match(await trackPanel.locator('.contact-map-legend').textContent(),/pLDDT/);
+  checks.push('Contact-map pLDDT tracks flank each axis with AF DB four-band runs (ConPlot track / SeqVisToolkit stacking / LIVIA pLDDT track / easyFold linked views conventions); consecutive same-band residues merge into one run');
+  checks.push('Tracks stay absent without per-residue pLDDT (job-r) and render only sides with finite values — no guessed confidence');
   await page.locator('[data-view="jobs"]').click();
   await page.locator('[data-job-id="job-m"] .row-action').click();
   await page.waitForFunction(()=>document.querySelector('#model-select')&&state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});

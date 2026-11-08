@@ -250,3 +250,9 @@
 - 发布准备 9748e3b：Dockerfile pip 层加 Aliyun PyPI 镜像（根治国内构建缓存失效即卡死的既存风险）；.dockerignore 补 .omc/artifacts。
 - 流程：rsync 6.0M（排除 .git/.venv/.omc/artifacts/data）→ /opt/protein-studio/releases/20261025-public → `docker compose -p foldspace-public -f compose.yaml -f deploy/public-demo.compose.yaml up -d --build` → 容器 22s healthy。
 - 验证：https://benluo.art/foldspace/ 200；带同源 Origin 头 /api/health 200；线上 app.js 含 pDockQ 家族与「聚焦界面」（迭代 #29–#31 已上线）；宿主直连 403 为公开演示同源策略按设计工作；portfolio 邻居 200 不受扰。回滚：旧目录 20261023-public 保留（tag 已覆盖，回滚=旧目录重建）。
+
+### 2026-11-08 迭代 #32：接触图 pLDDT 置信度轨道（feat: contact map plddt confidence tracks）
+
+- 源（上轮循环已四源核证、本轮直接落地）：ConPlot（Bioinformatics 2021, PMC8428603——接触图周边 track 行惯例）；SeqVisToolkit（1D track 叠加到 2D 图）；LIVIA（接触视图旁的 pLDDT track）；easyFold（1D 置信度与 2D 图联动）。
+- 实现：renderChainConfidence 每张 2D 接触图两轴外侧各一条 pLDDT 轨道——与轴残基一一对齐、AF DB 四带着色（复用 confidenceColor，与 3D 视图同语言）；连续同带残基 run-length 合并成单 rect；plddt 数组与 residues 长度不符或该侧全无有限值时不画该侧（诚实规则，不猜）；图例按需追加 pLDDT 四带；SVG 版式整体右移扩边（viewBox 160×150→164×158），chord 卡顺带改方形消除既有 6% 纵向压扁。零后端改动（复用 #23 interfaceLines + 主结果 plddt）。
+- 验证：TDD 红→绿——测试先行加 job-t 双链 fixture（A 六残基 plddt 含相邻同带对、B 三残基），红在 g.plddt-track-top rect 0≠5（fixture 与断言全通、恰缺功能）；实现后 browser_ranked_models 28/28 首跑绿（含 RLE 合并宽 41.3 精确断言、job-r 无 plddt 零轨道 + 图例无 pLDDT 的负例、任务列表排序含 job-t）；node --check 全过。English commit: feat: contact map plddt confidence tracks。

@@ -482,3 +482,13 @@
 3. [完成] 测试 browser_ranked_models（25→26 项）：按钮存在+title 惯例注；click→state.ifaceFocus==='A|B' + active 类；再点→null + active 清除（force:true——Playwright actionability 重试会双派发该 toggle，注释说明）；job-m 无接触数据零按钮；README 功能句 + model-ui 26 项计数。
 
 验证计划：同 #30 十层链（/tmp/verify31.sh）。
+
+## 2026-11-08 持续迭代：接触图 pLDDT 置信度轨道（#32）
+
+#31 收官部署后循环重启，直接落地上轮已四源核证的 #32 候选：2D 接触图读「哪段面对哪段」却不读「这段可不可信」。依据四源：ConPlot（Bioinformatics 2021, PMC8428603，接触图主视图周边多 track 行的标准版式）、SeqVisToolkit（1D 置信度 track 叠加到 2D 图的惯例）、LIVIA（接触视图旁渲染 pLDDT track）、easyFold（1D 置信度与 2D 图 linked views）。设计决策：轨道值=主结果逐残基 plddt（getPlddt 与 3D 着色同源），按 getPlddt 数组长度==residues 数量对齐（长度不符不画——不猜对齐）；连续同带残基 run-length 合并（长链不爆 DOM rect 数）；AF DB 四带色与 3D 视图/置信度曲线同一 confidenceColor；某侧全部无有限值则该侧不画、图例 pLDDT 段按需出现（诚实规则：缺失残基段留空，不造灰色假带）；仅随 2D 图出现（chord 总览不加轨道——弧上轨道是另一惯例，不混搭）。零后端改动。
+
+1. [完成] web/app.js：tracksOk 门控 + trackRuns RLE + resIndex（residues 对象→全局索引 Map）；contactMaps 版式重构（viewBox 164×158、plot 38/14 起、轨道 top y5/left x29、标签/刻度全部重排）；卡片 title 与图例按轨道出现与否追加说明。
+2. [完成] web/styles.css：.contact-map svg 尺寸 164×158；.contact-chord svg 改 158×158 方形（顺带消除既有 170:170 viewBox 被 160×150 拉伸的 6% 纵向压扁）。
+3. [完成] 测试 browser_ranked_models（26→28 项）：新增 job-t 双链 fixture（A plddt [95,72,73,30,88,41] 含 72/73 相邻同带对、B [15,78,52]）；断言 top 5 rect（合并宽 41.3）/left 3 rect、四带色序、dot 四档色、图例含 pLDDT、任务列表排序含 job-t；job-r 无 plddt 负例（零轨道 + 图例无 pLDDT）。README 功能句 + model-ui 28 项计数。
+
+验证计划：browser_ranked_models 28/28（TDD 红在轨道断言、绿全过）+ node --check + 全量后端 unittest（零后端改动回归确认）。
