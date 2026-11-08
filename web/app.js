@@ -24,7 +24,7 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.molecule}</svg>`;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3, scoreMatrixLL:'ilis', scoreMatrixUR:'ipsae'};
+const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3, scoreMatrixLL:'ilis', scoreMatrixUR:'ilisa'};
 const statusLabels = {completed:'已完成',running:'运行中',queued:'排队中',failed:'失败',cancelled:'已取消'};
 const engineNames = {reference:'参考结构',alphafold2:'AlphaFold 2',alphafold3:'AlphaFold 3',colabfold:'ColabFold',import:'结构导入'};
 const views = {studio:['结构工作台','从序列，到结构。','连接预测、计算与发现，探索蛋白质的三维世界。'],jobs:['任务队列','每一次探索，都有迹可循。','管理预测任务，查看执行进展、参数与交付结果。'],pipeline:['预测管线','让科学计算，流动起来。','从输入校验到结果交付，连接每一个计算阶段。'],sources:['研究与依据','站在开放科学的肩膀上。','采用经过核查的官方实现，让技术选择与结果来源可追溯。'],environment:['运行环境','为真实计算，做好准备。','检查引擎可用状态，将工作台连接到你的 GPU 与预测环境。']};
@@ -123,7 +123,9 @@ const SCORE_MATRIX_METRICS=[
  {key:'ipsae',label:'ipSAE',get:p=>Number.isFinite(p.ipsae)?p.ipsae:null,tip:'ipSAE=PAE&lt;10 Å 残基对 TM 式均值、两方向最大（Dunbrack 2025）'},
  {key:'actifptm',label:'actifpTM',get:p=>Number.isFinite(p.actifptm)?p.actifptm:null,tip:'actifpTM=仅计接触残基的 TM 变换（Varga et al. 2025）'},
  {key:'lipdockq',label:'LIpDockQ',get:p=>Number.isFinite(p.lipdockq)?p.lipdockq:null,tip:'LIpDockQ=pDockQ 公式仅计 cLIR 对（LIVIA 口径）'},
- {key:'lipdockq2',label:'LIpDockQ2',get:p=>Number.isFinite(p.lipdockq2)?p.lipdockq2:null,tip:'LIpDockQ2=pDockQ2 公式仅计 cLIR 对（LIVIA 口径）'}];
+ {key:'lipdockq2',label:'LIpDockQ2',get:p=>Number.isFinite(p.lipdockq2)?p.lipdockq2:null,tip:'LIpDockQ2=pDockQ2 公式仅计 cLIR 对（LIVIA 口径）'},
+ {key:'ilia',label:'iLIA',get:p=>Number.isFinite(p.ilia)?p.ilia:null,tip:'iLIA=√(LIA×cLIA)：LIA=双向 PAE≤12 Å 格计数和、cLIA 再限接触格（LIVIA 口径，界面面积量纲非 0-1 分数）',relative:true},
+ {key:'ilisa',label:'iLISA',get:p=>Number.isFinite(p.ilisa)?p.ilisa:null,tip:'iLISA=iLIS×iLIA：置信按界面面积加权（LIVIA 口径，非亲和度量纲）',relative:true}];
 function scoreMatrixGridHtml(job,result){
   // LIVIA universal Score Matrix convention: lower-left/upper-right triangles carry
   // independently selectable metrics (Oranges/Greens by value); the diagonal reuses the
@@ -137,16 +139,22 @@ function scoreMatrixGridHtml(job,result){
   const intra=intraChainLisSeries(result);
   const intraMean=chain=>{const s=intra?.series.find(x=>x.chain===chain);return s&&Number.isFinite(s.mean)?s.mean:null;};
   const id=(c,i)=>c.id||String.fromCharCode(65+i);
-  const cell=(i,j)=>{const a=id(chains[i],i),b=id(chains[j],j);
-    if(i===j){const v=intraMean(a);return `<div class="score-cell" data-cell="${i}-${j}" style="${v!=null?`background:rgba(122,150,170,${(0.12+0.7*Math.max(0,Math.min(1,v))).toFixed(2)})`:''}${v==null?';color:#8e9ca6':''}" title="链内 LIS · 链 ${escapeHTML(a)}：同链双向 PAE 均值 ≤12 Å 计 1−PAE/12，除以链长−1${v==null?'；无内联对齐 PAE 矩阵，不猜测':''}">${v!=null?v.toFixed(2):'—'}</div>`;}
-    const e=pair(a,b),def=i>j?ll:ur,v=e?def.get(e):null,tint=i>j?'226,135,67':'96,168,122';
-    return `<div class="score-cell" data-cell="${i}-${j}" style="${v!=null?`background:rgba(${tint},${(0.12+0.7*Math.max(0,Math.min(1,v))).toFixed(2)})`:''}${v==null?';color:#8e9ca6':''}" title="链 ${escapeHTML(a)}×${escapeHTML(b)} · ${def.label}（${i>j?'下':'上'}三角）：${v!=null?`${def.tip} · 值 ${v.toFixed(2)}`:'该链对无此分数，不猜测'}">${v!=null?v.toFixed(2):'—'}</div>`;};
-  return `<div id="score-matrix-body">${`<div id="score-matrix-grid" style="display:grid;grid-template-columns:1.5em repeat(${chains.length},minmax(2.9em,1fr));gap:2px;font-size:11.5px;text-align:center"><div></div>${chains.map((c,i)=>`<div class="score-head" style="font-weight:600;color:#5f7a6e">${escapeHTML(id(c,i))}</div>`).join('')}${chains.map((c,i)=>`<div class="score-head" style="font-weight:600;color:#5f7a6e">${escapeHTML(id(c,i))}</div>${chains.map((_,j)=>cell(i,j)).join('')}`).join('')}</div>`}<div class="score-matrix-legend" style="margin-top:5px;font-size:11px;color:#7a8a7f">下三角 ${ll.label}（橙） · 上三角 ${ur.label}（绿） · 对角线 链内 LIS · 值越大越可信，缺失为 — 不猜测${trunc?` · 共 ${all.length} 链仅显示前 8`:''}</div></div>`;
+  const grid=chains.map((ci,i)=>chains.map((cj,j)=>{
+    if(i===j)return {v:intraMean(id(chains[i],i)),def:null};
+    const e=pair(id(chains[i],i),id(chains[j],j)),def=i>j?ll:ur;
+    return {v:e?def.get(e):null,def};}));
+  const vmax={};for(const row of grid)for(const c of row)if(c.def&&c.v!=null)vmax[c.def.key]=Math.max(vmax[c.def.key]||0,c.v);
+  const cell=(i,j)=>{const a=id(chains[i],i),b=id(chains[j],j),c=grid[i][j],v=c.v;
+    if(i===j){return `<div class="score-cell" data-cell="${i}-${j}" style="${v!=null?`background:rgba(122,150,170,${(0.12+0.7*Math.max(0,Math.min(1,v))).toFixed(2)})`:''}${v==null?';color:#8e9ca6':''}" title="链内 LIS · 链 ${escapeHTML(a)}：同链双向 PAE 均值 ≤12 Å 计 1−PAE/12，除以链长−1${v==null?'；无内联对齐 PAE 矩阵，不猜测':''}">${v!=null?v.toFixed(2):'—'}</div>`;}
+    const def=c.def,tint=i>j?'226,135,67':'96,168,122';
+    const alpha=v==null?null:(def.relative?(vmax[def.key]>0?0.12+0.7*v/vmax[def.key]:0):0.12+0.7*Math.max(0,Math.min(1,v)));
+    return `<div class="score-cell" data-cell="${i}-${j}" style="${alpha!=null?`background:rgba(${tint},${alpha.toFixed(2)})`:''}${v==null?';color:#8e9ca6':''}" title="链 ${escapeHTML(a)}×${escapeHTML(b)} · ${def.label}（${i>j?'下':'上'}三角）：${v!=null?`${def.tip} · 值 ${def.relative?v.toFixed(1):v.toFixed(2)}`:'该链对无此分数，不猜测'}">${v!=null?(def.relative?v.toFixed(1):v.toFixed(2)):'—'}</div>`;};
+  return `<div id="score-matrix-body">${`<div id="score-matrix-grid" style="display:grid;grid-template-columns:1.5em repeat(${chains.length},minmax(2.9em,1fr));gap:2px;font-size:11.5px;text-align:center"><div></div>${chains.map((c,i)=>`<div class="score-head" style="font-weight:600;color:#5f7a6e">${escapeHTML(id(c,i))}</div>`).join('')}${chains.map((c,i)=>`<div class="score-head" style="font-weight:600;color:#5f7a6e">${escapeHTML(id(c,i))}</div>${chains.map((_,j)=>cell(i,j)).join('')}`).join('')}</div>`}<div class="score-matrix-legend" style="margin-top:5px;font-size:11px;color:#7a8a7f">下三角 ${ll.label}（橙） · 上三角 ${ur.label}（绿） · 对角线 链内 LIS · 值越大越可信，缺失为 — 不猜测${(ll.relative||ur.relative)?' · 面积量纲（iLIA/iLISA）按矩阵内相对值着色':''}${trunc?` · 共 ${all.length} 链仅显示前 8`:''}</div></div>`;
 }
 function renderScoreMatrix(job,result){
   const defs=SCORE_MATRIX_METRICS;
   const opts=side=>defs.map(d=>`<option value="${d.key}" ${state['scoreMatrix'+side]===d.key?'selected':''}>${d.label}</option>`).join('');
-  return `<div class="score-matrix" id="score-matrix" title="链对分数矩阵（LIVIA universal Score Matrix 惯例）：下/上三角独立选分数、橙/绿随值着色，对角线为逐链链内 LIS（#42 口径）；LIVIA 默认上三角 iLISA（界面面积复合分）本工具未计算、以 ipSAE 为默认上三角并如实标注">${scoreMatrixGridHtml(job,result)}<div style="margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px"><label>下三角 <select id="score-matrix-ll" aria-label="下三角分数">${opts('LL')}</select></label><label>上三角 <select id="score-matrix-ur" aria-label="上三角分数">${opts('UR')}</select></label></div></div>`;
+  return `<div class="score-matrix" id="score-matrix" title="链对分数矩阵（LIVIA universal Score Matrix 惯例）：下/上三角独立选分数、橙/绿随值着色，对角线为逐链链内 LIS（#42 口径）；默认下三角 iLIS、上三角 iLISA（LIVIA 默认口径，iLISA=iLIS×iLIA 由后端按双向 PAE≤12 Å 格计数计算；面积量纲选项按矩阵内相对值着色）">${scoreMatrixGridHtml(job,result)}<div style="margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px"><label>下三角 <select id="score-matrix-ll" aria-label="下三角分数">${opts('LL')}</select></label><label>上三角 <select id="score-matrix-ur" aria-label="上三角分数">${opts('UR')}</select></label></div></div>`;
 }
 function renderChainConfidence(job,result) {
   // AF3 Server convention (EBI interpreting-results guide / AF3 output.md):

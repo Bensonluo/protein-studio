@@ -604,3 +604,11 @@ LIVIA universal 的 Score Matrix：下/上三角独立选分数。设计决策�
 1. [完成] tests/browser_pae_lazy.cjs：3 链夹具 9 格逐格断言 + 双三角切换（含缺失分数 '—'）+ 对角线 μ 值 + 单链负例；修 mount() chains 覆盖坑（默认值前置展开），checks 22→23。
 2. [完成] web/app.js：SCORE_MATRIX_METRICS + scoreMatrixGridHtml + renderScoreMatrix + renderChainConfidence 集成（守卫加 iscores）+ state 默认 + bindViewEvents 双 select 就地重渲。
 3. [完成] 验证链：pae_lazy 23/23 绿×2、ranked 36/36 回归、npm run check 过、SEC-GREP CLEAN、README 矩阵句与双 ledger。后端零触碰。
+
+## 2026-11-09 持续迭代：分数矩阵 iLIA/iLISA 选项（#44）
+
+补 #43 留下的 iLISA 缺口——核证发现后端 #33 起已计算 lia/clia/ilia/ilisa（#43「未计算」表述为事实错误，一并修正）。设计决策：面积量纲按矩阵内相对值着色（vmax 归一，图例注明）；默认上三角切 iLISA 与 LIVIA 默认完全对齐；文本 toFixed(1) 同 LIVIA CSV。
+
+1. [完成] tests/browser_pae_lazy.cjs：fixture 增 ilia/ilisa + 默认 iLISA 逐格断言 + 相对着色 alpha 断言 + ipsae/lis/ilia/actifptm 切换链，checks 数不变 23。
+2. [完成] web/app.js：SCORE_MATRIX_METRICS 增 ilia/ilisa（relative）、默认 UR=ilisa、grid 预扫+vmax 重构、tooltip/图例修正。
+3. [完成] 验证链：pae_lazy 23/23 绿×2、ranked 36/36 回归、npm run check 过、SEC-GREP CLEAN、README 修正 + 双 ledger。后端零触碰。
