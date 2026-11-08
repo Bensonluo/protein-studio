@@ -596,3 +596,11 @@ LIVIA 论文侧尚未对齐的「逐残基链内 LIS 图」。定义从 dimer.ht
 1. [完成] tests/browser_pae_lazy.cjs：5×5 三链夹具函数级 deepEqual（手算 7/12、1/6、0）+ 4 边缘负例 + UI 计数/图例/负 mount，checks 21→22。
 2. [完成] web/app.js：intraChainLisSeries + renderIntraLisChart + renderConfidence 集成（sampleCurve 守卫、副标题）。
 3. [完成] 验证链：pae_lazy 22/22 绿×2、ranked 36/36 回归、node --check 过、SEC-GREP CLEAN（artifact-token prose 子串误报）、README 分析句扩展与双 ledger。后端零触碰。
+
+## 2026-11-09 持续迭代：链对分数矩阵（#43）
+
+LIVIA universal 的 Score Matrix：下/上三角独立选分数。设计决策：无 iLISA（无 LIA 面积计数）→ 上三角默认 ipSAE 且 tooltip 如实标注代替关系；对角线复用 #42 intraChainLisSeries；select 就地重渲 body（避免 renderMain 的 viewer 重建秒级开销）；>8 链截断注明；缺失分数 '—' 不猜。
+
+1. [完成] tests/browser_pae_lazy.cjs：3 链夹具 9 格逐格断言 + 双三角切换（含缺失分数 '—'）+ 对角线 μ 值 + 单链负例；修 mount() chains 覆盖坑（默认值前置展开），checks 22→23。
+2. [完成] web/app.js：SCORE_MATRIX_METRICS + scoreMatrixGridHtml + renderScoreMatrix + renderChainConfidence 集成（守卫加 iscores）+ state 默认 + bindViewEvents 双 select 就地重渲。
+3. [完成] 验证链：pae_lazy 23/23 绿×2、ranked 36/36 回归、npm run check 过、SEC-GREP CLEAN、README 矩阵句与双 ledger。后端零触碰。

@@ -23,7 +23,7 @@ function payload(url){
  if(url.pathname==='/api/cluster')return {nodes:[],batches:[],transfers:[],events:[]};
  throw new Error('Unexpected fixture endpoint '+url.pathname);
 }
-async function mount(page,value){await page.evaluate(value=>{state.selectedId=null;state.job={...value,id:'test-'+Math.random(),status:'completed',engine:'reference',name:'PAE fixture',chains:[]};state.view='studio';renderMain();},value);}
+async function mount(page,value){await page.evaluate(value=>{state.selectedId=null;state.job={chains:[],...value,id:'test-'+Math.random(),status:'completed',engine:'reference',name:'PAE fixture'};state.view='studio';renderMain();},value);}
 async function hover(page,y,x){const canvas=page.locator('#pae-canvas'),box=await canvas.boundingBox(),dimensions=await canvas.evaluate(el=>[el.width,el.height]);await page.mouse.move(box.x+(x+.5)*box.width/dimensions[0],box.y+(y+.5)*box.height/dimensions[1]);return page.locator('#pae-tooltip').textContent();}
 (async()=>{
  fs.mkdirSync(artifacts,{recursive:true});server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');if(u.pathname.endsWith('/artifact')){downloads.push({url:u.pathname+u.search,type:'native-http-download'});res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':'attachment; filename=confidence-fixture.json'});res.end('{"fixture":true,"notScientificPrediction":true}');return;}const file=path.resolve(root,'web',u.pathname==='/'?'index.html':u.pathname.slice(1));if(!file.startsWith(path.join(root,'web')+path.sep)){res.writeHead(403).end();return;}const data=await fsp.readFile(file);res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css'})[path.extname(file)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404).end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -142,6 +142,24 @@ async function hover(page,y,x){const canvas=page.locator('#pae-canvas'),box=awai
  await mount(page,{result:{...result,paeArtifact:{...descriptor,sha256:'no-intra-chart'}}});
  assert.equal(await page.locator('.analysis-panel:not(.pae-panel) .intra-lis-chart').count(),0);
  checks.push('Per-residue intra-chain LIS series (LIVIA dimer/universal: same-chain symmetrized PAE, <=12 A gate, /(chain length-1) denominator, cross-chain PAE excluded, single-residue chain scores 0) renders a per-chain chart beside pLDDT only for aligned inline matrices; misaligned, non-square, artifact-token or PAE-less results render none');
+ // Chain-pair score matrix (LIVIA universal Score Matrix convention: lower-left and upper-right triangles independently selectable, Oranges/Greens colormaps; diagonal = intra-chain LIS from the series above).
+ await mount(page,{chains:[{id:'A',sequence:'CD'},{id:'B',sequence:'EF'},{id:'C',sequence:'G'}],result:{pae:[[0,4,30,30,30],[6,0,30,30,30],[30,30,0,8,30],[30,30,12,0,30],[30,30,30,30,0]],maxPae:30,chainPtm:[0.6,0.7,0.5],chainIptm:[0.55,0.62,0.4],interfacePae:[{a:'A',b:'B',mean:3},{a:'A',b:'C',mean:20},{a:'B',b:'C',mean:11}],ipSae:[{a:'A',b:'B',value:0.72},{a:'A',b:'C',value:0.35},{a:'B',b:'C',value:0.55}],interfaceScores:[{a:'A',b:'B',lis:0.8,clis:0.45,ilis:0.6,actifptm:0.65,lipdockq:0.4},{a:'A',b:'C',lis:0.2,clis:0.1,ilis:0.14},{a:'B',b:'C',lis:0.5,clis:0.2,ilis:0.32}],structureUrl:base+'/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[{aa:'C',chain:'A',residueNumber:1},{aa:'D',chain:'A',residueNumber:2},{aa:'E',chain:'B',residueNumber:1},{aa:'F',chain:'B',residueNumber:2},{aa:'G',chain:'C',residueNumber:1}]}});
+ await page.waitForSelector('.chain-conf-panel .score-matrix');
+ assert.equal(await page.locator('.score-matrix .score-cell').count(),9);
+ const cellText=sel=>page.locator(`.score-matrix [data-cell="${sel}"]`).textContent();
+ assert.equal(await cellText('1-0'),'0.60');assert.equal(await cellText('2-0'),'0.14');assert.equal(await cellText('2-1'),'0.32');
+ assert.equal(await cellText('0-1'),'0.72');assert.equal(await cellText('0-2'),'0.35');assert.equal(await cellText('1-2'),'0.55');
+ assert.equal(await cellText('0-0'),'0.58');assert.equal(await cellText('1-1'),'0.17');assert.equal(await cellText('2-2'),'0.00');
+ assert.match(await page.locator('.score-matrix').textContent(),/下三角 iLIS/);
+ assert.match(await page.locator('.score-matrix').textContent(),/上三角 ipSAE/);
+ assert.match(await (await page.locator('.score-matrix [data-cell="1-0"]')).getAttribute('title'),/iLIS=√\(LIS×cLIS\)/);
+ await page.selectOption('#score-matrix-ll','lis');
+ assert.equal(await cellText('1-0'),'0.80');
+ await page.selectOption('#score-matrix-ur','actifptm');
+ assert.equal(await cellText('0-1'),'0.65');assert.equal(await cellText('0-2'),'—');assert.equal(await cellText('1-2'),'—');
+ await mount(page,{chains:[{id:'A',sequence:'CD'}],result:{interfaceScores:[{a:'A',b:'A',lis:0.5,clis:0.3,ilis:0.4}],structureUrl:base+'/structure',provenance:{mode:'reference'}}});
+ assert.equal(await page.locator('.chain-conf-panel .score-matrix').count(),0);
+ checks.push('Chain-pair score matrix (LIVIA universal: independently selectable lower-left/upper-right triangles over iLIS/LIS/cLIS/ipSAE/actifpTM/LIpDockQ/LIpDockQ2, orange/green value shading, diagonal = per-chain intra-chain LIS, missing scores render dashes without guessing) re-renders cells in place on metric switch; single-chain results render none');
  await mount(page,{result:{pae:[[1,2,3],[4,5,6],[7,8,9]],maxPae:9,structureUrl:base+'/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[{aa:'C',chain:'A',residueNumber:1},{aa:'D',chain:'A',residueNumber:2},{aa:'E',chain:'A',residueNumber:3}]}});
  await page.waitForSelector('#pae-plot:not([hidden])');
  const selBox=await page.locator('#pae-canvas').boundingBox();
