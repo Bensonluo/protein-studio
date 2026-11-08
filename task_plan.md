@@ -645,3 +645,11 @@ LIVIA 核心交付物对齐：分析结果一键产出 ChimeraX .cxc / PyMOL .pm
 1. [完成] RED：viz-scripts 增 4 断言组（trimPdb/trimCif 单元、keepMap、partial 脚本、select+裁剪下载 UI 契约）。
 2. [完成] GREEN：trimPdbText/trimCifText/buildLirKeepMap + 生成器 {partial} 选项 + select/裁剪结构按钮与接线。
 3. [完成] 验证链：viz 9/9、pae_lazy 23/23、ranked 36/36、npm run check、SEC-GREP 0 命中、README + progress.md + task_plan.md。后端零触碰。
+
+## 迭代 #49（完成）：PAE 热图矩阵色带选择器
+
+PAE/LIS/cLIS 热图色带可选（LIVIA map colors 惯例）：默认绿带像素不变，新增 蓝-白-红（LIVIA bwr）/ Blues / Viridis / 灰阶；PAE 与 LIS/cLIS 视图各自记忆（localStorage），未知值回退默认。
+
+1. [完成] RED：新建 browser_pae_scales.cjs（7 检查：默认像素不变、五调色板锚点像素、bwr 中点、LIS 独立记忆、模式切换恢复、跨重挂载持久、未知值回退）。
+2. [完成] GREEN：pae-viewer.js 增 scaleStops/scaleRamp/bwrColor/loadScale + paint 可靠性统一参数 + 选择器与图例同步 + change 接线。
+3. [完成] 验证链：pae-scales 7/7、pae_lazy 23/23、viz 9/9、ranked 36/36、npm run check、SEC-GREP、README + progress.md + task_plan.md。后端零触碰。

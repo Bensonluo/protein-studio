@@ -19,6 +19,7 @@
     "test:preparation-ui": "node tests/browser_preparation_resources.cjs",
     "test:storage-ui": "node tests/browser_storage.cjs",
     "test:pae-ui": "node tests/browser_pae_lazy.cjs",
+    "test:pae-scales": "node tests/browser_pae_scales.cjs",
     "test:viz-scripts": "node tests/browser_viz_scripts.cjs",
     "test:model-ui": "node tests/browser_ranked_models.cjs",
     "test:deeplink": "node tests/browser_deeplink.cjs",
