@@ -274,3 +274,9 @@
 - 源（#34 研究已三源核证、直接复用）：LIVIA 官方文档指标表（LIpLDDT/cLIpLDDT = average pLDDT of LIR/cLIR residues per chain）+ AFM-LIS GitHub CSV 列（LIpLDDT_i/j、cLIpLDDT_i/j）。
 - 实现：backend score rows 在 LIR/cLIR 集上追加 lipLddt/clipLddt 双链均值（round 1）；逐集 all-or-nothing——该集任一残基缺有限 pLDDT 即键缺席（pDockQ「不猜均值」先例，且逐集独立：LIR 缺 pLDDT 不连坐 cLIR）。前端 chips 追加「LIpLDDT x+y · cLIpLDDT u+v」+ tooltip 口径句（AF DB 四带解读提示）。
 - 验证：TDD 红→绿——后端扩展 #34 测试（手算 LIR 均值 75.0/70.0、cLIR 85.0/85.0；远距变体 clipLddt 缺席 lipLddt 存活；部分 pLDDT 逐集独立裁决）。一处产品侧测试预期红：我误把逐集 gating 当并集 gating（A2 ∈ LIR ∉ cLIR，去掉其 pLDDT 后 cLIpLDDT 理应存活）——实现正确、测试预期修正并补注释。test_api dimer 零改动（该导入路径无 pLDDT 附着）。browser_ranked_models 30/30 绿（chips 文本 + tooltip 口径断言，checks 29→30）；node --check 过；全量后端 unittest 零回归。SEC-GREP 手动 diff-scoped CLEAN。English commit: feat: per-chain lipLddt and clipLddt interface confidence。
+
+### 2026-11-09 迭代 #36：3D LIR/cLIR 双色着色（feat: lir clir gradient coloring）
+
+- 源（#34 研究三源已核证、直接复用）：LIVIA 官方文档 3D viewer（"LIR regions shown as cartoons; cLIR residues highlighted"，gradient preset = LIR light / cLIR dark per chain，如 Teal #80CBC4/#00897B）+ LIVIA .cxc 脚本（同一浅/深双色惯例）+ AFM-LIS GitHub（LIR/cLIR 定义）。
+- 实现：color-mode 下拉新增「LIR/cLIR 着色」选项（仅主模型且 interfaceScores 带 lirRanges/clirRanges 时提供；采样视图/无区间回退按链着色，与界面着色同回退阶梯）。着色：非 LIR 残基灰 #8e9ca6，LIR 残基 = 链色调浅 40%，cLIR 残基 = 链色调深 30%（shadeHex 混色助手）；cartoon/stick 走逐残基 addStyle（LIR 先铺、cLIR 后铺盖过共享残基——cLIR⊆LIR，后到者胜），surface 走 colorfunc。lirSelection() 把后端 0 起结构索引区间经 residues 数组解析成残基号并按链校验（错位区间不上错链的颜色）。
+- 验证：TDD 红→绿——红在 lir option count 0≠1；实现后 browser_ranked_models 31/31 首跑绿，含原子级颜色断言（job-r 链 A：cLIR resi 2–3 #6f998b、LIR-only 4–5 #c5e9dd、非 LIR 1/6 灰 #8e9ca6——#9edac6 ±30%/40% 混色精确值；job-m 与采样视图 option 缺席负例）。零后端改动；npm run check 过。SEC-GREP 手动 diff-scoped CLEAN（唯一命中 "task-actions" 子串误报）。English commit: feat: lir clir gradient coloring。

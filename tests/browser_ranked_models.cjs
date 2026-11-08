@@ -73,6 +73,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.equal(await page.locator('.chain-conf-panel').count(),0);
   assert.equal(await page.locator('.pae-interface-chip').count(),0);
   assert.equal(await page.locator('#color-mode option[value="interface"]').count(),0);
+  assert.equal(await page.locator('#color-mode option[value="lir"]').count(),0);
   const modelTable=page.locator('section.panel:has-text("模型与结果制品") tbody');
   const headers=await page.locator('section.panel:has-text("模型与结果制品") thead th').allTextContents();
   assert.ok(headers.includes('排名分'));
@@ -102,6 +103,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   const lowconf=page.locator('#lowconf-toggle');
   assert.equal(await page.locator('#iface-toggle').count(),0);
   assert.equal(await page.locator('#contactlines-toggle').count(),0);
+  assert.equal(await page.locator('#color-mode option[value="lir"]').count(),0);
   assert.match(await lowconf.textContent(),/低置信显示：关/);
   await lowconf.click();
   assert.match(await lowconf.textContent(),/淡化 <70/);
@@ -249,6 +251,17 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   await page.waitForFunction(()=>{const atoms=state.viewer.getModel().selectedAtoms({});return atoms.filter(a=>a.resi>=5).every(a=>a.style?.cartoon?.color==='#9edac6')&&atoms.filter(a=>a.resi<5).every(a=>a.style?.cartoon?.color==='#8e9ca6');},null,{timeout:8000});
   await colorMode.selectOption('chain');
   await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).every(a=>!a.style?.cartoon?.color),null,{timeout:8000});
+  // LIR/cLIR gradient coloring (LIVIA): chain A LIR residues carry 2-5,
+  // cLIR 2-3 (fixture lirRanges [[1,4]] / clirRanges [[1,2]], 0-based).
+  // #9edac6 shaded -0.3 = #6f998b (cLIR), +0.4 = #c5e9dd (LIR), else gray.
+  assert.equal(await colorMode.locator('option[value="lir"]').count(),1);
+  await colorMode.selectOption('lir');
+  await page.waitForFunction(()=>{const atoms=state.viewer.getModel().selectedAtoms({});
+    return [2,3].every(n=>atoms.filter(a=>a.resi===n).every(a=>a.style?.cartoon?.color==='#6f998b'))
+      &&[4,5].every(n=>atoms.filter(a=>a.resi===n).every(a=>a.style?.cartoon?.color==='#c5e9dd'))
+      &&[1,6].every(n=>atoms.filter(a=>a.resi===n).every(a=>a.style?.cartoon?.color==='#8e9ca6'));},null,{timeout:8000});
+  await colorMode.selectOption('chain');
+  await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).every(a=>!a.style?.cartoon?.color),null,{timeout:8000});
   checks.push('Per-chain pTM and average interface ipTM render for multichain jobs, banded by the ipTM thresholds (AF3 Server convention)');
   checks.push('Interface PAE means per chain pair shown as chips (⟨PAE⟩_int, Zhu et al. 2023 convention, both directed blocks averaged)');
   checks.push('Interface chips append ipSAE per chain pair (Dunbrack 2025 convention, max of both directions) colored by AFDB interpretation bands (>=0.8/0.7/0.6)');
@@ -263,6 +276,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   checks.push('Interface chips render pDockQ and pDockQ2 with DockQ-class bands (Bryant et al. 2022; Zhu et al. 2023; CA-for-CB variant and AFM over-prediction caveats in the tooltip); keys absent when pLDDT or contact-cell PAE are missing');
   checks.push('Interface chips append per-chain LIR/cLIR residue counts with compact 1-based ranges in the tooltip (AFM-LIS/LIVIA local interaction residues: PAE<12 A cells to the partner chain, cLIR also C-alpha<=8 A contact; Kim & Perrimon 2026); confident-but-distant residues stay LIR and never reach cLIR');
   checks.push('Interface chips append LIpLDDT/cLIpLDDT per-chain means over the LIR/cLIR sets (LIVIA CSV convention) with the AF DB four-band reading in the tooltip; keys absent without pLDDT (all-or-nothing per set, no guessed means)');
+  checks.push('LIR/cLIR color mode shades LIR residues light and cLIR residues dark in chain colors with non-LIR residues gray (LIVIA gradient convention, Kim & Perrimon 2026); option only offered on the primary model with interfaceScores ranges');
   checks.push('Per-chain-pair focus button re-centers the camera on that pair\'s interface residues and toggles back to the full scene (Mol* focus-on-selection / ChimeraX view spec convention, 3Dmol zoomTo with an interface selection); gated to the primary model and absent without contact data');
   checks.push('Single-model reference jobs keep the plain viewer without a picker or per-row view actions');
   await page.locator('[data-view="jobs"]').click();

@@ -531,3 +531,16 @@
 验证计划：后端红→绿 + 两模块全绿 + browser 30/30 + node --check + 全量后端 unittest + SEC-GREP。
 
 验证结果：后端红 KeyError 'lipLddt' → 绿（修正一处我方测试预期错误：逐集 vs 并集 gating）；browser 红 /LIpLDDT/ → 绿 30/30；npm run check exit 0；SEC-GREP CLEAN。
+
+## 2026-11-09 持续迭代：3D LIR/cLIR 双色着色（#36）
+
+#34/#35 把 LIR/cLIR 落到 chips 与数值，3D 视图只有「界面着色」（高置信接触集灰化其余）——缺 LIVIA 的 signature 视图：LIR 浅色卡通 + cLIR 深色残基，一眼读出「可信界面在哪、其中真正接触在哪」。依据（#34 三源覆盖）：LIVIA 3D viewer 文档原文（LIR regions shown as cartoons; cLIR residues highlighted；gradient preset 每链浅/深两档）、LIVIA .cxc 脚本（同惯例）、AFM-LIS LIR/cLIR 定义。设计决策：作为 color-mode 第四选项（confidence/spectrum/chain/interface/lir），门控 = 主模型 + interfaceScores 有 lirRanges&clirRanges（#34 数据），采样视图与无区间回退按链（与 interface 模式同回退阶梯，select 的 chain option selected 逻辑三态）；浅/深混色为链色调 lighten 0.40 / darken 0.30（shadeHex，LIVIA 用固定 teal/coral 对，本工具保持既有链调色板可辨识性——同一惯例换本库配色，注释声明）；cartoon/stick 字面色走 addStyle（LIR 先、cLIR 后——cLIR⊆LIR，后到覆盖共享原子），surface 无逐原子样式走 colorfunc；区间→残基号经 residues 数组解析且链身份校验（错位不上错色）；灰 #8e9ca6 与界面着色同灰（同一「非参与」语义不引入第二灰阶）。
+
+1. [完成] web/app.js 模板：lirData 门控 + LIR/cLIR option（title 注 LIVIA gradient 惯例与 Cα 变体）+ chain option 回退三态。
+2. [完成] web/app.js：shadeHex 混色助手 + lirSelection()（区间→残基号→逐链 Set，链校验守卫）。
+3. [完成] web/app.js applyViewerStyle：lir 分支（三段回退）+ addStyle 块（LIR 浅先铺、cLIR 深后铺）。
+4. [完成] 测试 browser_ranked_models（30→31 项）：job-r 原子级颜色断言（cLIR/LIR-only/非 LIR 三段精确 hex）；job-m 与采样视图 option 缺席负例。README 功能句 + model-ui 31 项计数。
+
+验证计划：browser 红→绿 31/31 + node --check + 全量后端 unittest（零后端改动回归确认）+ SEC-GREP diff-scoped。
+
+验证结果：红 lir option 0≠1 → 绿 31/31 首跑过（原子颜色精确值验证 shadeHex 数学与 6 原子模型推断）；npm run check exit 0；SEC-GREP CLEAN（"task-actions" 子串误报）。
