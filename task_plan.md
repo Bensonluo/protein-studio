@@ -620,3 +620,12 @@ LIVIA universal 的 Score Matrix：下/上三角独立选分数。设计决策�
 1. [完成] tests/browser_pae_lazy.cjs：fixture 增 pdockq/pdockq2/lir/clir + pdockq 部分缺失对断言 + lir/clir 计数逐格断言 + 图例注记断言。
 2. [完成] web/app.js：SCORE_MATRIX_METRICS +4 定义、图例注记扩展。
 3. [完成] 验证链：pae_lazy 23/23 绿×2、ranked 36/36、node --check 过、SEC-GREP 0 命中、README + 双 ledger。后端零触碰。
+
+## 迭代 #46（完成）：Boltz .npz / Chai-1 .npy PAE 导入
+
+对齐 LIVIA 导入面（drop zone 接受 .npz/.npy；Boltz 输出 pae_*_model_*.npz、Chai-1 通用 .npy），本工具此前仅接受 JSON PAE。
+
+1. [完成] RED：backend/tests/test_pae_numpy_import.py 12 用例（npy/npz 全语义 + 载荷校验负例 + 直调解析器报错）。
+2. [完成] GREEN：backend/parsers.py parse_pae_npy/parse_pae_npz（numpy.lib.format 官方规范、stdlib-only、object dtype 拒绝、fortran 转置、npz 成员选择不猜测）；server.py confidenceBinary 载荷并入既有 confidence 下游（对齐守卫/接触/LIS 全管线复用 + 原始二进制 artifact）。
+3. [完成] 前端：app.js .npz/.npy 二进制分支（分块 base64）、index.html accept 与文案。
+4. [完成] 验证链：后端 375 tests OK、npm run check、双 browser 套件绿、SEC-GREP 0 实命中、README + progress.md + task_plan.md。

@@ -6,6 +6,8 @@ is a labelled replay of a known structure, not a generated prediction.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import copy
 import importlib
 import json
@@ -525,6 +527,36 @@ class StudioApplication:
         confidence = payload.get("confidence")
         if confidence is not None and not isinstance(confidence, (dict, list)):
             raise ValueError("confidence must be a JSON object or array.")
+        binary = payload.get("confidenceBinary")
+        imported_binary = None
+        if binary is not None:
+            if not isinstance(binary, list) or not 1 <= len(binary) <= 3:
+                raise ValueError("confidenceBinary must be a list of 1-3 NumPy files.")
+            from .parsers import parse_pae_npy, parse_pae_npz
+            for item in binary:
+                if not isinstance(item, dict) or not isinstance(item.get("name"), str) \
+                        or not isinstance(item.get("data"), str):
+                    raise ValueError("Each confidenceBinary item needs a name and base64 data.")
+                raw_name = os.path.basename(item["name"].replace("\\", "/"))
+                if not raw_name or len(raw_name) > 200:
+                    raise ValueError("confidenceBinary file name must be 1-200 characters.")
+                extension = raw_name.lower().rsplit(".", 1)[-1] if "." in raw_name else ""
+                if extension not in ("npy", "npz"):
+                    raise ValueError("confidenceBinary only accepts .npy or .npz files.")
+                try:
+                    blob = base64.b64decode(item["data"], validate=True)
+                except (ValueError, binascii.Error) as exc:
+                    raise ValueError(f"{raw_name} is not valid base64.") from exc
+                if not blob:
+                    raise ValueError(f"{raw_name} is empty.")
+                if len(blob) > MAX_STRUCTURE:
+                    raise OverflowError(f"{raw_name} exceeds the 10 MiB limit.")
+                matrix = (parse_pae_npz if extension == "npz" else parse_pae_npy)(
+                    blob, source_name=raw_name)
+                if imported_binary is not None:
+                    raise ValueError("Provide at most one PAE matrix (.npy/.npz); "
+                                     f"got {imported_binary[0]} and {raw_name}.")
+                imported_binary = (raw_name, blob, matrix)
         from .parsers import parse_structure, parse_confidence, interface_contacts
         job = self.store.create({"name": name, "engine": "import", "chains": [],
                                  "source": source, "priority": "normal"}, initial_status="running")
@@ -537,6 +569,14 @@ class StudioApplication:
             if not result.get("residues"):
                 raise ValueError("No protein residues could be parsed from the structure.")
             artifacts = [{"path": str(path)}]
+            if imported_binary is not None:
+                raw_name, blob, matrix = imported_binary
+                if isinstance(confidence, list):
+                    raise ValueError("confidence must be a JSON object when confidenceBinary is used.")
+                binary_path = directory / raw_name
+                binary_path.write_bytes(blob)
+                artifacts.append({"path": str(binary_path)})
+                confidence = {**(confidence or {}), "pae": matrix}
             if confidence is not None:
                 confidence_path = directory / "confidence.json"
                 confidence_path.write_text(json.dumps(confidence, allow_nan=False), encoding="utf-8")

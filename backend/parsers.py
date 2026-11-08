@@ -7,8 +7,12 @@ prediction source explicitly. Pickle outputs are deliberately not deserialized.
 """
 from __future__ import annotations
 
+import ast
+import io
 import json
 import math
+import struct
+import zipfile
 from pathlib import Path
 
 AA3 = dict(zip(
@@ -634,3 +638,117 @@ def parse_confidence(path: Path) -> dict:
                                 'value': round(max(best.get((a, b), 0.0), best.get((b, a), 0.0)), 4)}
                                for a, b in sorted({(x, y) for x in set(chain_ids) for y in set(chain_ids) if x < y})]
     return result
+
+
+# --- NumPy .npy / .npz PAE import (Boltz pae_*.npz, Chai-1 / generic .npy) --
+# Container layout follows the official numpy.lib.format specification: the
+# first 6 bytes are the magic \x93NUMPY, then 1-byte major and minor format
+# versions, then a little-endian header length (2 bytes for format 1.x,
+# 4 bytes for 2.x/3.x), then an ASCII/UTF-8 Python literal
+# {descr, fortran_order, shape} padded with spaces to 64-byte alignment and
+# terminated by a newline, then the raw array bytes. An .npz file is a zip
+# archive containing one .npy member per array. Object dtypes are pickles and
+# are rejected without deserialization (uploaded files are untrusted).
+_NPY_MAGIC = b'\x93NUMPY'
+_NPY_MAX_CELLS = 4_000_000  # matches the JSON PAE visualization limit
+_NPY_SCALARS = {'f2': 'e', 'f4': 'f', 'f8': 'd', 'i1': 'b', 'i2': 'h',
+                'i4': 'i', 'i8': 'q', 'u1': 'B', 'u2': 'H', 'u4': 'I', 'u8': 'Q'}
+
+
+def _parse_npy_bytes(data: bytes, source_name: str = 'NumPy array') -> list:
+    if len(data) < 10 or data[:6] != _NPY_MAGIC:
+        raise ValueError(f'{source_name} is not a NumPy .npy array (magic \\x93NUMPY missing).')
+    major, minor = data[6], data[7]
+    if major > 3:
+        raise ValueError(f'{source_name} uses unsupported .npy format version {major}.{minor}.')
+    offset = 8
+    if major == 1:
+        (header_len,) = struct.unpack_from('<H', data, offset)
+        offset += 2
+    else:
+        (header_len,) = struct.unpack_from('<I', data, offset)
+        offset += 4
+    header_end = offset + header_len
+    if header_end > len(data):
+        raise ValueError(f'{source_name} has a truncated .npy header.')
+    try:
+        header = ast.literal_eval(data[offset:header_end].decode('utf-8', 'replace').strip())
+    except (SyntaxError, ValueError) as exc:
+        raise ValueError(f'{source_name} has an unreadable .npy header: {exc}') from exc
+    if not isinstance(header, dict):
+        raise ValueError(f'{source_name} has an invalid .npy header dictionary.')
+    descr, fortran_order, shape = header.get('descr'), header.get('fortran_order'), header.get('shape')
+    if not isinstance(descr, str):
+        raise ValueError(f'{source_name} uses a structured dtype; only scalar numeric arrays are supported.')
+    descr = '<' + descr[1:] if descr[:1] == '=' else descr
+    byte_order = descr[:1]
+    if byte_order not in ('<', '>', '|'):
+        byte_order = '<'
+    char = _NPY_SCALARS.get(descr[1:].lower())
+    if char is None:
+        if descr[1:].lower() == 'o' or 'O' in descr:
+            raise ValueError(f'{source_name} stores Python objects (pickles); object arrays are not accepted.')
+        raise ValueError(f"{source_name} uses unsupported dtype {descr!r}.")
+    if byte_order == '|' and char.lower() not in 'bB?':
+        byte_order = '<'
+    item = struct.calcsize(char)
+    if not (isinstance(shape, tuple) and len(shape) == 2
+            and all(isinstance(v, int) and v > 0 for v in shape)):
+        raise ValueError(f'{source_name} is not a 2-D array; a PAE matrix is required.')
+    n, m = shape
+    if n != m:
+        raise ValueError(f'{source_name} is {n}x{m}; a PAE matrix must be square.')
+    if n * m > _NPY_MAX_CELLS:
+        raise ValueError(f'{source_name} has {n}x{m} cells, above the 2,000-token visualization limit.')
+    flat_end = header_end + n * m * item
+    if flat_end > len(data):
+        raise ValueError(f'{source_name} array data is truncated ({len(data) - header_end} of '
+                         f'{n * m * item} expected bytes present).')
+    values = struct.unpack_from(f'{byte_order}{n * m}{char}', data, header_end)
+    cells = [[0.0] * m for _ in range(n)]
+    for index, value in enumerate(values):
+        # Column-major storage: flat[k] is cell[k % n][k // n].
+        row, column = (index % n, index // n) if fortran_order is True else divmod(index, m)
+        cells[row][column] = float(value)
+    return cells
+
+
+def parse_pae_npy(data: bytes, *, source_name: str = 'npy file') -> list:
+    """Parse a square 2-D float/integer .npy array into a PAE matrix."""
+    return _parse_npy_bytes(data, source_name)
+
+
+def parse_pae_npz(data: bytes, *, source_name: str = 'npz file') -> list:
+    """Pick the PAE array out of a .npz zip of .npy members.
+
+    Boltz writes one PAE array per pae_*_model_*.npz artifact; other tools may
+    bundle several arrays. Selection never guesses: a member whose stem
+    contains "pae" wins when unique, a single member is used directly, and
+    anything else fails with the available array names spelled out.
+    """
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f'{source_name} is not a readable zip/.npz archive.') from exc
+    with archive:
+        infos = archive.infolist()
+        members = [info for info in infos if info.filename.lower().endswith('.npy')]
+        names = ', '.join(info.filename for info in infos) or 'no entries'
+        if not members:
+            raise ValueError(f'{source_name} contains no .npy arrays (found: {names}).')
+        if len(members) == 1:
+            chosen = members[0]
+        else:
+            preferred = [info for info in members if 'pae' in Path(info.filename).stem.lower()]
+            if len(preferred) == 1:
+                chosen = preferred[0]
+            elif len(preferred) > 1:
+                raise ValueError(f'{source_name} contains multiple PAE arrays '
+                                 f"({', '.join(i.filename for i in preferred)}); remove the extras.")
+            else:
+                raise ValueError(f'{source_name} contains multiple arrays and none is named '
+                                 f"pae ({', '.join(i.filename for i in members)}).")
+        if chosen.file_size > 128 * 1024 * 1024:
+            raise ValueError(f'{source_name} member {chosen.filename} exceeds the 128 MiB limit.')
+        return _parse_npy_bytes(archive.read(chosen), f'{source_name}:{chosen.filename}')
+

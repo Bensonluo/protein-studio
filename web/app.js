@@ -1075,15 +1075,25 @@ async function importStructure(event) {
   event.preventDefault();const file=state.importFile;if(!file)return;const button=$('#confirm-import'),submissionRequest=state.selectionRequest;if(button.disabled)return;button.disabled=true;$('#import-error').textContent='';
   try {
     const text=await file.text(),format=/\.(cif|mmcif)$/i.test(file.name)?'mmcif':'pdb';
-    let confidence=null;
+    let confidence=null;const binaries=[];
     for(const item of $('#confidence-files').files){
       if(item.size>10*1024*1024)throw new Error('单个置信度文件超过10 MiB');
+      if(/\.(npz|npy)$/i.test(item.name)){
+        // Boltz pae_*.npz / Chai-1 or generic NumPy .npy PAE matrix, parsed
+        // server-side from the official numpy.lib.format layout; the base64
+        // round trip keeps the existing JSON import API unchanged.
+        const buffer=new Uint8Array(await item.arrayBuffer());let binary='';
+        for(let i=0;i<buffer.length;i+=0x8000)binary+=String.fromCharCode(...buffer.subarray(i,i+0x8000));
+        binaries.push({name:item.name,data:btoa(binary)});
+        continue;
+      }
       let data;try{data=JSON.parse(await item.text());}catch{throw new Error(item.name+' 不是有效的 JSON 文件');}
       if(Array.isArray(data))data=data[0];
       if(!data||typeof data!=='object'||Array.isArray(data))throw new Error(item.name+' 应为置信度对象或单对象数组');
       confidence={...(confidence||{}),...data};
     }
-    const payload={name:file.name,structureText:text,format,source:$('#import-source').value,...(confidence?{confidence}:{})};
+    if(binaries.length>1)throw new Error('最多选择一个 PAE 矩阵文件（.npy / .npz）');
+    const payload={name:file.name,structureText:text,format,source:$('#import-source').value,...(confidence?{confidence}:{}),...(binaries.length?{confidenceBinary:binaries}:{})};
     const body=JSON.stringify(payload);if(new Blob([body]).size>12*1024*1024)throw new Error('结构与置信度的合计请求超过12 MiB，请通过模型运行器接入');
     const job=await api('/api/import',{method:'POST',body});$('#import-dialog').close();state.importFile=null;toast('结构与可用分析结果已导入');await showAcceptedJob(job,submissionRequest);
   }catch(error){$('#import-error').textContent=error.message;}finally{button.disabled=false;}
