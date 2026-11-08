@@ -256,3 +256,9 @@
 - 源（上轮循环已四源核证、本轮直接落地）：ConPlot（Bioinformatics 2021, PMC8428603——接触图周边 track 行惯例）；SeqVisToolkit（1D track 叠加到 2D 图）；LIVIA（接触视图旁的 pLDDT track）；easyFold（1D 置信度与 2D 图联动）。
 - 实现：renderChainConfidence 每张 2D 接触图两轴外侧各一条 pLDDT 轨道——与轴残基一一对齐、AF DB 四带着色（复用 confidenceColor，与 3D 视图同语言）；连续同带残基 run-length 合并成单 rect；plddt 数组与 residues 长度不符或该侧全无有限值时不画该侧（诚实规则，不猜）；图例按需追加 pLDDT 四带；SVG 版式整体右移扩边（viewBox 160×150→164×158），chord 卡顺带改方形消除既有 6% 纵向压扁。零后端改动（复用 #23 interfaceLines + 主结果 plddt）。
 - 验证：TDD 红→绿——测试先行加 job-t 双链 fixture（A 六残基 plddt 含相邻同带对、B 三残基），红在 g.plddt-track-top rect 0≠5（fixture 与断言全通、恰缺功能）；实现后 browser_ranked_models 28/28 首跑绿（含 RLE 合并宽 41.3 精确断言、job-r 无 plddt 零轨道 + 图例无 pLDDT 的负例、任务列表排序含 job-t）；node --check 全过。English commit: feat: contact map plddt confidence tracks。
+
+### 2026-11-08 迭代 #33：PAE 热图 LIS/cLIS 逐格置信视图（feat: lis and clis per-cell confidence views）
+
+- 源：AFM-LIS 原文 Kim & Perrimon 2026（conf=1−PAE/12 逐格、仅 PAE<12 Å 格计入、cLIS 限 Cβ≤8 Å 接触格——本工具单 Cα 存储、沿用 #30 起的 Cα 口径如实标注）+ LIVIA（cLIR 接触过滤与 LIS 热图化口径）+ 仓库既有 LIS 家族 chips（#28 起，前端展示变换与后端公式同口径复用）。
+- 实现：pae-viewer 热图模式分段切换（PAE Å / LIS conf / cLIS 接触）——纯前端展示变换、零后端改动、零新请求：LIS 逐格 t=v/12 过原色带（绿=可信与 PAE 视图同向），PAE>12 Å 或非有限值灰显排除；cLIS 仅 Cα≤8 Å 接触格（interfaceLines 的 i|j 双向 Set）着色，非接触格灰显；色标按模式切 conf 1.0/0.0 ↔ Å 尺度，灰色图例按模式注明「缺失/排除」，method-note 附口径句；悬停逐格给 conf 值或排除原因（>12 Å 不计入 / 非接触格未计入 cLIS）；拖框选区改报「平均 conf（计入 n/N 格）」/「接触格 n · 平均 conf」；cLIS 按钮在无 interfaceLines 或残基轴未证对齐（token 轴）时隐藏——不猜接触。模式标签缀「· LIS conf 视图 / · cLIS 接触视图」。
+- 验证：TDD 红→绿——测试先行（2×2 fixture PAE [[2,16],[6,10]] + interfaceLines[{i:0,j:1}]），红在 [data-pae-mode] 选择器超时（恰缺功能）；实现后 browser_pae_lazy 21/21 绿（含精确像素断言 conf(2)=RGB(63,109,87)、conf(6)=RGB(132,162,131)、16>12 灰 [196,201,198]、cLIS 四角三灰一绿、悬停/选区/图例文案、负例 remount 无 interfaceLines 时 cLIS 隐藏 LIS 仍在）；node --check 全过；全量后端 unittest 333 OK/1 skip（零后端改动回归确认）；SEC-GREP 手动 diff-scoped CLEAN。English commit: feat: lis and clis per-cell confidence views。

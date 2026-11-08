@@ -492,3 +492,18 @@
 3. [完成] 测试 browser_ranked_models（26→28 项）：新增 job-t 双链 fixture（A plddt [95,72,73,30,88,41] 含 72/73 相邻同带对、B [15,78,52]）；断言 top 5 rect（合并宽 41.3）/left 3 rect、四带色序、dot 四档色、图例含 pLDDT、任务列表排序含 job-t；job-r 无 plddt 负例（零轨道 + 图例无 pLDDT）。README 功能句 + model-ui 28 项计数。
 
 验证计划：browser_ranked_models 28/28（TDD 红在轨道断言、绿全过）+ node --check + 全量后端 unittest（零后端改动回归确认）。
+
+## 2026-11-08 持续迭代：PAE 热图 LIS/cLIS 逐格置信视图（#33）
+
+#32 接触图两轴有了 pLDDT 轨道，但 PAE 热图本身仍只读绝对 Å 值——LIS 家族的「逐格 conf」语义（哪些格可信、哪些格被口径排除）在热图本体不可见，chips 里的 LIS 值无法与矩阵逐格对照。依据：AFM-LIS 原文 Kim & Perrimon 2026（conf=1−PAE/12 逐格定义、仅 PAE<12 Å 格计入 LIS、cLIS 限 Cβ≤8 Å 接触格；本工具单 Cα 存储，沿用 #30 起的 Cα-for-Cβ 口径并在 UI 如实标注）；LIVIA（cLIR 接触过滤与 LIS 逐格展示口径）；仓库既有实现（#28 起 LIS/cLIS/iLIS chips 的同一公式族——本视图是它的逐格可视化，口径必须逐字一致否则两处数字对不上）。设计决策：纯前端展示变换（PAE 数据已加载、interfaceLines 已随结果返回，零新请求零后端改动）；色带沿用 PAE 原 ramp 但 t=v/12（绿=conf 1.0 与 PAE 视图绿=低 Å 同向，学习成本零）；PAE>12 Å 的格灰显（与数据缺失同灰但 tooltip/图例注明排除语义，不造第二灰阶）；cLIS 模式严格门控——session.contacts 为空或 residueIdentity 未证对齐（token 轴）时按钮 hidden（诚实规则：没有接触证据就不提供接触过滤视图）；色标/悬停/选区读数全部随模式切换（conf 1.0/0.0 ↔ 0 Å/N Å；悬停给 conf 两位小数或排除原因；选区报「平均 conf（计入 n/N 格）」与 chips 的计入口径同语义）；mode 存 session、paint 全量重算（预览/窗口/精确三层共用一条路径）。
+
+1. [完成] web/pae-viewer.js 模板：pae-mode-switch 分段控件（PAE Å / LIS conf / cLIS 接触；cLIS 默认 hidden、按钮 title 注 Kim & Perrimon 2026 口径与 Cα 标注）；色标 min span 赋 id（pae-color-min）供模式切换。
+2. [完成] web/pae-viewer.js mount：session.mode='pae'；interfaceLines 过滤整数 i/j 建 i|j 双向 contacts Set；clisOk=有 contacts 且 residueIdentity 证对齐，据此显隐 cLIS 按钮；模式点击监听（active/aria-pressed 同步 + session.data 存在时 repaint）。
+3. [完成] web/pae-viewer.js paint：像素循环按模式分支（PAE: t=v/max；LIS/cLIS: t=v/12 且 v≤12、cLIS 再查 contacts Set，不满足即灰 [196,201,198]）；色标/灰色图例/method-note/模式标签随模式切换；maxPae 颜色缓存仅 PAE 模式更新（conf 尺度固定 12 不需要）。
+4. [完成] web/pae-viewer.js 悬停与选区：mousemove 值文本按模式输出（conf x.xx（PAE v Å[ · Cα≤8 Å 接触]）/ >12 Å 不计入 LIS / 非接触格未计入 cLIS / 数据缺失）；finalizeSelection 累计 confSum/confCount/contactCount，LIS 报「平均 conf x.xx（计入 n/N 格）」、cLIS 报「接触格 n · 平均 conf x.xx」。
+5. [完成] web/pae-viewer.css：.pae-mode-switch（flex-shrink:0）+ 按钮字号 8px/padding 3px 8px（与面板 8-9px 视觉语言一致）。
+6. [完成] 测试 browser_pae_lazy（19→21 项）：2×2 fixture（pae [[2,16],[6,10]]、residues 两链、interfaceLines [{i:0,j:1}]）像素级断言 LIS 重着色（63,109,87 / 132,162,131 / 灰 196,201,198）、图例 conf 1.0/0.0、method-note 公式句、悬停 conf 0.83 与排除文案、对角拖框「平均 conf 0.50（计入 3/4 格）」、cLIS 四角三灰一绿、cLIS 悬停接触/非接触两种、负例 remount 无 interfaceLines 时 cLIS 隐藏 LIS 可用。README 功能句。
+
+验证计划：browser_pae_lazy 21/21（TDD 红→绿）+ npm run check + 全量后端 unittest（零后端改动回归确认）+ SEC-GREP diff-scoped。
+
+验证结果：红如预期（[data-pae-mode] 超时）；绿 21/21 首跑通过；node --check 全过；后端 333 OK/1 skip（82.5s）；SEC-GREP CLEAN（3 文件 +75/−10，无凭据模式）。
