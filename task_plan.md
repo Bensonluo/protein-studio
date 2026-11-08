@@ -629,3 +629,11 @@ LIVIA universal 的 Score Matrix：下/上三角独立选分数。设计决策�
 2. [完成] GREEN：backend/parsers.py parse_pae_npy/parse_pae_npz（numpy.lib.format 官方规范、stdlib-only、object dtype 拒绝、fortran 转置、npz 成员选择不猜测）；server.py confidenceBinary 载荷并入既有 confidence 下游（对齐守卫/接触/LIS 全管线复用 + 原始二进制 artifact）。
 3. [完成] 前端：app.js .npz/.npy 二进制分支（分块 base64）、index.html accept 与文案。
 4. [完成] 验证链：后端 375 tests OK、npm run check、双 browser 套件绿、SEC-GREP 0 实命中、README + progress.md + task_plan.md。
+
+## 迭代 #47（完成）：ChimeraX / PyMOL LIR 可视化脚本导出
+
+LIVIA 核心交付物对齐：分析结果一键产出 ChimeraX .cxc / PyMOL .pml 着色脚本（LIVIA grayNonLir 惯例），脚本色与三维 LIR/cLIR 着色同源。
+
+1. [完成] RED：tests/browser_viz_scripts.cjs（cxc/pml 命令逐条、精修参数流入、下载契约、无区间负例）。
+2. [完成] GREEN：web/app.js 7 顶层函数（vizRangeRuns/vizCxcSpec/vizPmlSpec/vizHexToRgbFloat/vizStructureFilename/vizScriptBase/buildCxcScript/buildPmlScript）+ lir-display-params 双按钮 + 下载接线。
+3. [完成] 验证链：viz-scripts 5/5 绿、pae_lazy 23/23 绿×2、ranked 36/36 回归、npm run check、SEC-GREP 0 实命中（sk-actions=task-actions 良性子串）、README + progress.md + task_plan.md。后端零触碰。partial（裁剪结构）变体留作后续。
