@@ -24,7 +24,7 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.molecule}</svg>`;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3, lirExportMode:'full', scoreMatrixLL:'ilis', scoreMatrixUR:'ilisa', lirCutoffPae:12, lirCutoffContact:8, lirCutoffActive:false, lirCutoffRows:null, lirCutoffJobId:null};
+const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3, lirExportMode:'full', scoreMatrixLL:'ilis', scoreMatrixUR:'ilisa', lirCutoffPae:12, lirCutoffContact:8, lirCutoffActive:false, lirCutoffRows:null, lirCutoffJobId:null,importConfidenceFiles:null};
 const statusLabels = {completed:'已完成',running:'运行中',queued:'排队中',failed:'失败',cancelled:'已取消'};
 const engineNames = {reference:'参考结构',alphafold2:'AlphaFold 2',alphafold3:'AlphaFold 3',colabfold:'ColabFold',import:'结构导入'};
 const views = {studio:['结构工作台','从序列，到结构。','连接预测、计算与发现，探索蛋白质的三维世界。'],jobs:['任务队列','每一次探索，都有迹可循。','管理预测任务，查看执行进展、参数与交付结果。'],pipeline:['预测管线','让科学计算，流动起来。','从输入校验到结果交付，连接每一个计算阶段。'],sources:['研究与依据','站在开放科学的肩膀上。','采用经过核查的官方实现，让技术选择与结果来源可追溯。'],environment:['运行环境','为真实计算，做好准备。','检查引擎可用状态，将工作台连接到你的 GPU 与预测环境。']};
@@ -1382,36 +1382,131 @@ async function showAcceptedJob(job,request) {
 }
 async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;$('#form-error').textContent='';const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const chains=parseFASTA($('#sequence-input').value),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);if(!seeds.length||seeds.some(n=>!Number.isInteger(n)||n<0))throw new Error('随机种子需要是非负整数，用逗号分隔');const payload={name:$('#job-name').value.trim(),engine:state.selectedEngine,chains,seeds,numSamples:Number($('#job-samples').value),numRecycles:Number($('#job-recycles').value),priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){$('#form-error').textContent=error.message;$('#form-error').scrollIntoView({block:'nearest'});}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
 
-function prepareImport(file) {
+const IMPORT_STRUCTURE_EXT=/\.(pdb|cif|mmcif)$/i,IMPORT_CONFIDENCE_EXT=/\.(json|npz|npy)$/i,IMPORT_ENTRY_LIMIT=10*1024*1024,IMPORT_DECOMPRESSED_TOTAL=40*1024*1024;
+async function decompressBytes(bytes,format) {
+  // Native Compression Streams (Baseline since May 2023 per MDN):
+  // blob.stream().pipeThrough(new DecompressionStream(format)).
+  if(typeof DecompressionStream==='undefined')throw new Error('当前浏览器不支持原生解压（DecompressionStream），请先解压后上传');
+  try {
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }catch(error){throw new Error('解压失败，压缩数据可能已损坏：'+(error&&error.message?error.message:''));}
+}
+async function gunzipBytes(bytes) {
+  if(!(bytes[0]===0x1f&&bytes[1]===0x8b))throw new Error('不是有效的 gzip 文件（缺少 1f 8b 魔数）');
+  return decompressBytes(bytes,'gzip');
+}
+function zipCentralEntries(bytes) {
+  // Walks the archive exactly as the PKWARE APPNOTE prescribes: locate the
+  // end-of-central-directory record, then read central-directory entries —
+  // scanning local headers is invalid. Sizes come from the central copy, so
+  // flag-bit-3 (data-descriptor) archives whose local sizes are zero decode
+  // correctly. ZIP64 sentinels and multi-volume archives refuse honestly.
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),u16=o=>view.getUint16(o,true),u32=o=>view.getUint32(o,true);
+  let eocd=-1;const floor=Math.max(0,bytes.length-(22+65535));
+  for(let i=bytes.length-22;i>=floor;i--)if(u32(i)===0x06054b50){eocd=i;break;}
+  if(eocd<0)throw new Error('不是有效的 zip 归档（找不到结束目录记录）');
+  if(u16(eocd+4)!==0||u16(eocd+6)!==0)throw new Error('多分卷 zip 不支持，请合并后再上传');
+  const entries=u16(eocd+10),cdSize=u32(eocd+12),cdOffset=u32(eocd+16);
+  if(entries===0xffff||cdSize===0xffffffff||cdOffset===0xffffffff)throw new Error('ZIP64 归档暂不支持，请解压后再上传');
+  if(cdOffset+cdSize>bytes.length)throw new Error('zip 中央目录越界，归档可能已损坏');
+  const out=[];let p=cdOffset;
+  for(let n=0;n<entries;n++) {
+    if(p+46>bytes.length||u32(p)!==0x02014b50)throw new Error('zip 中央目录损坏');
+    const flags=u16(p+8),method=u16(p+10),csize=u32(p+20),usize=u32(p+24),nameLen=u16(p+28),extraLen=u16(p+30),commentLen=u16(p+32),disk=u16(p+34),local=u32(p+42);
+    if(disk===0xffff||local===0xffffffff)throw new Error('ZIP64 归档暂不支持，请解压后再上传');
+    if(disk!==0)throw new Error('多分卷 zip 不支持，请合并后再上传');
+    const name=new TextDecoder().decode(bytes.subarray(p+46,p+46+nameLen));
+    p+=46+nameLen+extraLen+commentLen;
+    if(name.endsWith('/'))continue;
+    out.push({name,flags,method,csize,usize,local});
+  }
+  return out;
+}
+async function readZipEntry(bytes,entry) {
+  // Data offset comes from the LOCAL header (its name/extra lengths may differ
+  // from the central copy) while the byte count comes from the central
+  // directory. Store = method 0, DEFLATE = method 8 (raw RFC 1951 stream).
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(entry.local+30>bytes.length||view.getUint32(entry.local,true)!==0x04034b50)throw new Error('zip 本地头损坏：'+entry.name);
+  const start=entry.local+30+view.getUint16(entry.local+26,true)+view.getUint16(entry.local+28,true);
+  if(start+entry.csize>bytes.length)throw new Error('zip 条目数据越界：'+entry.name);
+  const data=bytes.subarray(start,start+entry.csize);
+  if(entry.method===0)return data;
+  if(entry.method===8)return decompressBytes(data,'deflate-raw');
+  throw new Error('zip 条目使用了不支持的压缩方式（method '+entry.method+'）：'+entry.name);
+}
+async function prepareImport(file) {
   if(!file)return;
   if(file.size>10*1024*1024){toast('结构文件超过10 MiB，请通过运行器接入较大结果',true);return;}
-  state.importFile=file;$('#import-filename').textContent=file.name;$('#import-source').value='unknown';$('#confidence-files').value='';$('#import-error').textContent='';$('#import-dialog').showModal();$('#structure-file').value='';
+  let structureFile=file,confidenceFiles=[],members=[];
+  try {
+    if(/\.zip$/i.test(file.name)) {
+      const bytes=new Uint8Array(await file.arrayBuffer()),entries=zipCentralEntries(bytes);
+      const structures=entries.filter(e=>IMPORT_STRUCTURE_EXT.test(e.name));
+      if(!structures.length)throw new Error('zip 内未找到结构文件（.pdb/.cif/.mmcif）'+(entries.some(e=>/\.gz$/i.test(e.name))?'，且内含 .gz 嵌套压缩需先解压该层':''));
+      if(structures.length>1)throw new Error('zip 内有多个结构文件（'+structures.map(e=>e.name).join('、')+'），请只保留一个');
+      const wanted=new Set([...structures,...entries.filter(e=>IMPORT_CONFIDENCE_EXT.test(e.name))]);
+      let total=0;
+      for(const entry of entries) {
+        if(!wanted.has(entry))continue;
+        if(entry.flags&0x1)throw new Error('zip 内条目已加密，请解密后再上传：'+entry.name);
+        const out=await readZipEntry(bytes,entry);
+        total+=out.length;
+        if(total>IMPORT_DECOMPRESSED_TOTAL)throw new Error('解压总量超过 40 MiB 上限，已中止');
+        if(out.length>IMPORT_ENTRY_LIMIT)throw new Error(entry.name+' 解压后超过 10 MiB，请通过运行器接入较大结果');
+        if(entry===structures[0])structureFile=new File([out],entry.name);
+        else confidenceFiles.push(new File([out],entry.name));
+        members.push(entry.name);
+      }
+    }else if(/\.gz$/i.test(file.name)) {
+      const out=await gunzipBytes(new Uint8Array(await file.arrayBuffer()));
+      if(out.length>IMPORT_ENTRY_LIMIT)throw new Error('结构解压后超过 10 MiB，请通过运行器接入较大结果');
+      const inner=file.name.replace(/\.gz$/i,'');
+      if(/\.zip$/i.test(inner))throw new Error('暂不支持嵌套压缩（.zip.gz），请先解压外层');
+      if(!IMPORT_STRUCTURE_EXT.test(inner))throw new Error('解压后的 '+inner+' 不是结构文件（.pdb/.cif/.mmcif）');
+      structureFile=new File([out],inner);members.push(inner);
+    }
+  }catch(error){toast(error.message,true);return;}
+  state.importFile=structureFile;state.importConfidenceFiles=confidenceFiles;
+  $('#import-filename').textContent=structureFile.name;
+  $('#import-members').textContent=members.length>1?`（压缩包内 ${members.length} 个文件：${members.slice(0,8).join('、')}${members.length>8?' 等':''}）`:'';
+  $('#import-source').value='unknown';$('#confidence-files').value='';$('#import-error').textContent='';$('#import-dialog').showModal();$('#structure-file').value='';
 }
 async function importStructure(event) {
   event.preventDefault();const file=state.importFile;if(!file)return;const button=$('#confirm-import'),submissionRequest=state.selectionRequest;if(button.disabled)return;button.disabled=true;$('#import-error').textContent='';
   try {
     const text=await file.text(),format=/\.(cif|mmcif)$/i.test(file.name)?'mmcif':'pdb';
     let confidence=null;const binaries=[];
-    for(const item of $('#confidence-files').files){
+    // Confidence files come from the input element plus any entries extracted
+    // from a zip upload in prepareImport; .gz items decompress on the fly.
+    const attachments=[...$('#confidence-files').files,...(state.importConfidenceFiles||[])];
+    for(const item of attachments){
       if(item.size>10*1024*1024)throw new Error('单个置信度文件超过10 MiB');
-      if(/\.(npz|npy)$/i.test(item.name)){
+      let name=item.name,bytes=null;
+      if(/\.gz$/i.test(name)){
+        bytes=await gunzipBytes(new Uint8Array(await item.arrayBuffer()));
+        if(bytes.length>IMPORT_ENTRY_LIMIT)throw new Error(name+' 解压后超过10 MiB');
+        name=name.replace(/\.gz$/i,'');
+      }
+      if(/\.(npz|npy)$/i.test(name)){
         // Boltz pae_*.npz / Chai-1 or generic NumPy .npy PAE matrix, parsed
         // server-side from the official numpy.lib.format layout; the base64
         // round trip keeps the existing JSON import API unchanged.
-        const buffer=new Uint8Array(await item.arrayBuffer());let binary='';
+        const buffer=bytes||new Uint8Array(await item.arrayBuffer());let binary='';
         for(let i=0;i<buffer.length;i+=0x8000)binary+=String.fromCharCode(...buffer.subarray(i,i+0x8000));
-        binaries.push({name:item.name,data:btoa(binary)});
+        binaries.push({name,data:btoa(binary)});
         continue;
       }
-      let data;try{data=JSON.parse(await item.text());}catch{throw new Error(item.name+' 不是有效的 JSON 文件');}
+      let data;try{data=JSON.parse(bytes?new TextDecoder().decode(bytes):await item.text());}catch{throw new Error(name+' 不是有效的 JSON 文件');}
       if(Array.isArray(data))data=data[0];
-      if(!data||typeof data!=='object'||Array.isArray(data))throw new Error(item.name+' 应为置信度对象或单对象数组');
+      if(!data||typeof data!=='object'||Array.isArray(data))throw new Error(name+' 应为置信度对象或单对象数组');
       confidence={...(confidence||{}),...data};
     }
     if(binaries.length>1)throw new Error('最多选择一个 PAE 矩阵文件（.npy / .npz）');
     const payload={name:file.name,structureText:text,format,source:$('#import-source').value,...(confidence?{confidence}:{}),...(binaries.length?{confidenceBinary:binaries}:{})};
     const body=JSON.stringify(payload);if(new Blob([body]).size>12*1024*1024)throw new Error('结构与置信度的合计请求超过12 MiB，请通过模型运行器接入');
-    const job=await api('/api/import',{method:'POST',body});$('#import-dialog').close();state.importFile=null;toast('结构与可用分析结果已导入');await showAcceptedJob(job,submissionRequest);
+    const job=await api('/api/import',{method:'POST',body});$('#import-dialog').close();state.importFile=null;state.importConfidenceFiles=null;toast('结构与可用分析结果已导入');await showAcceptedJob(job,submissionRequest);
   }catch(error){$('#import-error').textContent=error.message;}finally{button.disabled=false;}
 }
 

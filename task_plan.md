@@ -659,3 +659,6 @@ LIR 截断口径可调（LIVIA Cutoffs 惯例）：内联 PAE + 结构 Cα 前�
 1. [完成] RED：新建 browser_lir_cutoffs.cjs（10 检查：12/8 后端逐字段平价锚点、接触 10/PAE 13 变体、5 Å 严格边界+精修联动、读数、重置、双拒绝路径、artifact 隐藏）。
 2. [完成] GREEN：app.js 增 clampCutoffParam/parseStructureCas/computeLirCutoffs/applyLirCutoffs + lirSelection override + 工具条控件 + chips 读数 + apply/reset 处理器。
 3. [完成] 验证链：lir-cutoffs 10/10、viz 9/9、pae_lazy 23/23、ranked 36/36、pae_scales 7/7、npm run check、SEC-GREP、README + progress.md + task_plan.md。后端零触碰。
+1. [完成] RED：新建 browser_compressed_import.cjs（10 检查：STORE 整包配对、位 3 数据描述符、.gz 透明解压、置信度 .gz、zip 内 .npz 字节往返、多结构/无结构/加密/method 12/解压炸弹五类拒绝）。
+2. [完成] GREEN：app.js 增 decompressBytes/gunzipBytes/zipCentralEntries/readZipEntry + prepareImport 异步化（zip 条目自动配对、成员清单）+ importStructure attachments 合集；index.html accept/info-note。
+3. [完成] 验证链：compressed-import 10/10、lir-cutoffs 10/10、viz 9/9、model 36/36、pae_scales 7/7、storage 12/12、npm run check、真实后端 test:ui 12/12、SEC-GREP、README + progress.md + task_plan.md。后端零触碰。
