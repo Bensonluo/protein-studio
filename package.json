@@ -23,6 +23,7 @@
     "test:viz-scripts": "node tests/browser_viz_scripts.cjs",
     "test:lir-cutoffs": "node tests/browser_lir_cutoffs.cjs",
     "test:compressed-import": "node tests/browser_compressed_import.cjs",
+    "test:dockq-compare": "node tests/browser_dockq_compare.cjs",
     "test:model-ui": "node tests/browser_ranked_models.cjs",
     "test:deeplink": "node tests/browser_deeplink.cjs",
     "test:pae-http": "node tests/browser_pae_http.cjs",

@@ -24,7 +24,7 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.molecule}</svg>`;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3, lirExportMode:'full', scoreMatrixLL:'ilis', scoreMatrixUR:'ilisa', lirCutoffPae:12, lirCutoffContact:8, lirCutoffActive:false, lirCutoffRows:null, lirCutoffJobId:null,importConfidenceFiles:null};
+const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3, lirExportMode:'full', scoreMatrixLL:'ilis', scoreMatrixUR:'ilisa', lirCutoffPae:12, lirCutoffContact:8, lirCutoffActive:false, lirCutoffRows:null, lirCutoffJobId:null,importConfidenceFiles:null,dockqRefId:null,dockqRec:null,dockqLig:null,dockqResult:null};
 const statusLabels = {completed:'已完成',running:'运行中',queued:'排队中',failed:'失败',cancelled:'已取消'};
 const engineNames = {reference:'参考结构',alphafold2:'AlphaFold 2',alphafold3:'AlphaFold 3',colabfold:'ColabFold',import:'结构导入'};
 const views = {studio:['结构工作台','从序列，到结构。','连接预测、计算与发现，探索蛋白质的三维世界。'],jobs:['任务队列','每一次探索，都有迹可循。','管理预测任务，查看执行进展、参数与交付结果。'],pipeline:['预测管线','让科学计算，流动起来。','从输入校验到结果交付，连接每一个计算阶段。'],sources:['研究与依据','站在开放科学的肩膀上。','采用经过核查的官方实现，让技术选择与结果来源可追溯。'],environment:['运行环境','为真实计算，做好准备。','检查引擎可用状态，将工作台连接到你的 GPU 与预测环境。']};
@@ -116,7 +116,7 @@ function renderStudio() {
   const detail=`<div class="job-detail-bar"><div><strong>${name}</strong>${statusPill(job.status)}<span class="model-badge" style="margin-left:8px">${escapeHTML(engineNames[job.engine]||job.engine)}</span></div><div class="task-actions">${job.status==='running'||job.status==='queued'?`<button class="text-button" data-cancel="${job.id}">取消任务</button>`:''}${job.status==='failed'||job.status==='cancelled'?`<button class="text-button" data-retry="${job.id}">重新运行</button>`:''}<button class="text-button" id="export-job">导出任务 ${icon('download')}</button></div></div>`;
   if(job.resultAvailability?.status==='legacy-large-result')return summary+detail+window.renderResultAvailability(job);
   const viewerPanel=`<div class="panel viewer-panel"><div class="panel-heading"><h2>${icon('molecule')}三维结构<span class="structure-name">${name}</span></h2><div class="viewer-tabline">${renderViewerTabline(job)}</div></div><div class="viewer-container ${state.light?'light-viewer':''}" id="viewer-container"><div class="viewer-grid"></div><div id="molecule-viewer" class="viewer-canvas"></div><div class="viewer-loading" id="viewer-loading">${job.status==='completed'?'<div class="loader"></div><span>构建三维视图</span>':`<div class="${job.status==='running'?'loader':''}"></div><span>${escapeHTML(job.error||statusLabels[job.status]||'等待计算结果')}</span>`}</div><div class="viewer-topline"><span class="viewer-badge"><i></i>${job.engine==='reference'?'公开参考结构':job.engine==='import'?'导入结构':'预测结构'}</span><span class="viewer-chip">${length} RESIDUES · ${chains} CHAIN${chains>1?'S':''}</span></div><div class="viewer-actions"><button class="viewer-action ${state.spinning?'active':''}" id="rotate-view" title="自动旋转" aria-label="自动旋转">${icon('rotate')}</button><button class="viewer-action" id="reset-view" title="重置视角" aria-label="重置视角">${icon('target')}</button><button class="viewer-action" id="light-view" title="切换背景" aria-label="切换背景">${icon('sun')}</button><button class="viewer-action" id="snapshot-view" title="导出图片" aria-label="导出三维图片">${icon('camera')}</button><button class="viewer-action" id="fullscreen-view" title="全屏查看" aria-label="全屏查看">${icon('expand')}</button></div><div class="viewer-overlay-bottom"><svg class="axis" viewBox="0 0 40 40"><path d="M13 27V6M13 27h23M13 27 3 36" stroke-width="1" stroke="#8aa6a7"/><text x="10" y="5" font-size="6" fill="#a2c4b1">Y</text><text x="35" y="25" font-size="6" fill="#adc391">X</text><text x="1" y="39" font-size="6" fill="#7fa1b9">Z</text></svg><span class="viewer-instructions">拖动旋转 · 滚轮缩放 · 点击残基</span></div></div><div class="viewer-toolbar"><div class="segmented" aria-label="分子显示方式"><button data-style="cartoon" class="${state.style==='cartoon'?'active':''}">Cartoon</button><button data-style="stick" class="${state.style==='stick'?'active':''}">Ball & stick</button><button data-style="surface" class="${state.style==='surface'?'active':''}">Surface</button></div><select class="color-select" id="color-mode" aria-label="结构着色"><option value="confidence" ${state.color==='confidence'?'selected':''}>${confidence.length?'按 pLDDT 着色':'按链着色'}</option><option value="spectrum" ${state.color==='spectrum'?'selected':''}>N → C 光谱</option><option value="chain" ${state.color==='chain'||(state.color==='interface'&&!ifaceData)||(state.color==='lir'&&!lirData)?'selected':''}>按链着色</option>${ifaceData?`<option value="interface" ${state.color==='interface'?'selected':''} title="界面着色（LIVIA Gray non-LIR 惯例）：非界面残基灰化、界面残基保持链色，界面即视觉焦点；ChimeraX interfaces 亦以浅灰剪影呈现非接触部分。仅依据后端已计算的高置信接触区间，前端不自行推距离；仅主模型可用，其余情况按链着色">界面着色</option>`:''}${lirData?`<option value="lir" ${state.color==='lir'?'selected':''} title="LIR/cLIR 着色（LIVIA gradient 惯例）：LIR 残基=链色浅色调、cLIR 接触残基=链色深色调、其余非 LIR 残基灰化——一图读出「可信界面在哪、其中真正接触在哪」（AFM-LIS/LIVIA，Kim &amp; Perrimon 2026；cLIS 接触以 Cα≤8 Å 代 Cβ 口径）。仅依据主模型 interfaceScores 的后端区间，前端不自行推距离；其余情况按链着色">LIR/cLIR 着色</option>`:''}</select><button class="text-button lowconf-toggle" id="lowconf-toggle" title="低置信区域显示（AF DB FAQ / PDBe-KB / PyMOL 惯例）：pLDDT<50 常为无结构带状、不应解读；PDBe-KB 查看器默认 <70 低不透明度；PyMOL 惯例隐藏 b<50。仅 Cartoon / Ball & stick 生效">低置信显示：${state.lowConf===1?'淡化 <70':state.lowConf===2?'隐藏 <50':'关'}</button>${ifaceData?`<button class="text-button" id="iface-toggle" title="界面接触残基高亮（PyMOL show sticks, byres … within N of 惯例：界面残基以强调色棍状显示）：高亮后端已计算的 PAE&lt;10 Å 且 Cα&lt;15 Å 高置信接触参与残基，前端不另行猜测距离。仅主模型、Cartoon / Ball & stick 生效">界面残基：${state.iface?'高亮':'关'}</button>`:''}${linesData?`<button class="text-button" id="contactlines-toggle" title="界面接触线（ChimeraX alphafold contacts 惯例：跨链 Cα&lt;8 Å 残基对之间画线，按该对较低方向 PAE 着色，0/5/10/15/20 Å 五档蓝→黄）：距离不过滤 PAE，PAE 着色传达置信；PAE 缺失的对不上色、不画；上限 2048 对。仅主模型、Cartoon / Ball & stick 生效">接触线：${state.contactLines?'显示':'关'}</button>`:''}${lirData?`<span class="lir-display-params" id="lir-display-params" style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#7a8a7f" title="LIR 显示精修（LIVIA display options）：补隙 ≤N 桥接 LIR 段间 ≤N 个非 LIR 残基的断口（连续显示）；最短段 ≥N 剔除长度不足的孤立 LIR 碎片、段内 cLIR 一并剔除。仅影响 3D LIR/cLIR 着色与序列条双色条，分数与 CSV 区间保持原始口径"><label>补隙 ≤<input type="number" id="lir-fill-gaps" min="0" max="50" step="1" value="${clampLirParam(state.lirFillGaps,0,50,10)}" style="width:3.2em"></label><label>最短段 ≥<input type="number" id="lir-min-seg" min="1" max="50" step="1" value="${clampLirParam(state.lirMinSeg,1,50,3)}" style="width:3.2em"></label><button class="text-button" id="lir-apply">应用</button>${cutoffsReady?`<label title="PAE 截断（LIVIA Cutoffs 惯例，默认 12 Å）：小于该值的跨链 PAE 格计入 LIS 族与 LIR">截断 PAE &lt;<input type="number" id="lir-pae-cutoff" min="1" max="30" step="0.5" value="${state.lirCutoffPae}" style="width:3.2em"> Å</label><label title="接触距离（默认 Cα≤8 Å，LIVIA 原文 Cβ≤8 Å）：cLIS/cLIR 仅计入 Cα 距离不大于该值的格">接触 Cα ≤<input type="number" id="lir-contact-cutoff" min="1" max="20" step="0.5" value="${state.lirCutoffContact}" style="width:3.2em"> Å</label><button class="text-button" id="${state.lirCutoffActive?'lir-cutoff-reset':'lir-cutoff-apply'}" title="截断口径复算（LIVIA Cutoffs 惯例）：按内联 PAE 矩阵 + 结构 Cα 在前端以与后端相同公式复算 LIS 族指标与 LIR/cLIR 显示集（有向格置信 1−v/截断、双向均值、接触格限距）；仅影响 3D 着色/序列条/脚本导出与重算读数，存储分数与 CSV 保持 12/8 原始口径；需结构 Cα 与残基一一对齐，失败则保持默认口径">${state.lirCutoffActive?`恢复默认口径`:'按口径重算'}</button>`:''}<button class="text-button" id="lir-cxc" title="导出 ChimeraX 可视化脚本（LIVIA .cxc 惯例）：非 LIR 残基灰 #B0B0B0、LIR 链色浅色调、cLIR 链色深色调，与三维 LIR/cLIR 着色同色；残基号为 1 起结构序号；结构与脚本放同目录或改 open 行；补隙/最短段参数同样生效">.cxc ↧</button><button class="text-button" id="lir-pml" title="导出 PyMOL 可视化脚本（LIVIA .pml 惯例）：set_color 浮点色 + chain/resi 选区，非 LIR 全灰、LIR 浅色、cLIR 深色；残基号为 1 起结构序号；结构与脚本放同目录或改 load 行；补隙/最短段参数同样生效">.pml ↧</button><select id="lir-export-mode" aria-label="脚本导出范围" title="导出范围（LIVIA full/partial 变体）：全结构=脚本指向完整结构文件并显示全部 cartoon；仅 LIR=脚本指向裁剪结构（-lir 文件名）、只显示 LIR 段，需同时下载裁剪结构文件；补隙/最短段参数同样生效"><option value="full" ${state.lirExportMode!=='partial'?'selected':''}>全结构</option><option value="partial" ${state.lirExportMode==='partial'?'selected':''}>仅 LIR</option></select>${state.lirExportMode==='partial'?`<button class="text-button" id="lir-struct" title="下载裁剪结构（LIVIA partial 变体）：仅保留各链精修后 LIR 残基（cLIR 为其子集），无 LIR 的链整链不保留；残基号保持原序号，PDB/CIF 按当前结构格式">裁剪结构 ↧</button>`:''}</span>`:''}</div><div class="viewer-legend">${confidence.length?`<div class="legend-stops"><span><i style="background:#65a5e8"></i>≥90</span><span><i style="background:#66d0d8"></i>70–90</span><span><i style="background:#e7ce68"></i>50–70</span><span><i style="background:#e59263"></i>&lt;50</span><span>pLDDT</span><span title="缺失置信度或无法精确对应残基"><i style="background:#8e9ca6"></i>未匹配</span></div>`:'<span>颜色表示链或序列位置</span>'}<span class="viewer-origin">${safeSourceLink(source)}</span></div></div>`;
-  return summary+detail+(result.warnings?.length?`<div class="error-banner">${result.warnings.map(escapeHTML).join('<br>')}</div>`:'')+`<div class="workspace-grid"><div class="left-column">${viewerPanel}${renderSequence(job,result)}${renderStageProgress(job)}${renderResultArtifacts(job)}</div><aside class="right-column">${renderConfidence(result)}${renderChainConfidence(job,result)}${renderPAE(result)}<div class="provenance-card"><div class="provenance-label">${icon('shield')}来源与可复现性</div><p>${escapeHTML(source.mode==='reference'?'已发布的公开结构及分析数据，用于体验工作流。提交新的真实预测需配置对应引擎。':source.mode==='import'?'已导入的结构文件。结构本身不会自动产生模型置信度。':'输入序列、参数、执行日志与结果随任务保存在本地。')}<br>${escapeHTML(source.sourceLabel||source.model||engineNames[job.engine]||'')}</p></div></aside></div><div class="lower-grid">${renderJobsTable(state.jobs.slice(0,4),'最近任务',true)}</div>`;
+  return summary+detail+(result.warnings?.length?`<div class="error-banner">${result.warnings.map(escapeHTML).join('<br>')}</div>`:'')+`<div class="workspace-grid"><div class="left-column">${viewerPanel}${renderSequence(job,result)}${renderStageProgress(job)}${renderResultArtifacts(job)}</div><aside class="right-column">${renderConfidence(result)}${renderChainConfidence(job,result)}${renderDockqCard(job,result)}${renderPAE(result)}<div class="provenance-card"><div class="provenance-label">${icon('shield')}来源与可复现性</div><p>${escapeHTML(source.mode==='reference'?'已发布的公开结构及分析数据，用于体验工作流。提交新的真实预测需配置对应引擎。':source.mode==='import'?'已导入的结构文件。结构本身不会自动产生模型置信度。':'输入序列、参数、执行日志与结果随任务保存在本地。')}<br>${escapeHTML(source.sourceLabel||source.model||engineNames[job.engine]||'')}</p></div></aside></div><div class="lower-grid">${renderJobsTable(state.jobs.slice(0,4),'最近任务',true)}</div>`;
 }
 
 function safeSourceLink(provenance) {const url=provenance.sourceUrl;return typeof url==='string'&&/^https?:\/\//.test(url)?`<a href="${escapeHTML(url)}" target="_blank" rel="noreferrer">${escapeHTML(provenance.sourceLabel||'原始来源')} ↗</a>`:escapeHTML(provenance.sourceLabel||'本地结果');}
@@ -336,6 +336,34 @@ function renderIntraLisChart(series){
     return `<path class="intra-lis-line" d="${d}" fill="none" stroke="${color}" stroke-width="1.35"><title>链 ${escapeHTML(s.chain)}（${s.len} 残基）· 链内 LIS 均值 ${s.mean.toFixed(2)}</title></path>${dot}`;}).join('');
   const legend=series.series.map((s,ci)=>`<span style="color:${CHAIN_COLORS[ci%CHAIN_COLORS.length]}">链 ${escapeHTML(s.chain)} μ${s.mean.toFixed(2)}</span>`).join(' · ');
   return `<div class="intra-lis-chart" style="margin-top:10px" title="逐残基链内 LIS（LIVIA dimer/universal 口径，Kim &amp; Perrimon 2026）：对每个残基取同链其余残基的双向 PAE 均值，≤12 Å 的计入 1−PAE/12，除以链长−1（缺失格计 0、跨链 PAE 不计入、单残基链计 0）；衡量链内折叠与结构域堆积置信度。仅当内联 PAE 矩阵与残基一一对齐且查看主模型时绘制，大矩阵 artifact 不自动拉全量。">链内 LIS · 逐残基<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="逐残基链内LIS折线图"><path d="M4 8H246M4 41H246M4 74H246" stroke="#e9efe2" stroke-width=".7" stroke-dasharray="2 3"/>${lines}</svg><div class="chart-labels"><span>${legend}</span><span>conf 0–1 · conf=1−PAE/12</span></div></div>`;
+}
+function renderDockqCard(job,result){
+  // DockQ reference comparison card (Basu & Wallner 2016, PLOS ONE; v2
+  // Mirabello & Wallner 2024, IMP): pick any other completed structure job in
+  // the workspace as the reference complex, pick receptor/ligand chains, read
+  // Fnat / iRMSD / LRMSD / DockQ with the CAPRI class. Cα-approximate — the
+  // original counts all heavy atoms at 5/10 Å — and labeled as such; honest
+  // refusals on missing chains, misalignment, missing contacts, fetch
+  // failures. Display only; nothing is stored back onto the job.
+  if(job?.status!=='completed'||!result?.structureUrl)return '';
+  const chainIds=[...new Set((job.chains||[]).map((c,i)=>String(c.id||String.fromCharCode(65+i)).trim()).filter(Boolean))];
+  if(chainIds.length<2)return '';
+  const refs=state.jobs.filter(j=>j&&j.id!==job.id&&j.status==='completed'&&j.result?.structureUrl);
+  const counts=new Map();
+  for(const r of getResidues(result)){const c=String(r.chain||'A').trim();counts.set(c,(counts.get(c)||0)+1);}
+  const size=c=>counts.get(c)||0;
+  const rec=chainIds.includes(state.dockqRec)&&state.dockqRec!==state.dockqLig?state.dockqRec:chainIds.slice().sort((a,b)=>size(b)-size(a)||a.localeCompare(b))[0];
+  const lig=chainIds.includes(state.dockqLig)&&state.dockqLig!==rec?state.dockqLig:(chainIds.find(c=>c!==rec)||chainIds[0]);
+  state.dockqRec=rec;state.dockqLig=lig;
+  const refSel=refs.some(r=>r.id===state.dockqRefId)?state.dockqRefId:'';
+  const res=state.dockqResult&&state.dockqResult.jobId===(job.id||null)?state.dockqResult:null;
+  const band=v=>v>=0.8?'high':v>=0.49?'mid':v>=0.23?'low':'poor';
+  const opts=chainIds.map(c=>`<option value="${escapeHTML(c)}" ${c===rec?'selected':''}>${escapeHTML(c)}（${size(c)} 残基）</option>`).join('');
+  const ligOpts=chainIds.map(c=>`<option value="${escapeHTML(c)}" ${c===lig?'selected':''}>${escapeHTML(c)}（${size(c)} 残基）</option>`).join('');
+  const tip='DockQ 参考比对（Basu &amp; Wallner 2016, PLOS ONE；v2 Mirabello &amp; Wallner 2024）：Fnat=两结构共同 Cα≤5 Å 跨链接触对的保留率（CAPRI 5 Å 惯例；原文全原子，本工具单 Cα 存储以 Cα 近似并如实标注）；iRMSD=界面残基（参考中距对侧链任一 Cα≤10 Å，v2 10 Å 惯例）最优叠合 RMSD；LRMSD=受体 Cα 叠合后配体 Cα RMSD（Kabsch/Horn 四元数，无 SVD）；DockQ=(Fnat+e^(−iRMSD/1.5)+e^(−LRMSD/3.5))/3；CAPRI 分级 ≥0.80 High / ≥0.49 Medium / ≥0.23 Acceptable / 否则 Incorrect（阈值 0.23/0.49/0.80）。残基按链 ID+残基号对齐；对不齐、缺链、无接触、取结构失败均如实拒绝不猜测';
+  const readout=res?`<div class="dockq-readout" id="dockq-result"><span>对 <strong>${escapeHTML(res.refName)}</strong>（受体 ${escapeHTML(rec)} 叠合基准）：</span><span>Fnat ${res.fnat.toFixed(3)}（${res.shared}/${res.native}）</span><span>iRMSD ${res.irmsd.toFixed(2)} Å</span><span>LRMSD ${res.lrmsd.toFixed(2)} Å</span><span class="ipsae-band ipsae-${band(res.dockq)}">DockQ ${res.dockq.toFixed(3)} · ${res.capri}</span><span class="dockq-note">界面残基 ${res.iface} · 共同残基 ${res.commonA}+${res.commonB} · 模型接触 ${res.model} 对 · Cα 近似口径</span></div>`:'';
+  const hint=refs.length?'':'<p class="dockq-note" style="margin-top:8px">工作区暂无其他含结构的完成任务可选作参考——先导入或预测一个参考复合物。</p>';
+  return `<section class="panel dockq-card" id="dockq-card" title="${tip}"><div class="panel-heading"><h3>${icon('target')}参考比对 · DockQ</h3><span class="subtle">对参考复合物</span></div><div class="dockq-controls"><select id="dockq-ref" aria-label="参考任务">${refSel?`<option value="">选择参考任务…</option>`:`<option value="" selected>选择参考任务…</option>`}${refs.map(r=>`<option value="${escapeHTML(r.id)}" ${r.id===refSel?'selected':''}>${escapeHTML(r.name||r.id)}</option>`).join('')}</select><select id="dockq-receptor" aria-label="受体链">${opts}</select><select id="dockq-ligand" aria-label="配体链">${ligOpts}</select><button type="button" class="text-button" id="dockq-run">计算</button></div>${hint}${readout}</section>`;
 }
 function renderConfidence(result) {
   const sampleCurve=viewerModelInfo().index>0?state.modelCurve:null;
@@ -873,6 +901,135 @@ async function applyLirCutoffs(paeCutoff,contactCutoff){
   }
   return computeLirCutoffs(result.pae,residues,coords,paeCutoff,contactCutoff);
 }
+function jacobiMaxEigen4(M){
+  // Largest eigenpair of a symmetric 4x4 matrix by cyclic Jacobi rotations
+  // (two-sided Givens, A <- J^T A J until off-diagonal energy vanishes) — the
+  // only eigen-solver Horn's quaternion fit needs, and vanilla JS has no SVD.
+  const a=M.map(r=>r.slice()),v=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+  for(let sweep=0;sweep<64;sweep++){
+    let off=0;
+    for(let p=0;p<3;p++)for(let q=p+1;q<4;q++)off+=a[p][q]*a[p][q];
+    if(off<1e-28)break;
+    for(let p=0;p<3;p++)for(let q=p+1;q<4;q++){
+      if(Math.abs(a[p][q])<1e-18)continue;
+      const theta=(a[q][q]-a[p][p])/(2*a[p][q]);
+      const t=(theta>=0?1:-1)/(Math.abs(theta)+Math.sqrt(theta*theta+1));
+      const c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<4;k++){const akp=a[k][p],akq=a[k][q];a[k][p]=c*akp-s*akq;a[k][q]=s*akp+c*akq;}
+      for(let k=0;k<4;k++){const apk=a[p][k],aqk=a[q][k];a[p][k]=c*apk-s*aqk;a[q][k]=s*apk+c*aqk;}
+      for(let k=0;k<4;k++){const vkp=v[k][p],vkq=v[k][q];v[k][p]=c*vkp-s*vkq;v[k][q]=s*vkp+c*vkq;}
+    }
+  }
+  let best=0;
+  for(let i=1;i<4;i++)if(a[i][i]>a[best][best])best=i;
+  return {value:a[best][best],vector:[v[0][best],v[1][best],v[2][best],v[3][best]]};
+}
+function kabschFit(P,Q){
+  // Optimal rigid superposition of points P (model) onto Q (reference) by
+  // Horn's quaternion method: cross-covariance S = Σ p q^T over centered
+  // coordinates -> symmetric 4x4 quaternion matrix -> largest eigenvalue's
+  // eigenvector is the optimal unit quaternion. Returns {R, from, to} with
+  // x -> R(x - from) + to.
+  const n=P.length,from=[0,0,0],to=[0,0,0];
+  for(const p of P){from[0]+=p[0]/n;from[1]+=p[1]/n;from[2]+=p[2]/n;}
+  for(const q of Q){to[0]+=q[0]/n;to[1]+=q[1]/n;to[2]+=q[2]/n;}
+  const S=[[0,0,0],[0,0,0],[0,0,0]];
+  for(let i=0;i<n;i++){
+    const px=P[i][0]-from[0],py=P[i][1]-from[1],pz=P[i][2]-from[2];
+    const qx=Q[i][0]-to[0],qy=Q[i][1]-to[1],qz=Q[i][2]-to[2];
+    S[0][0]+=px*qx;S[0][1]+=px*qy;S[0][2]+=px*qz;
+    S[1][0]+=py*qx;S[1][1]+=py*qy;S[1][2]+=py*qz;
+    S[2][0]+=pz*qx;S[2][1]+=pz*qy;S[2][2]+=pz*qz;
+  }
+  const tr=S[0][0]+S[1][1]+S[2][2];
+  const N=[
+    [tr, S[1][2]-S[2][1], S[2][0]-S[0][2], S[0][1]-S[1][0]],
+    [S[1][2]-S[2][1], S[0][0]-S[1][1]-S[2][2], S[0][1]+S[1][0], S[0][2]+S[2][0]],
+    [S[2][0]-S[0][2], S[0][1]+S[1][0], -S[0][0]+S[1][1]-S[2][2], S[1][2]+S[2][1]],
+    [S[0][1]-S[1][0], S[0][2]+S[2][0], S[1][2]+S[2][1], -S[0][0]-S[1][1]+S[2][2]]];
+  const {vector:[qw,qx,qy,qz]}=jacobiMaxEigen4(N);
+  const len=Math.hypot(qw,qx,qy,qz)||1;
+  return {R:[
+    [1-2*(qy*qy+qz*qz), 2*(qx*qy-qz*qw), 2*(qx*qz+qy*qw)],
+    [2*(qx*qy+qz*qw), 1-2*(qx*qx+qz*qz), 2*(qy*qz-qx*qw)],
+    [2*(qx*qz-qy*qw), 2*(qy*qz+qx*qw), 1-2*(qx*qx+qy*qy)]],from,to};
+}
+function kabschRmsdWith(fit,P,Q){
+  // RMSD of P vs Q after applying a fixed kabschFit transform (LRMSD applies
+  // the receptor fit to the ligand).
+  let sum=0;
+  for(let i=0;i<P.length;i++){
+    const x=P[i][0]-fit.from[0],y=P[i][1]-fit.from[1],z=P[i][2]-fit.from[2];
+    const tx=fit.R[0][0]*x+fit.R[0][1]*y+fit.R[0][2]*z+fit.to[0];
+    const ty=fit.R[1][0]*x+fit.R[1][1]*y+fit.R[1][2]*z+fit.to[1];
+    const tz=fit.R[2][0]*x+fit.R[2][1]*y+fit.R[2][2]*z+fit.to[2];
+    sum+=(tx-Q[i][0])*(tx-Q[i][0])+(ty-Q[i][1])*(ty-Q[i][1])+(tz-Q[i][2])*(tz-Q[i][2]);
+  }
+  return Math.sqrt(sum/P.length);
+}
+function crossChainContacts(P,Q,cutoff){
+  // Index pairs 'i|j' whose Cα distance is <= cutoff (squared compare, so the
+  // inclusive 5.000 Å boundary is integer-exact).
+  const set=new Set(),lim=cutoff*cutoff;
+  for(let i=0;i<P.length;i++)for(let j=0;j<Q.length;j++){
+    const dx=P[i][0]-Q[j][0],dy=P[i][1]-Q[j][1],dz=P[i][2]-Q[j][2];
+    if(dx*dx+dy*dy+dz*dz<=lim)set.add(i+'|'+j);
+  }
+  return set;
+}
+async function computeDockqComparison(refId,rec,lig){
+  // DockQ vs a reference complex (Basu & Wallner 2016, PLOS ONE; v2 Mirabello
+  // & Wallner 2024): Fnat = shared/native over Cα<=5 Å cross-chain pairs
+  // (CAPRI 5 Å convention; original counts all heavy atoms, this Cα-only
+  // workspace approximates with Cα and the card labels it), iRMSD = Kabsch
+  // RMSD over interface residues (Cα<=10 Å of the other chain in the
+  // REFERENCE — the v2 10 Å convention), LRMSD = ligand Cα RMSD after
+  // receptor-Cα superposition (Horn quaternion fit), DockQ =
+  // (Fnat + e^(-iRMSD/1.5) + e^(-LRMSD/3.5)) / 3, CAPRI classes at
+  // 0.23 / 0.49 / 0.80. Residues align by chain id + residue number; every
+  // misalignment refuses honestly instead of guessing.
+  if(!refId)throw new Error('请先选择参考任务');
+  rec=String(rec||'').trim();lig=String(lig||'').trim();
+  if(!rec||!lig||rec===lig)throw new Error('请选择两条不同的链');
+  const refJob=state.jobs.find(j=>j&&j.id===refId);
+  if(!refJob||refJob.status!=='completed'||!refJob.result?.structureUrl)throw new Error('参考任务不可用（需已完成且含结构）');
+  const info=viewerModelInfo();
+  const fetchCas=async(url,format)=>{
+    let response;
+    try{response=await fetch(appUrl(url));}catch{throw new Error('结构文件读取失败');}
+    if(!response.ok)throw new Error('结构文件读取失败');
+    return parseStructureCas(await response.text(),format);
+  };
+  const model=await fetchCas(info.url,info.format);
+  const ref=await fetchCas(refJob.result.structureUrl,refJob.result.structureFormat||refJob.result.format||'pdb');
+  const numsOf=(coords,chain)=>{const s=new Set();for(const key of coords.map.keys()){const cut=key.lastIndexOf('|');if(key.slice(0,cut)===chain)s.add(Number(key.slice(cut+1)));}return s;};
+  const rA=numsOf(ref,rec),rB=numsOf(ref,lig),mA=numsOf(model,rec),mB=numsOf(model,lig);
+  if(!rA.size)throw new Error(`参考结构缺少链 ${rec}`);
+  if(!rB.size)throw new Error(`参考结构缺少链 ${lig}`);
+  const aNums=[...mA].filter(n=>rA.has(n)).sort((x,y)=>x-y);
+  const bNums=[...mB].filter(n=>rB.has(n)).sort((x,y)=>x-y);
+  if(!aNums.length||!bNums.length)throw new Error('两结构的链残基号无法一一对齐（按链 ID+残基号匹配），拒绝猜测');
+  if(aNums.length<3)throw new Error('受体链共同残基不足 3 个，叠合欠定，拒绝猜测');
+  const pts=(coords,chain,list)=>list.map(n=>coords.map.get(chain+'|'+n));
+  const P_rec=pts(model,rec,aNums),Q_rec=pts(ref,rec,aNums);
+  const P_lig=pts(model,lig,bNums),Q_lig=pts(ref,lig,bNums);
+  const native=crossChainContacts(Q_rec,Q_lig,5),modelContacts=crossChainContacts(P_rec,P_lig,5);
+  if(!native.size)throw new Error('参考结构中该链对无 Cα≤5 Å 接触，Fnat 无定义');
+  let shared=0;for(const k of native)if(modelContacts.has(k))shared++;
+  const fnat=shared/native.size;
+  const within=(p,set)=>{for(const q of set){const dx=p[0]-q[0],dy=p[1]-q[1],dz=p[2]-q[2];if(dx*dx+dy*dy+dz*dz<=100)return true;}return false;};
+  const ifaceA=[],ifaceB=[];
+  Q_rec.forEach((p,i)=>{if(within(p,Q_lig))ifaceA.push(i);});
+  Q_lig.forEach((p,j)=>{if(within(p,Q_rec))ifaceB.push(j);});
+  if(ifaceA.length+ifaceB.length<3)throw new Error('参考界面残基不足 3 个，iRMSD 欠定，拒绝猜测');
+  const Pi=[...ifaceA.map(i=>P_rec[i]),...ifaceB.map(j=>P_lig[j])];
+  const Qi=[...ifaceA.map(i=>Q_rec[i]),...ifaceB.map(j=>Q_lig[j])];
+  const irmsd=kabschRmsdWith(kabschFit(Pi,Qi),Pi,Qi);
+  const lrmsd=kabschRmsdWith(kabschFit(P_rec,Q_rec),P_lig,Q_lig);
+  const dockq=(fnat+Math.exp(-irmsd/1.5)+Math.exp(-lrmsd/3.5))/3;
+  const capri=dockq>=0.8?'High':dockq>=0.49?'Medium':dockq>=0.23?'Acceptable':'Incorrect';
+  return {fnat,irmsd,lrmsd,dockq,capri,native:native.size,shared,model:modelContacts.size,iface:ifaceA.length+ifaceB.length,commonA:aNums.length,commonB:bNums.length,refName:refJob.name||refId};
+}
 function vizRangeRuns(nums){
   // Sorted residue numbers -> [[start,end],...] consecutive runs, the shared
   // building block of ChimeraX /A:1-4,57 and PyMOL resi 1-4+57 specs.
@@ -1223,6 +1380,13 @@ function bindViewEvents() {
   $('#toggle-logs')?.addEventListener('click',()=>$('#inline-logs').classList.toggle('hidden'));
   $('#export-job')?.addEventListener('click',()=>downloadJSON(state.job,`${state.job.id}.json`));
   $('#export-interface-csv')?.addEventListener('click',()=>{if(state.job?.result)downloadInterfaceCsv(state.job);});
+  $('#dockq-ref')?.addEventListener('change',e=>{state.dockqRefId=e.target.value||null;});
+  $('#dockq-receptor')?.addEventListener('change',e=>{const v=e.target.value;if(!v)return;if(v===state.dockqLig){state.dockqLig=state.dockqRec;const sel=$('#dockq-ligand');if(sel)sel.value=state.dockqLig;}state.dockqRec=v;});
+  $('#dockq-ligand')?.addEventListener('change',e=>{const v=e.target.value;if(!v)return;if(v===state.dockqRec){state.dockqRec=state.dockqLig;const sel=$('#dockq-receptor');if(sel)sel.value=state.dockqRec;}state.dockqLig=v;});
+  $('#dockq-run')?.addEventListener('click',async()=>{
+    try{const r=await computeDockqComparison(state.dockqRefId,state.dockqRec,state.dockqLig);state.dockqResult={...r,jobId:state.job?.id||null};renderMain();}
+    catch(e){toast(e.message,true);}
+  });
   $('#export-jobs')?.addEventListener('click',()=>downloadJSON(filteredJobs(),'foldspace-filtered-jobs.json'));
   $('#job-search')?.addEventListener('input',e=>{state.search=e.target.value;refreshJobsTable();});
   $('#job-filter')?.addEventListener('change',e=>{state.filter=e.target.value;refreshJobsTable();});

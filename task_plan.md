@@ -662,3 +662,6 @@ LIR 截断口径可调（LIVIA Cutoffs 惯例）：内联 PAE + 结构 Cα 前�
 1. [完成] RED：新建 browser_compressed_import.cjs（10 检查：STORE 整包配对、位 3 数据描述符、.gz 透明解压、置信度 .gz、zip 内 .npz 字节往返、多结构/无结构/加密/method 12/解压炸弹五类拒绝）。
 2. [完成] GREEN：app.js 增 decompressBytes/gunzipBytes/zipCentralEntries/readZipEntry + prepareImport 异步化（zip 条目自动配对、成员清单）+ importStructure attachments 合集；index.html accept/info-note。
 3. [完成] 验证链：compressed-import 10/10、lir-cutoffs 10/10、viz 9/9、model 36/36、pae_scales 7/7、storage 12/12、npm run check、真实后端 test:ui 12/12、SEC-GREP、README + progress.md + task_plan.md。后端零触碰。
+1. [完成] RED：新建 browser_dockq_compare.cjs（13 检查：卡渲染/参考选择器/默认受体链、缺链、编号错位、404、无接触、同链六类拒绝、恒等 DockQ 1、+10 Å Fnat 0/LRMSD 10/Incorrect、刚体不变性、+1 Å Fnat 1/LRMSD 1、+(2,2) 边界 Fnat 0.5/LRMSD √8、读数可见、单链无卡）。
+2. [完成] GREEN：app.js 增 jacobiMaxEigen4/kabschFit/kabschRmsdWith/crossChainContacts/computeDockqComparison/renderDockqCard + 事件接线 + state 四字段；styles.css 卡样式；package.json 注册 test:dockq-compare。
+3. [完成] 验证链：dockq-compare 13/13、lir-cutoffs 10/10、compressed-import 10/10、model 36/36、viz 9/9、pae_scales 7/7、npm run check、SEC-GREP、README + progress.md + task_plan.md。后端零触碰。
