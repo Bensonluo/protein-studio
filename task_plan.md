@@ -653,3 +653,9 @@ PAE/LIS/cLIS 热图色带可选（LIVIA map colors 惯例）：默认绿带像�
 1. [完成] RED：新建 browser_pae_scales.cjs（7 检查：默认像素不变、五调色板锚点像素、bwr 中点、LIS 独立记忆、模式切换恢复、跨重挂载持久、未知值回退）。
 2. [完成] GREEN：pae-viewer.js 增 scaleStops/scaleRamp/bwrColor/loadScale + paint 可靠性统一参数 + 选择器与图例同步 + change 接线。
 3. [完成] 验证链：pae-scales 7/7、pae_lazy 23/23、viz 9/9、ranked 36/36、npm run check、SEC-GREP、README + progress.md + task_plan.md。后端零触碰。
+
+LIR 截断口径可调（LIVIA Cutoffs 惯例）：内联 PAE + 结构 Cα 前端复算 LIS 族与 LIR/cLIR 显示集，存储分数保持 12/8。
+
+1. [完成] RED：新建 browser_lir_cutoffs.cjs（10 检查：12/8 后端逐字段平价锚点、接触 10/PAE 13 变体、5 Å 严格边界+精修联动、读数、重置、双拒绝路径、artifact 隐藏）。
+2. [完成] GREEN：app.js 增 clampCutoffParam/parseStructureCas/computeLirCutoffs/applyLirCutoffs + lirSelection override + 工具条控件 + chips 读数 + apply/reset 处理器。
+3. [完成] 验证链：lir-cutoffs 10/10、viz 9/9、pae_lazy 23/23、ranked 36/36、pae_scales 7/7、npm run check、SEC-GREP、README + progress.md + task_plan.md。后端零触碰。
