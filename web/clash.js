@@ -74,7 +74,7 @@
     state.clashLines = 0;
     if (!viewer || entry?.status !== 'done' || active.url !== currentUrl() || active.mode === null) return;
     rowsFor(entry).forEach(row => {
-      [row.first, row.second].forEach(atom => viewer.setStyle({model:0, chain:atom.chain, resi:atom.resi}, {stick:{radius:.18, color:COLOR}, sphere:{scale:.22, color:COLOR}}));
+      [row.first, row.second].forEach(atom => viewer.setStyle({model:0, chain:atom.chain, resi:atom.resi}, {...state.baseStyle, stick:{radius:.18, color:COLOR}, sphere:{scale:.22, color:COLOR}}));
       state.clashLines = (state.clashLines || 0) + 1;
     });
     viewer.render();

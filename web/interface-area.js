@@ -80,7 +80,7 @@
     if (!viewer || entry?.status !== 'done' || active.url !== currentUrl() || active.index === null) return;
     const pair = entry.result.pairs[active.index];
     if (!pair) return;
-    pair.residues.forEach(item => viewer.setStyle({model:0, chain:item.chain, resi:item.resi}, {stick:{radius:.18, color:hueOf(entry.result, item.chain)}, sphere:{scale:.22, color:hueOf(entry.result, item.chain)}}));
+    pair.residues.forEach(item => viewer.setStyle({model:0, chain:item.chain, resi:item.resi}, {...state.baseStyle, stick:{radius:.18, color:hueOf(entry.result, item.chain)}, sphere:{scale:.22, color:hueOf(entry.result, item.chain)}}));
     state.interfaceAreaResidues = pair.residues.length;
     viewer.render();
   }

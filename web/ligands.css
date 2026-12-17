@@ -1,0 +1,13 @@
+/* Ligands card (web/ligands.js). Reuses the .ib-* primitives; orange and
+   green belong to the 3D highlight, numbers stay in the text ink. */
+.ligand-card{display:flex;flex-direction:column;gap:12px}
+.ligand-card .panel-heading{margin:0}
+.ligand-card .ib-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.ligand-card input[type=number]{width:4.5em;padding:3px 6px;border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--text)}
+#ligand-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#ligand-matrix th,#ligand-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+#ligand-matrix thead th{font-weight:500;color:var(--muted)}
+#ligand-matrix td:nth-child(3),#ligand-matrix th:nth-child(3),#ligand-matrix td:nth-child(4),#ligand-matrix th:nth-child(4),#ligand-matrix td:nth-child(5),#ligand-matrix th:nth-child(5){text-align:right}
+#ligand-matrix tbody tr[data-ligand]{cursor:pointer}
+#ligand-matrix tbody tr[data-ligand]:hover,#ligand-matrix tbody tr[data-ligand]:focus-visible{background:#f3f6f4;outline:none}
+#ligand-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}

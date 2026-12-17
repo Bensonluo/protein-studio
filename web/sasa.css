@@ -1,0 +1,16 @@
+/* Solvent-accessibility card (web/sasa.js). Reuses the .ib-* primitives.
+   Buried residues are called out in text (the count column); the highlight
+   color only marks them in the 3D viewer. */
+.sasa-card{display:flex;flex-direction:column;gap:12px}
+.sasa-card .panel-heading{margin:0}
+.sasa-card .ib-stats dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+#sasa-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#sasa-matrix th,#sasa-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#sasa-matrix th:first-child,#sasa-matrix thead th{text-align:left}
+#sasa-matrix thead th{font-weight:500;color:var(--muted)}
+#sasa-matrix tbody tr{cursor:pointer}
+#sasa-matrix tbody tr[aria-current="true"]{background:#eef2fc;box-shadow:inset 3px 0 0 #3b5bdb}
+.sa-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+.sa-tools label{font-size:12px;color:var(--muted)}
+.sa-tools input[type=range]{width:180px}
+.sa-tools output{color:inherit;font-variant-numeric:tabular-nums}

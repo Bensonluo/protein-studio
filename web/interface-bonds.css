@@ -5,7 +5,7 @@
 .interface-bonds-card .panel-heading{margin:0}
 .ib-note{margin:0;font-size:12px;line-height:1.55;color:var(--muted)}
 .ib-error{margin:0;font-size:12px;line-height:1.55;color:#9f2d2d}
-.ib-stats dl{display:grid;grid-template-columns:repeat(2,minmax(0,180px));gap:8px;margin:0}
+.ib-stats dl{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:8px;margin:0}
 .ib-stats div{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .ib-stats dt{font-size:11px;color:var(--muted)}
 .ib-stats dd{margin:2px 0 0;font-size:11px;color:var(--muted)}
@@ -16,7 +16,11 @@
 #interface-bonds-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
 #interface-bonds-matrix th,#interface-bonds-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 #interface-bonds-matrix thead th{font-weight:500;color:var(--muted)}
-#interface-bonds-matrix td:last-child,#interface-bonds-matrix th:last-child{text-align:right}
+#interface-bonds-matrix td:nth-child(4),#interface-bonds-matrix th:nth-child(4){text-align:right}
+.ib-geo{display:inline-block;min-width:3.2em;text-align:center;padding:2px 8px;border-radius:999px;font-size:11px;color:#4a5550;background:#eef1ef}
+.ib-geo[data-grade="precise"]{background:#e2f1e6;color:#14612a}
+.ib-geo[data-grade="relaxed"]{background:#fdf1dc;color:#7a4c05}
+.ib-geo[data-grade="poor"]{background:#fbe4e4;color:#8f2424}
 #interface-bonds-matrix tbody tr[data-bond]{cursor:pointer}
 #interface-bonds-matrix tbody tr[data-bond]:hover,#interface-bonds-matrix tbody tr[data-bond]:focus-visible{background:#f3f6f4;outline:none}
 #interface-bonds-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}

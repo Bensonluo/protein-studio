@@ -99,6 +99,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  await rows(page).first().click();
  await page.waitForFunction(()=>state.interfaceOverviewResidues===3,null,{timeout:8000});
  assert.deepEqual((await highlighted(page)).sticks.sort(),['A:1','A:3','B:1']);
+ assert.ok(await page.evaluate(()=>state.viewer.getModelList()[0].selectedAtoms({}).filter(a=>a.style?.stick).every(a=>a.style.cartoon)),'highlight keeps the cartoon');
  assert.equal(await rows(page).first().getAttribute('aria-current'),'true');
  await rows(page).first().focus();await page.keyboard.press('Space');
  await page.waitForFunction(()=>state.interfaceOverviewResidues===0,null,{timeout:8000});

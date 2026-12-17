@@ -24,7 +24,11 @@ function payload(url){
  throw new Error('Unexpected fixture endpoint '+url.pathname);
 }
 async function mount(page,value){await page.evaluate(value=>{state.selectedId=null;state.job={chains:[],...value,id:'test-'+Math.random(),status:'completed',engine:'reference',name:'PAE fixture'};state.view='studio';renderMain();},value);}
-async function hover(page,y,x){const canvas=page.locator('#pae-canvas'),box=await canvas.boundingBox(),dimensions=await canvas.evaluate(el=>[el.width,el.height]);await page.mouse.move(box.x+(x+.5)*box.width/dimensions[0],box.y+(y+.5)*box.height/dimensions[1]);return page.locator('#pae-tooltip').textContent();}
+async function hover(page,y,x){const canvas=page.locator('#pae-canvas');
+ // Hovering scrolls the linked sequence bar into view, which can leave the
+ // canvas partly above the viewport; bring it back before the next pointer move.
+ await canvas.scrollIntoViewIfNeeded();
+ const box=await canvas.boundingBox(),dimensions=await canvas.evaluate(el=>[el.width,el.height]);await page.mouse.move(box.x+(x+.5)*box.width/dimensions[0],box.y+(y+.5)*box.height/dimensions[1]);return page.locator('#pae-tooltip').textContent();}
 (async()=>{
  fs.mkdirSync(artifacts,{recursive:true});server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');if(u.pathname.endsWith('/artifact')){downloads.push({url:u.pathname+u.search,type:'native-http-download'});res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':'attachment; filename=confidence-fixture.json'});res.end('{"fixture":true,"notScientificPrediction":true}');return;}const file=path.resolve(root,'web',u.pathname==='/'?'index.html':u.pathname.slice(1));if(!file.startsWith(path.join(root,'web')+path.sep)){res.writeHead(403).end();return;}const data=await fsp.readFile(file);res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css'})[path.extname(file)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404).end();}});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1450,height:1100}});page.on('pageerror',error=>errors.push(error.message));

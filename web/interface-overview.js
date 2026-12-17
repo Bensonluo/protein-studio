@@ -111,7 +111,7 @@
     if (!edge) return;
     edge.residueList.forEach(item => {
       const color = hueOf(entry.summary, item.chain);
-      viewer.setStyle({model:0, chain:item.chain, resi:item.resi}, {stick:{radius:.18, color}, sphere:{scale:.22, color}});
+      viewer.setStyle({model:0, chain:item.chain, resi:item.resi}, {...state.baseStyle, stick:{radius:.18, color}, sphere:{scale:.22, color}});
     });
     state.interfaceOverviewResidues = edge.residueList.length;
     viewer.render();

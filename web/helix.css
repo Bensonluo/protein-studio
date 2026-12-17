@@ -1,0 +1,13 @@
+/* Helix card (web/helix.js). Reuses the .ib-* primitives. The type mark is a
+   small color chip; the type name itself is always written in text. */
+.helix-card{display:flex;flex-direction:column;gap:12px}
+.helix-card .panel-heading{margin:0}
+#helix-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#helix-matrix th,#helix-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#helix-matrix th:first-child,#helix-matrix thead th{text-align:left}
+#helix-matrix thead th{font-weight:500;color:var(--muted)}
+#helix-matrix tbody tr{cursor:pointer}
+#helix-matrix tbody tr[aria-current="true"] th,#helix-matrix tbody tr[aria-current="true"] td{background:#f1f5ee}
+.hx-type{display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:middle}
+.helix-card .ib-stats dl{grid-template-columns:repeat(5,minmax(0,1fr))}
+.helix-card .ib-tools{justify-content:flex-end}
