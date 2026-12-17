@@ -1,0 +1,25 @@
+/* Interface bonds card: salt bridges and polar contacts across chains.
+   Two interaction types = two categorical hues, named in text on every row;
+   the chip text is an ink token on a light tint of its hue. */
+.interface-bonds-card{display:flex;flex-direction:column;gap:12px}
+.interface-bonds-card .panel-heading{margin:0}
+.ib-note{margin:0;font-size:12px;line-height:1.55;color:var(--muted)}
+.ib-error{margin:0;font-size:12px;line-height:1.55;color:#9f2d2d}
+.ib-stats dl{display:grid;grid-template-columns:repeat(2,minmax(0,180px));gap:8px;margin:0}
+.ib-stats div{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.ib-stats dt{font-size:11px;color:var(--muted)}
+.ib-stats dd{margin:2px 0 0;font-size:11px;color:var(--muted)}
+.ib-stats b{font-size:16px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.ib-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ib-caption{font-size:11px;color:var(--muted)}
+.ib-wrap{overflow-x:auto;max-width:100%}
+#interface-bonds-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#interface-bonds-matrix th,#interface-bonds-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+#interface-bonds-matrix thead th{font-weight:500;color:var(--muted)}
+#interface-bonds-matrix td:last-child,#interface-bonds-matrix th:last-child{text-align:right}
+#interface-bonds-matrix tbody tr[data-bond]{cursor:pointer}
+#interface-bonds-matrix tbody tr[data-bond]:hover,#interface-bonds-matrix tbody tr[data-bond]:focus-visible{background:#f3f6f4;outline:none}
+#interface-bonds-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
+.ib-type{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px}
+.ib-salt{background-color:#fdeee4;color:#8a3a0c}
+.ib-polar{background-color:#e6f0fc;color:#174a8b}

@@ -1,0 +1,131 @@
+/* Interface bonds card: salt bridges and polar contacts between chains of
+   the displayed structure. PDBsum's interface pages list exactly these two
+   interaction types for a chain pair; here they are computed on request in
+   the browser from the structure file, cached per structure, listed with
+   distances and drawn in the 3D viewer on click. All criteria live in
+   interface-bonds-core.js. */
+(function () {
+  'use strict';
+  const cache = new Map(); // structure URL -> {status:'busy'|'done'|'error', ...}
+  const STYLE = {salt:{color:'#f47230', label:'盐桥'}, polar:{color:'#257de0', label:'极性接触'}};
+  const active = {url:null, mode:null, index:null}; // current highlight
+  const lineAtoms = []; // [start, end] of every highlight line drawn
+  const residue = atom => `${atom.resn} ${atom.chain}${atom.resi}`;
+  const fixed = value => (Number.isFinite(value) ? value : 0).toFixed(2);
+  const sniffFormat = text => (/(^|\n)data_/.test(text) && /_atom_site\./.test(text) ? 'cif' : 'pdb');
+  const currentUrl = () => (state.job ? viewerModelInfo().url : null);
+
+  async function fetchText(url) {
+    let response;
+    try { response = await fetch(appUrl(url)); } catch { throw new Error('结构文件读取失败'); }
+    if (!response.ok) throw new Error('结构文件读取失败');
+    return response.text();
+  }
+  function eligible(job) {
+    if (job?.status !== 'completed' || !job.result?.structureUrl) return false;
+    const ids = [...new Set((job.chains || []).map((c, i) => String(c.id || String.fromCharCode(65 + i)).trim()).filter(Boolean))];
+    return ids.length >= 2;
+  }
+  async function run() {
+    const url = currentUrl();
+    if (!url) return;
+    cache.set(url, {status: 'busy'});
+    renderMain();
+    try {
+      const text = await fetchText(url), api = window.FoldspaceInterfaceBonds;
+      cache.set(url, {status: 'done', result: api.compute(api.parseHeavyAtoms(text, sniffFormat(text)))});
+    } catch (error) {
+      cache.set(url, {status: 'error', message: error?.message || '界面相互作用计算失败'});
+    }
+    renderMain();
+  }
+
+  function heading() {
+    return `<div class="panel-heading"><h3>${icon('chain')}界面盐桥与极性接触</h3><span class="subtle">跨链 · 重原子判据</span></div>`;
+  }
+  function noteHtml(extra = '') {
+    return `<p class="ib-note">盐桥：带电 N（Lys、Arg）与带电 O（Asp、Glu）距离 ≤ 4.0 Å（Barlow & Thornton 1983）。极性接触：供体与受体重原子距离 ≤ 3.5 Å。预测结构未加氢，极性接触是氢键的距离近似，不含角度条件。只统计不同链之间、标准氨基酸之间的原子对。${extra}</p>`;
+  }
+  function rowHtml(row, index) {
+    const style = STYLE[row.type];
+    const isActive = active.url === currentUrl() && (active.mode === 'all' || active.index === index);
+    return `<tr data-bond="${index}" tabindex="0"${isActive ? ' aria-current="true"' : ''} title="在 3D 视图中高亮这一对相互作用"><td><span class="ib-type ib-${row.type}">${style.label}</span></td><th scope="row">${escapeHTML(residue(row.first))} ↔ ${escapeHTML(residue(row.second))}</th><td>${escapeHTML(row.atoms)}</td><td>${fixed(row.distance)}</td></tr>`;
+  }
+  function tableHtml(result) {
+    if (!result.rows.length) return '<p class="ib-note">在这组链之间没有发现盐桥或极性接触。</p>';
+    const caption = result.truncated ? `仅列出前 ${result.rows.length} 个（共 ${result.rows.length + result.truncated} 个）` : '';
+    return `<div class="ib-tools"><button type="button" class="text-button" id="interface-bonds-all" aria-pressed="${active.mode === 'all' && active.url === currentUrl()}">显示全部</button><button type="button" class="text-button" id="interface-bonds-clear">清除高亮</button><span class="ib-caption">${caption || '点击一行在 3D 视图中高亮'}</span></div><div class="ib-wrap"><table id="interface-bonds-matrix" aria-label="跨链盐桥与极性接触"><thead><tr><th scope="col">类型</th><th scope="col">残基对</th><th scope="col">原子</th><th scope="col">距离 (Å)</th></tr></thead><tbody>${result.rows.map(rowHtml).join('')}</tbody></table></div>`;
+  }
+  function render(job) {
+    if (!eligible(job)) return '';
+    const entry = cache.get(currentUrl());
+    if (!entry) return `<section class="panel interface-bonds-card" id="interface-bonds-card">${heading()}${noteHtml()}<button type="button" class="text-button" id="interface-bonds-run">计算界面相互作用</button></section>`;
+    if (entry.status === 'busy') return `<section class="panel interface-bonds-card" id="interface-bonds-card">${heading()}<p class="ib-note" role="status">正在读取并分析结构…</p><button type="button" class="text-button" id="interface-bonds-run" disabled>计算中…</button></section>`;
+    if (entry.status === 'error') return `<section class="panel interface-bonds-card" id="interface-bonds-card">${heading()}<p class="ib-error" id="interface-bonds-error" role="alert">${escapeHTML(entry.message)}</p><button type="button" class="text-button" id="interface-bonds-run">重试</button></section>`;
+    const {result} = entry;
+    return `<section class="panel interface-bonds-card" id="interface-bonds-card">${heading()}<div class="ib-stats"><dl><div data-stat="salt"><dt>盐桥</dt><dd><b>${result.salt}</b></dd></div><div data-stat="polar"><dt>极性接触</dt><dd><b>${result.polar}</b></dd></div></dl></div>${tableHtml(result)}${noteHtml()}</section>`;
+  }
+
+  // Highlight lines are imperative shapes: cleared and redrawn whenever the
+  // viewer reloads or is restyled, exactly like the PAE contact lines.
+  function clearHighlight(viewer) {
+    viewer.removeAllShapes();
+    state.interfaceBondLines = 0;
+    lineAtoms.length = 0;
+  }
+  function drawRow(viewer, row) {
+    const color = STYLE[row.type].color;
+    [row.first, row.second].forEach(atom => viewer.setStyle({model:0, chain:atom.chain, resi:atom.resi}, {stick:{radius:.18, color}, sphere:{scale:.22, color}}));
+    lineAtoms.push([row.first, row.second, color]);
+    viewer.addCylinder({start:{x:row.first.xyz[0], y:row.first.xyz[1], z:row.first.xyz[2]}, end:{x:row.second.xyz[0], y:row.second.xyz[1], z:row.second.xyz[2]}, radius:.1, color});
+    state.interfaceBondLines = (state.interfaceBondLines || 0) + 1;
+  }
+  function rowsFor(entry) {
+    if (active.mode === 'all') return entry.result.rows;
+    return active.index === null ? [] : [entry.result.rows[active.index]].filter(Boolean);
+  }
+  // Called after the viewer loaded the structure and after every restyle
+  // (which removes all shapes and atom styles).
+  function redraw() {
+    const viewer = state.viewer, entry = cache.get(currentUrl());
+    if (!viewer || entry?.status !== 'done') return;
+    state.interfaceBondLines = 0;
+    if (active.url !== currentUrl() || active.mode === null) return;
+    rowsFor(entry).forEach(row => drawRow(viewer, row));
+    viewer.render();
+  }
+  function setActive(mode, index) {
+    active.url = currentUrl(); active.mode = mode; active.index = index;
+    const viewer = state.viewer;
+    if (viewer) { applyViewerStyle(); } // restyles the structure, then re-applies the highlight
+  }
+  function syncRows() {
+    const card = document.querySelector('#interface-bonds-card');
+    card?.querySelectorAll('#interface-bonds-matrix tbody tr[data-bond]').forEach(tr => {
+      const on = active.mode === 'all' || +tr.dataset.bond === active.index;
+      if (on) tr.setAttribute('aria-current', 'true'); else tr.removeAttribute('aria-current');
+    });
+    const all = card?.querySelector('#interface-bonds-all');
+    if (all) all.setAttribute('aria-pressed', String(active.mode === 'all'));
+  }
+  function pick(index) {
+    const entry = cache.get(currentUrl());
+    if (!entry || entry.status !== 'done' || !entry.result.rows[index]) return;
+    setActive(active.mode === 'one' && active.index === index ? null : 'one', index);
+    syncRows();
+  }
+  function bind() {
+    document.querySelector('#interface-bonds-run')?.addEventListener('click', run);
+    document.querySelector('#interface-bonds-all')?.addEventListener('click', () => { setActive(active.mode === 'all' ? null : 'all', null); syncRows(); });
+    document.querySelector('#interface-bonds-clear')?.addEventListener('click', () => { setActive(null, null); syncRows(); });
+    document.querySelectorAll('#interface-bonds-matrix tbody tr[data-bond]').forEach(tr => {
+      tr.addEventListener('click', () => pick(+tr.dataset.bond));
+      tr.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        pick(+tr.dataset.bond);
+      });
+    });
+  }
+  window.InterfaceBonds = {render, bind, redraw};
+})();

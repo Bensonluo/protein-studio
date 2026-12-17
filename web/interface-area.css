@@ -1,0 +1,18 @@
+/* Interface area card: buried solvent-accessible area per chain pair. */
+.interface-area-card{display:flex;flex-direction:column;gap:12px}
+.interface-area-card .panel-heading{margin:0}
+.ia-stats dl{grid-template-columns:repeat(2,minmax(0,180px))}
+#interface-area-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#interface-area-matrix th,#interface-area-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+#interface-area-matrix thead th{font-weight:500;color:var(--muted);white-space:nowrap}
+#interface-area-matrix tbody tr[data-pair]{cursor:pointer}
+#interface-area-matrix tbody tr[data-pair]:hover,#interface-area-matrix tbody tr[data-pair]:focus-visible{background:#f3f6f4;outline:none}
+#interface-area-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
+.ia-chain{display:inline-block;padding:1px 7px;border:1px solid var(--hue);border-radius:6px;color:var(--ink)}
+.ia-link{margin:0 4px;color:var(--muted)}
+.ia-amount{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.ia-track{display:inline-block;width:72px;height:6px;border-radius:3px;background:#e4e9e6;overflow:hidden}
+.ia-fill{display:block;height:100%;border-radius:3px}
+.ia-residues{display:flex;flex-wrap:wrap;gap:4px 8px;max-width:360px}
+.ia-residue{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ia-residue i{width:8px;height:8px;border-radius:50%}

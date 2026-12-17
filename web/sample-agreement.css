@@ -1,0 +1,65 @@
+/* Sample-agreement card: pairwise RMSD / TM-score matrix, per-chain drift,
+   per-residue RMSF. One teal sequential ramp (light = alike, dark = apart);
+   text on the ramp is an ink token, never the ramp colour. */
+.sample-agreement-card{display:flex;flex-direction:column;gap:12px}
+.sample-agreement-card .panel-heading{margin:0}
+.sa-note,.sa-verdict{margin:0;font-size:12px;line-height:1.55;color:var(--muted)}
+.sa-verdict{color:var(--ink)}
+.sa-error{margin:0;font-size:12px;line-height:1.55;color:#9f2d2d}
+.sa-stats dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.sa-stats div{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.sa-stats dt{font-size:11px;color:var(--muted)}
+.sa-stats dd{margin:2px 0 0;font-size:11px;color:var(--muted)}
+.sa-stats b{font-size:16px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.sa-tools,.sa-ramp-row,.sa-ramp-edges,#sample-agreement-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sa-tools{justify-content:space-between}
+.sa-caption{font-size:11px;color:var(--muted);text-align:left}
+.sa-toggle{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.sa-toggle button{padding:4px 10px;border:0;background:#fff;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+.sa-toggle button+button{border-left:1px solid var(--line)}
+.sa-toggle button[aria-pressed="true"]{background:var(--teal);color:#fff}
+.sa-matrix-wrap{overflow-x:auto;max-width:100%}
+#sample-agreement-matrix{border-collapse:separate;border-spacing:2px;font-size:12px;font-variant-numeric:tabular-nums}
+#sample-agreement-matrix th{padding:2px 6px;font-weight:500;color:var(--muted);text-align:center;white-space:nowrap}
+#sample-agreement-matrix th[scope="row"]{text-align:left;padding-right:8px}
+.sa-pick{padding:2px 7px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:12px;cursor:pointer}
+.sa-pick:hover,.sa-pick:focus-visible{border-color:var(--teal)}
+.sa-pick[aria-current="true"]{background:var(--teal);border-color:var(--teal);color:#fff}
+.sa-role{margin-left:6px;font-size:11px;color:var(--ink)}
+.sample-agreement-cell{min-width:44px;padding:4px 6px;border-radius:6px;text-align:center;font-variant-numeric:tabular-nums}
+.sample-agreement-cell.sa-diag{color:var(--muted);cursor:default}
+.sa-ramp{display:inline-flex;gap:2px}
+.sa-ramp i{display:block;width:26px;height:12px;border-radius:3px}
+.sa-ramp-edges{justify-content:space-between;width:calc(270px + 96px);font-size:11px;color:var(--muted)}
+.sa-ramp-label{font-size:11px;color:var(--muted)}
+.sa-chains,.sa-twin{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.sa-chains th,.sa-chains td,.sa-twin th,.sa-twin td{padding:4px 10px;border-bottom:1px solid var(--line);text-align:right}
+.sa-chains caption,.sa-twin caption{caption-side:top;padding-bottom:4px}
+.sa-chains th[scope="row"],.sa-twin th[scope="row"]{text-align:left}
+.sa-chains thead th,.sa-twin thead th{font-weight:500;color:var(--muted)}
+#sample-agreement-rmsf{display:block;width:100%;height:auto;outline-offset:2px}
+#sample-agreement-rmsf:focus-visible{outline:2px solid var(--teal)}
+.sa-series{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.sa-grid{stroke:#e3e9e5;stroke-width:1}
+.sa-crosshair{stroke:#8a9599;stroke-width:1;stroke-dasharray:3 3}
+.sa-tick,.sa-ytick,.sa-axis{font-size:11px;fill:#7d8d92}
+.sa-tick,.sa-ytick{text-anchor:middle}
+.sa-ytick{text-anchor:end}
+#sample-agreement-legend .sa-legend-item{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink)}
+#sample-agreement-legend i{width:14px;height:3px;border-radius:2px}
+.sa-legend-note{font-size:11px;color:var(--muted)}
+#sample-agreement-readout{margin:0;min-height:20px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#sample-agreement-readout b{color:var(--ink);font-weight:600}
+.sample-agreement-table summary{font-size:12px;color:var(--teal);cursor:pointer}
+.sa-twin{margin-top:8px}
+/* Sequential ramp, light -> dark. */
+.sa-t0{background-color:#edfaf7;color:#0b1416}
+.sa-t1{background-color:#bfe8df;color:#0b1416}
+.sa-t2{background-color:#93d5c7;color:#0b1416}
+.sa-t3{background-color:#6dc0af;color:#0b1416}
+.sa-t4{background-color:#49aa98;color:#0b1416}
+.sa-t5{background-color:#249382;color:#0b1416}
+.sa-t6{background-color:#037c6c;color:#ffffff}
+.sa-t7{background-color:#036456;color:#ffffff}
+.sa-t8{background-color:#034c42;color:#ffffff}
+.sa-t9{background-color:#02362f;color:#ffffff}
