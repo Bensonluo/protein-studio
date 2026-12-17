@@ -8,6 +8,9 @@
    2013 (PLOS ONE 8:e80635, Table 1, ALLOWED region: Gly-X-Gly tripeptides
    surveyed over allowed backbone conformations). Those maxima were
    measured with DSSP, so values here are close to but not the same as DSSP.
+   A second normalisation follows PyMOL's get_sasa_relative: the reference is the
+   residue's own area in an isolated tripeptide (with its two sequence
+   neighbours), measured with the same algorithm and radii.
    Heavy atoms of the standard amino acids only: no hydrogens, waters,
    ligands or ions. In the browser the module exposes window.FoldspaceSasa. */
 (function (root, factory) {
@@ -20,7 +23,11 @@
   const RADII = {C: 1.70, N: 1.55, O: 1.52, S: 1.80}; // Bondi
   const MAX_ASA = {ALA: 129, ARG: 274, ASN: 195, ASP: 193, CYS: 167, GLN: 225, GLU: 223, GLY: 104, HIS: 224, ILE: 197,
     LEU: 201, LYS: 236, MET: 224, PHE: 240, PRO: 159, SER: 155, THR: 172, TRP: 285, TYR: 263, VAL: 174};
-    const isAmino = resn => Object.prototype.hasOwnProperty.call(MAX_ASA, resn);
+    // Hydrophobic residue set of Amann et al. 2026 (Protein Sci, DOI 10.1002/pro.70614): the
+  // hydrophobic surface fraction is the area of these residues over the total area.
+  const HYDROPHOBIC = new Set(['CYS', 'ALA', 'VAL', 'ILE', 'LEU', 'MET', 'PHE', 'TRP', 'TYR', 'PRO']);
+  const BACKBONE = new Set(['N', 'CA', 'C', 'O', 'OXT']); // backbone atoms with the C-terminal oxygen; the rest is the side chain
+  const isAmino = resn => Object.prototype.hasOwnProperty.call(MAX_ASA, resn);
 
   // Element of a PDB atom name when the element column is empty.
   function elementOf(name) {
@@ -104,7 +111,8 @@
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], sq = a => a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
 
   // Per chain in file order; residues need a CA. `mean` is the mean RSA,
-  // `total` the area in Å².
+  // `total` the area in Å², `hydrophobic` the area of the hydrophobic residues and
+  // `hydrophobicFraction` its share of `total`.
   function compute(atoms) {
     const areas = atomAreas(atoms || []), chains = [], index = new Map();
     (atoms || []).forEach((atom, i) => {
@@ -112,16 +120,38 @@
       let chain = index.get(atom.chain);
       if (!chain) { chain = {chain: atom.chain, residues: []}; index.set(atom.chain, chain); chains.push(chain); }
       let residue = index.get(key);
-      if (!residue) { residue = {chain: atom.chain, resi: atom.resi, resn: atom.resn, sasa: 0, rsa: 0, complete: false}; index.set(key, residue); chain.residues.push(residue); }
+      if (!residue) { residue = {chain: atom.chain, resi: atom.resi, resn: atom.resn, sasa: 0, rsa: 0, rsaTripeptide: 0, sasaSide: 0, rsaSideTripeptide: 0, atoms: [], complete: false}; index.set(key, residue); chain.residues.push(residue); }
       residue.sasa += areas[i];
+      if (!BACKBONE.has(atom.name)) residue.sasaSide += areas[i]; // side chain, as PyMOL get_sasa_relative(subsele='sidechain')
+      residue.atoms.push(i);
       if (atom.name === 'CA') residue.complete = true; // a residue without a CA is not a residue
     });
     chains.forEach(chain => {
       chain.residues = chain.residues.filter(residue => residue.complete);
       chain.residues.forEach(residue => { residue.rsa = residue.sasa / MAX_ASA[residue.resn]; });
+      chain.residues.forEach((residue, k) => {
+        const middle = [chain.residues[k - 1], residue, chain.residues[k + 1]].filter(Boolean).flatMap(neighbour => neighbour.atoms);
+        const isolated = atomAreas(middle.map(i => atoms[i]));
+        const exposed = residue.atoms.filter(i => !BACKBONE.has(atoms[i].name)).reduce((sum, i) => sum + isolated[middle.indexOf(i)], 0);
+        residue.rsaSideTripeptide = exposed ? residue.sasaSide / exposed : 0;
+        residue.rsaTripeptide = residue.sasa / residue.atoms.reduce((sum, i) => sum + isolated[middle.indexOf(i)], 0);
+      });
+      chain.hydrophobic = chain.residues.reduce((sum, residue) => sum + (HYDROPHOBIC.has(residue.resn) ? residue.sasa : 0), 0);
+      chain.hydrophobicFraction = chain.hydrophobic / chain.residues.reduce((sum, residue) => sum + residue.sasa, 0);
+      chain.meanSideTripeptide = chain.residues.reduce((sum, residue) => sum + residue.rsaSideTripeptide, 0) / (chain.residues.length || 1);
+      chain.meanTripeptide = chain.residues.reduce((sum, residue) => sum + residue.rsaTripeptide, 0) / (chain.residues.length || 1);
       chain.mean = chain.residues.length ? chain.residues.reduce((sum, residue) => sum + residue.rsa, 0) / chain.residues.length : 0;
     });
-    return {total: areas.reduce((sum, area) => sum + area, 0), chains};
+    const total = areas.reduce((sum, area) => sum + area, 0), hydrophobic = chains.reduce((sum, chain) => sum + chain.hydrophobic, 0);
+    return {total, hydrophobic, hydrophobicFraction: total ? hydrophobic / total : 0, chains};
   }
-  return {PROBE_RADIUS, POINTS, MAX_ATOMS, RADII, MAX_ASA, parseAtoms, spherePoints, atomAreas, compute};
+  // Per-residue table, one row per residue in chain order (the per-residue listing
+  // of PyMOL get_sasa_relative with outfile).
+  function table(result) {
+    const fixed = value => value.toFixed(3);
+    return [['chain', 'resi', 'resn', 'sasa_A2', 'relative_tien', 'relative_tripeptide', 'relative_sidechain', 'hydrophobic'],
+      ...(result?.chains || []).flatMap(chain => chain.residues.map(residue => [chain.chain, residue.resi, residue.resn,
+        fixed(residue.sasa), fixed(residue.rsa), fixed(residue.rsaTripeptide), fixed(residue.rsaSideTripeptide), HYDROPHOBIC.has(residue.resn) ? 1 : 0]))];
+  }
+  return {table, PROBE_RADIUS, POINTS, MAX_ATOMS, RADII, MAX_ASA, HYDROPHOBIC, parseAtoms, spherePoints, atomAreas, compute};
 });

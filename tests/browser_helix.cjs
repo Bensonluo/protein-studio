@@ -70,17 +70,18 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  await run(page);
  const rows=page.locator('#helix-matrix tbody tr[data-helix]');
  const table=()=>rows.evaluateAll(trs=>trs.map(tr=>[...tr.children].map(td=>td.textContent.trim())));
- assert.deepEqual(await table(),[['α-螺旋','A','3–9','7','—']]);
+ assert.deepEqual(await table(),[['α-螺旋','A','2–11','10','—','无']]);
+ assert.match(await text(page.locator('#helix-card .ib-note')),/文件没有 HELIX 或 SHEET 记录/);
  assert.equal(await text(page.locator('#helix-card [data-stat="strand"] b')),'0');
- assert.equal(await text(page.locator('#helix-card [data-stat="alpha"] b')),'7');
+ assert.equal(await text(page.locator('#helix-card [data-stat="alpha"] b')),'10');
  assert.equal(await text(page.locator('#helix-card [data-stat="310"] b')),'0');
- checks.push('ideal alpha helix listed as A 3-9 (7); a lone extended chain makes no strand');
+ checks.push('ideal alpha helix listed as A 2-11 (10, DSSP window rule); a lone extended chain makes no strand');
 
  // 3. Row click highlights the segment residues in the viewer; clear removes them.
  assert.deepEqual(await highlighted(page),{sticks:[],count:0});
  await rows.first().click();
- await page.waitForFunction(()=>state.helixLines===7,null,{timeout:8000});
- assert.deepEqual(await highlighted(page),{sticks:['A:3','A:4','A:5','A:6','A:7','A:8','A:9'],count:7});
+ await page.waitForFunction(()=>state.helixLines===10,null,{timeout:8000});
+ assert.deepEqual(await highlighted(page),{sticks:['A:2','A:3','A:4','A:5','A:6','A:7','A:8','A:9','A:10','A:11'],count:10});
  assert.equal(await kept(page),'true,true');
  assert.equal(await rows.first().getAttribute('aria-current'),'true');
  await page.click('#helix-clear');
@@ -90,11 +91,11 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
 
  // 4. Two chains, two helix types, non-zero start numbering, keyboard toggle.
  await mount(page,'hx-mixed');await run(page);
- assert.deepEqual(await table(),[['α-螺旋','A','12–26','15','—'],['3₁₀-螺旋','B','5–16','12','—']]);
- assert.equal(await text(page.locator('#helix-card [data-stat="alpha"] b')),'15');
- assert.equal(await text(page.locator('#helix-card [data-stat="310"] b')),'12');
+ assert.deepEqual(await table(),[['α-螺旋','A','11–28','18','—','无'],['3₁₀-螺旋','B','4–17','14','—','无']]);
+ assert.equal(await text(page.locator('#helix-card [data-stat="alpha"] b')),'18');
+ assert.equal(await text(page.locator('#helix-card [data-stat="310"] b')),'14');
  await rows.nth(1).focus();await page.keyboard.press('Enter');
- await page.waitForFunction(()=>state.helixLines===12,null,{timeout:8000});
+ await page.waitForFunction(()=>state.helixLines===14,null,{timeout:8000});
  assert.equal(await rows.nth(1).getAttribute('aria-current'),'true');
  await page.keyboard.press(' ');
  await page.waitForFunction(()=>state.helixLines===0,null,{timeout:8000});
@@ -106,27 +107,51 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  await mount(page,'hx-empty');await page.click('#helix-run');await settled(page);
  assert.match(await text(page.locator('#helix-error')),/没有可分析的/);
  checks.push('all-extended structure reports no segment; empty file refuses');
+ // DSSP 4 on real files: every helix range equals the PDBe DSSP annotation
+ // (PDBe API entry/secondary_structure, 1ubq and 1crn).
+ const pdbe=(file,pdb)=>core.compute(core.parseBackbone(fs.readFileSync(path.join(projectRoot,'fixtures',file),'utf8')))[0]
+  .rows.filter(row=>row.type!=='strand').map(row=>[row.type==='alpha'?'H':row.type==='3-10'?'G':'I',row.from,row.to,row.length]);
+ assert.deepEqual(pdbe('1UBQ.pdb'),[['H',23,34,12],['G',38,40,3],['G',57,59,3]]);
+ assert.deepEqual(pdbe('1CRN.pdb'),[['H',7,17,11],['H',23,30,8],['G',42,44,3]]);
+ checks.push('ubiquitin and crambin helices equal the PDBe DSSP ranges and types (6 of 6 segments)');
 
  // 5b. Real structure: strands from DSSP bridges, with their partner strands and direction.
  await mount(page,'hx-ubq');await run(page);
  assert.deepEqual(await table(),[
-  ['β-折叠','A','2–7','6','A 12–16 反平行 · A 66–71 平行'],
-  ['β-折叠','A','12–16','5','A 2–7 反平行'],
-  ['α-螺旋','A','24–32','9','—'],
-  ['β-折叠','A','41–45','5','A 66–71 反平行'],
-  ['β-折叠','A','66–71','6','A 41–45 反平行 · A 2–7 平行']
+  ['β-折叠','A','2–7','6','A 66–70 平行 · A 12–15 反平行','SHEET'],
+  ['β-折叠','A','12–15','4','A 2–7 反平行','SHEET'],
+  ['α-螺旋','A','23–34','12','—','HELIX'],
+  ['3₁₀-螺旋','A','38–40','3','—','无'],
+  ['β-折叠','A','41–45','5','A 66–70 反平行','SHEET'],
+  ['3₁₀-螺旋','A','57–59','3','—','HELIX'],
+  ['β-折叠','A','66–70','5','A 2–7 平行 · A 41–45 反平行','SHEET']
  ]);
- assert.equal(await text(page.locator('#helix-card [data-stat="strand"] b')),'22');
+ assert.equal(await text(page.locator('#helix-card [data-stat="strand"] b')),'20');
+ assert.match(await text(page.locator('#helix-card .ib-note')),/文件自带 2 条 HELIX、5 条 SHEET 记录，其中 6 条有重叠的识别片段/);
+ assert.equal(await page.locator('#helix-matrix th[scope="col"]').count(),6);
+ assert.match(await page.locator('#helix-matrix thead').textContent(),/文件注释/);
  await rows.nth(0).click();
  await page.waitForFunction(()=>state.helixLines===6,null,{timeout:8000});
  assert.deepEqual((await highlighted(page)).sticks,['A:2','A:3','A:4','A:5','A:6','A:7']);
  assert.equal(await kept(page),'true,true');
  assert.doesNotMatch(await text(page.locator('#helix-card .ib-note')),/只识别螺旋/);
+ // Per-residue export in DSSP letters (H, G, I, E; '-' for the rest), one row per backbone residue.
+ {
+  const [download]=await Promise.all([page.waitForEvent('download'),page.click('#helix-export')]);
+  assert.match(download.suggestedFilename(),/^hx-ubq-secondary-structure\.csv$/);
+  const csv=fs.readFileSync(await download.path(),'utf8').replace(/^\ufeff/,'').split('\r\n');
+  assert.deepEqual(csv[0].split(','),['chain','resi','resn','ss']);
+  assert.equal(csv.length,76+2,'76 residues + header + trailing newline');
+  const letter=Object.fromEntries(csv.slice(1,77).map(line=>{const c=line.split(',');return [c[1],c[3]]}));
+  assert.deepEqual([23,34,38,40,41,45,57,59,2,7,66,70,10,11,76].map(n=>letter[n]),['H','H','G','G','E','E','G','G','E','E','E','E','-','-','-'],JSON.stringify(letter));
+  assert.deepEqual(csv[23].split(','),['A','23','ILE','H']);
+ }
+ checks.push('export: per-residue DSSP-letter CSV for ubiquitin (helix, 3-10 and strand letters, loops as -)');
  // PyMOL util.cbss: cartoon colored by secondary-structure type; loops keep the base scheme.
  await page.click('#helix-paint');
- await page.waitForFunction(()=>state.helixPainted===31,null,{timeout:8000});
- const painted=await page.evaluate(()=>['12','10','25'].map(resi=>{const a=state.viewer.getModelList()[0].selectedAtoms({chain:'A',resi})[0];return resi+':'+(a.style.cartoon?.color??'base');}));
- assert.deepEqual(painted,['12:#f08c00','10:base','25:#e03131']);
+ await page.waitForFunction(()=>state.helixPainted===38,null,{timeout:8000});
+ const painted=await page.evaluate(()=>['12','10','25','39'].map(resi=>{const a=state.viewer.getModelList()[0].selectedAtoms({chain:'A',resi})[0];return resi+':'+(a.style.cartoon?.color??'base');}));
+ assert.deepEqual(painted,['12:#f08c00','10:base','25:#e03131','39:#7048e8']);
  assert.equal(await text(page.locator('#helix-paint')),'恢复原着色');
  await page.click('#helix-paint');
  await page.waitForFunction(()=>state.helixPainted===0,null,{timeout:8000});
@@ -139,15 +164,23 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  const a11y=await page.evaluate(()=>({scoped:[...document.querySelectorAll('#helix-matrix th')].every(th=>th.getAttribute('scope')),label:document.querySelector('#helix-matrix').getAttribute('aria-label'),overflow:document.documentElement.scrollWidth>window.innerWidth}));
  assert.ok(a11y.scoped&&a11y.label&&!a11y.overflow);
  checks.push('accessibility: th scopes, table label, no overflow');
- await rows.nth(1).click();await page.waitForFunction(()=>state.helixLines===12,null,{timeout:8000});
+ await rows.nth(1).click();await page.waitForFunction(()=>state.helixLines===14,null,{timeout:8000});
  await page.locator('#helix-card').screenshot({path:path.join(artifacts,'helix-card.png')});
 
  // 7. Pure anchors on the core module.
- const pure=await page.evaluate(({ubqText,crnText})=>{
+ const pure=await page.evaluate(({ubqCif,crnCif,ubqText,crnText})=>{
   const api=window.FoldspaceHelix,ok=[],fail=[];
   const chk=(name,cond,...info)=>{(cond?ok:fail).push(info.length?name+' '+JSON.stringify(info):name);};
+  const ann=api.parseAnnotations(ubqText),crnAnn=api.parseAnnotations(crnText);
+  const pairs=list=>list.map(a=>[a.type,a.chain,a.from,a.to]);
+  chk('HELIX/SHEET records parsed on the wwPDB 3.3 columns',JSON.stringify(pairs(ann))===JSON.stringify([['helix','A',23,34],['helix','A',56,59],['strand','A',10,17],['strand','A',1,7],['strand','A',64,72],['strand','A',40,45],['strand','A',48,50]])&&crnAnn.length===4,pairs(ann));
+  const ubqFromCif=api.parseAnnotations(ubqCif),crnFromCif=api.parseAnnotations(crnCif);
+  chk('mmCIF _struct_conf (HELX*) and _struct_sheet_range give the same records as the PDB file, on auth chain and numbering',JSON.stringify(ubqFromCif)===JSON.stringify(ann)&&JSON.stringify(crnFromCif)===JSON.stringify(crnAnn),pairs(ubqFromCif));
+  chk('non-helix _struct_conf types are left out',api.parseAnnotations('data_x\n_atom_site.id X\nloop_\n_struct_conf.conf_type_id\n_struct_conf.beg_auth_asym_id\n_struct_conf.beg_auth_seq_id\n_struct_conf.end_auth_asym_id\n_struct_conf.end_auth_seq_id\nTURN_T A 3 A 5 \nHELX_P A 9 A 12 \n') .length===1);
   const real=api.compute(api.parseBackbone(ubqText,'pdb'))[0];
-  chk('ubiquitin: the 23-34 helix is found as 24-32',real.rows.length===5&&real.rows.some(row=>row.type==='alpha'&&row.from===24&&row.to===32),real.rows);
+  const helix=(result,type,from,to)=>result.rows.some(row=>row.type===type&&row.from===from&&row.to===to);
+  // Independent reference: PDBe DSSP annotation (1ubq H 23-34, G 38-40, G 57-59; 1crn H 7-17, H 23-30, G 42-44).
+  chk('ubiquitin: helices 23-34 alpha, 38-40 and 57-59 3-10',helix(real,'alpha',23,34)&&helix(real,'3-10',38,40)&&helix(real,'3-10',57,59),real.rows);
   // Independent reference: the SHEET records of the same file (1-7, 10-17, 40-45, 64-72); ends may differ by up to 2.
   const sheets=[[1,7],[10,17],[40,45],[64,72]];
   const strands=real.rows.filter(row=>row.type==='strand');
@@ -155,6 +188,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
   chk('every strand has at least 3 residues and a partner',strands.every(row=>row.length>=3&&row.partners.length>0));
   const crn=api.compute(api.parseBackbone(crnText,'pdb'))[0];
   // Crambin SHEET records: 1-4 and 32-35.
+  chk('crambin: helices 7-17 and 23-30 alpha, 42-44 3-10',helix(crn,'alpha',7,17)&&helix(crn,'alpha',23,30)&&helix(crn,'3-10',42,44),crn.rows);
   chk('crambin: the 1-4 sheet is found as a strand',crn.rows.some(row=>row.type==='strand'&&Math.abs(row.from-1)<=2&&Math.abs(row.to-4)<=2),crn.rows);
   const short=api.parseBackbone('ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00 90.00           N\n','pdb');
   chk('a residue without CA is dropped',short.length===0);
@@ -162,7 +196,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
   chk('cutoff follows Kabsch-Sander',api.ENERGY_CUTOFF===-0.5&&api.MIN_HELIX_LENGTH===3&&api.MIN_STRAND_LENGTH===3);
   chk('an empty file gives no chains',api.parseBackbone('END\n','pdb').length===0);
   return {ok,fail};
- },{ubqText:ubq,crnText:fs.readFileSync(path.join(projectRoot,'fixtures/1CRN.pdb'),'utf8')});
+ },{ubqCif:fs.readFileSync(path.join(projectRoot,'fixtures/1UBQ.cif'),'utf8'),crnCif:fs.readFileSync(path.join(projectRoot,'fixtures/1CRN.cif'),'utf8'),ubqText:ubq,crnText:fs.readFileSync(path.join(projectRoot,'fixtures/1CRN.pdb'),'utf8')});
  assert.deepEqual(pure.fail,[],'pure anchors');
  checks.push(`pure compute: ${pure.ok.length} anchors`);
  assert.deepEqual(errors,[],'page errors');

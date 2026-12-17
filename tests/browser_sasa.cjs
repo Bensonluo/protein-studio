@@ -11,12 +11,12 @@ function place(a,b,c,bond,angle,torsion){
  const d=bc.map((v,k)=>-bond*Math.cos(t)*v+bond*Math.sin(t)*(Math.cos(f)*m[k]+Math.sin(f)*n[k]));
  return c.map((v,k)=>v+d[k]);
 }
-function chain(ch,n,phi,psi,startAt=1){
+function chain(ch,n,phi,psi,startAt=1,resn='ALA'){
  let N=[0,0,0],CA=[1.458,0,0],C=place([0,1,0],N,CA,1.525,111.2,0),CB=place([0,1,0],N,CA,1.52,110.5,110);const lines=[];let i=0;
  const emit=(resn,rn,atoms)=>Object.entries(atoms).forEach(([name,xyz])=>{i++;lines.push(`ATOM  ${String(i).padStart(5)}  ${name.padEnd(3)} ${resn.padEnd(3)} ${ch}${String(rn).padStart(4)}    ${xyz.map(v=>v.toFixed(3).padStart(8)).join('')}  1.00 90.00           ${name[0]}  `);});
  for(let k=0;k<n;k++){
   const N2=place(N,CA,C,1.329,116.2,psi),CA2=place(CA,C,N2,1.458,121.7,180),O=place(CA2,N2,C,1.231,120.5,0),C2=place(C,N2,CA2,1.525,111.2,phi),CB2=place(C,N2,CA2,1.52,110.5,110);
-  emit('ALA',startAt+k,{N,CA,C,O,CB});N=N2;CA=CA2;C=C2;CB=CB2;
+  emit(resn,startAt+k,{N,CA,C,O,CB});N=N2;CA=CA2;C=C2;CB=CB2;
  }
  return lines.join('\n')+'\n';
 }
@@ -70,6 +70,19 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  assert.deepEqual([strandRow[0],strandRow[1]],['B','12']);
  assert.ok(+strandRow[2].replace('%','')>+helixRow[2].replace('%',''),`extended ${strandRow[2]} should exceed helix ${helixRow[2]}`);
  assert.match(await text(page.locator('#sasa-card [data-stat="total"] b')),/^\d[\d,]*$/);
+ // Hydrophobic surface fraction (Amann et al. 2026, Protein Sci, DOI 10.1002/pro.70614: SASA of C,A,V,I,L,M,F,W,Y,P over total SASA).
+ assert.equal(await text(page.locator('#sasa-card [data-stat="hydrophobic"] b')),'100%');
+ assert.match(await page.locator('#sasa-matrix thead').textContent(),/疏水面积占比/);
+ assert.deepEqual([helixRow[4],strandRow[4]],['100%','100%']);
+ // PyMOL `get_sasa_relative` (modules/pymol/util.py): each residue is divided by its own area in an isolated
+ // tripeptide (the residue plus its two sequence neighbours), measured with the same algorithm.
+ assert.match(await page.locator('#sasa-matrix thead').textContent(),/三肽归一化/);
+ assert.ok(helixRow[5].endsWith('%')&&strandRow[5].endsWith('%'),`${helixRow[5]} ${strandRow[5]}`);
+ assert.ok(+strandRow[5].replace('%','')>+helixRow[5].replace('%',''));
+ assert.match(await page.locator('#sasa-card .ib-note').first().textContent(),/C、A、V、I、L、M、F、W、Y、P/);
+ assert.equal(await page.locator('#sasa-matrix th[scope="col"]').count(),7);
+ assert.match(await page.locator('#sasa-matrix thead').textContent(),/侧链平均暴露/);
+ assert.ok(helixRow[6].endsWith('%')&&strandRow[6].endsWith('%'),`${helixRow[6]} ${strandRow[6]}`);
  checks.push(`mean relative accessibility per chain: extended B ${strandRow[2]} above helical A ${helixRow[2]}`);
 
  // 3. Threshold is a dial; the row count follows it; the row click highlights exactly those residues.
@@ -104,8 +117,44 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  await page.locator('#sasa-card').screenshot({path:path.join(artifacts,'sasa-card.png')});
  checks.push('accessibility: th scopes, table label, labelled slider, no overflow');
 
+ // 7. Paint colors every residue by relative accessibility (PyMOL `spectrum ... blue_white_red` by residue):
+ // buried blue, exposed red, the ends of the scale clamped. A row highlight and the paint are alternatives.
+ const paint=page.locator('#sasa-paint');
+ assert.equal(await paint.getAttribute('aria-pressed'),'false');
+ await paint.click();
+ await page.waitForFunction(()=>state.sasaPainted===76,null,{timeout:8000});
+ const tones=async()=>page.evaluate(()=>Object.fromEntries([3,20,76].map(n=>[n,state.viewer.getModelList()[0].selectedAtoms({chain:'A',resi:String(n)})[0].style.cartoon.color])));
+ await page.screenshot({path:path.join(artifacts,'sasa-paint.png')});
+ let tone=await tones();
+ assert.deepEqual([tone[3],tone[76]],['#0000ff','#ff0000'],JSON.stringify(tone));
+ assert.ok(tone[20]>='#f0f0f0','half exposed is near white '+tone[20]);
+ assert.equal(await paint.getAttribute('aria-pressed'),'true');
+ assert.equal(await paint.textContent(),'恢复原着色');
+ await rows.first().click();
+ await page.waitForFunction(()=>state.sasaPainted===0&&document.querySelector('#sasa-matrix tbody tr').getAttribute('aria-current')==='true',null,{timeout:8000});
+ assert.equal(await paint.getAttribute('aria-pressed'),'false');
+ await paint.click();
+ await page.waitForFunction(()=>state.sasaPainted===76,null,{timeout:8000});
+ await paint.click();
+ await page.waitForFunction(()=>state.sasaPainted===0,null,{timeout:8000});
+ checks.push('paint: every residue colored blue (buried) to red (exposed) by relative accessibility; row highlight and paint are alternatives');
+
+ // 8. Per-residue export, as PyMOL get_sasa_relative(outfile=...) lists every residue's relative area.
+ const [download]=await Promise.all([page.waitForEvent('download'),page.click('#sasa-export')]);
+ assert.match(download.suggestedFilename(),/\.csv$/);
+ const csv=fs.readFileSync(await download.path(),'utf8').replace(/^\ufeff/,'').split('\r\n');
+ assert.deepEqual(csv[0].split(','),['chain','resi','resn','sasa_A2','relative_tien','relative_tripeptide','relative_sidechain','hydrophobic']);
+ assert.equal(csv.length,76+2,'76 residues, header, trailing newline');
+ const byResi=Object.fromEntries(csv.slice(1,77).map(line=>{const c=line.split(',');return [c[1],c];}));
+ assert.deepEqual([byResi['5'][0],byResi['5'][2],byResi['5'][7]],[ 'A','VAL','1']);
+ assert.equal(byResi['10'][6],'0.000'); // glycine 10 has no side-chain atoms
+ assert.ok(+byResi['5'][4]>0&&+byResi['5'][4]<=1&&+byResi['5'][5]<=1,byResi['5'].join(','));
+ assert.ok(+byResi['5'][6]>=0&&+byResi['5'][6]<=1,byResi['5'].join(','));
+ assert.match(download.suggestedFilename(),/sa-ubq/);
+ checks.push('export: per-residue CSV with area, both relative measures and the hydrophobic flag');
+
  // 6. Pure anchors against biotite.structure.sasa (Fibonacci points, probe 1.4) and the Tien et al. 2013 maxima.
- const pure=await page.evaluate(({ubqText,crnText})=>{
+ const pure=await page.evaluate(({helixText,lysText,ubqText,crnText})=>{
   const api=window.FoldspaceSasa,ok=[],fail=[];
   const chk=(name,cond,...info)=>{(cond?ok:fail).push(info.length?name+' '+JSON.stringify(info):name);};
   const calc=(t)=>api.compute(api.parseAtoms(t,'pdb'));
@@ -119,9 +168,28 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
   chk('every residue has a finite area',u.chains[0].residues.every(r=>Number.isFinite(r.sasa)&&r.sasa>=0));
   chk('method constants',api.PROBE_RADIUS===1.4&&api.POINTS===92&&api.MAX_ASA.ALA===129&&api.MAX_ASA.TRP===285);
   chk('empty input',api.compute([]).total===0);
+  const lys=calc(lysText),mixed=calc(helixText+lysText);
+  chk('poly-LYS has 0% hydrophobic surface',lys.hydrophobic===0&&lys.chains[0].hydrophobic===0,lys.hydrophobic);
+  chk('hydrophobic area is the sum of the hydrophobic chains',Math.abs(mixed.hydrophobic-mixed.chains[0].hydrophobic)<1e-6&&Math.abs(mixed.chains[1].hydrophobic)<1e-6,mixed.hydrophobic);
+  chk('tripeptide RSA is within 0-100% for every residue (isolated reference, same algorithm)',[u,c].flatMap(r=>r.chains[0].residues).every(r=>r.rsaTripeptide>=0&&r.rsaTripeptide<=1),[u,c].flatMap(r=>r.chains[0].residues).filter(r=>r.rsaTripeptide>1||r.rsaTripeptide<0).length);
+  const iso=calc(helixText).chains[0].residues;
+  chk('ubiquitin mean tripeptide RSA 0.409 +-0.02 (regression anchor)',Math.abs(u.chains[0].meanTripeptide-0.407)<0.02,u.chains[0].meanTripeptide);
+  chk('crambin mean tripeptide RSA 0.446 +-0.02 (regression anchor)',Math.abs(c.chains[0].meanTripeptide-0.446)<0.02,c.chains[0].meanTripeptide);
+  chk('tripeptide RSA exceeds the Tien RSA on average (real neighbours bury more than Gly-X-Gly)',u.chains[0].meanTripeptide>u.chains[0].mean&&c.chains[0].meanTripeptide>c.chains[0].mean);
+  const ala=calc(helixText).chains[0].residues;
+  chk('side-chain area is non-negative and at most the residue area',ala.every(r=>r.sasaSide>=0&&r.sasaSide<=r.sasa));
+  const ubqAtoms=api.parseAtoms(ubqText,'pdb'),ubqAreas=api.atomAreas(ubqAtoms),bb=new Map();
+  ubqAtoms.forEach((a,i)=>{if(['N','CA','C','O','OXT'].includes(a.name))bb.set(a.resi,(bb.get(a.resi)||0)+ubqAreas[i]);});
+  chk('side-chain area = residue area - backbone atom area, recomputed from atomAreas for every ubiquitin residue',u.chains[0].residues.every(r=>Math.abs(r.sasaSide-(r.sasa-bb.get(r.resi)))<1e-9));
+  chk('glycine has no side-chain atoms: 0',u.chains[0].residues.filter(r=>r.resn==='GLY').every(r=>r.sasaSide===0&&r.rsaSideTripeptide===0));
+  chk('ubiquitin: every residue within 0-100% side-chain exposure, mean 0.392 +-0.02 (regression anchor)',u.chains[0].residues.every(r=>r.rsaSideTripeptide>=0&&r.rsaSideTripeptide<=1)&&Math.abs(u.chains[0].meanSideTripeptide-0.392)<0.02,u.chains[0].meanSideTripeptide);
+  const one={ALA:'A',ARG:'R',ASN:'N',ASP:'D',CYS:'C',GLN:'Q',GLU:'E',GLY:'G',HIS:'H',ILE:'I',LEU:'L',LYS:'K',MET:'M',PHE:'F',PRO:'P',SER:'S',THR:'T',TRP:'W',TYR:'Y',VAL:'V'};
+  const hp=u.chains[0].residues.filter(r=>'CAVILMFWYP'.includes(one[r.resn])).reduce((a,r)=>a+r.sasa,0);
+  chk('ubiquitin hydrophobic fraction equals the sum of hydrophobic residues / total',Math.abs(u.hydrophobic-hp)<1e-6&&Math.abs(u.chains[0].hydrophobicFraction-hp/u.total)<1e-9,u.hydrophobic);
+  chk('ubiquitin hydrophobic fraction 0.191 +-0.01 (regression anchor; Amann et al. report 0.20-0.34 for their constructs, no published ubiquitin value)',Math.abs(u.chains[0].hydrophobicFraction-0.191)<0.01,u.chains[0].hydrophobicFraction);
   chk('alanine exceeds 100% is possible but never negative',u.chains[0].residues.every(r=>r.rsa>=0));
   return {ok,fail};
- },{ubqText:files['sa-ubq/structure'],crnText:fs.readFileSync(path.join(projectRoot,'fixtures/1CRN.pdb'),'utf8')});
+ },{helixText:chain('A',12,-57,-47),lysText:chain('B',12,-139,135,20,'LYS'),ubqText:files['sa-ubq/structure'],crnText:fs.readFileSync(path.join(projectRoot,'fixtures/1CRN.pdb'),'utf8')});
  assert.deepEqual(pure.fail,[],'pure anchors');
  checks.push(`pure compute: ${pure.ok.length} anchors`);
  assert.deepEqual(errors,[],'page errors');

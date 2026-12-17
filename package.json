@@ -5,7 +5,7 @@
   "description": "Local protein structure prediction workflow and scientific visualization workbench",
   "scripts": {
     "start": "python3 -m backend.server",
-    "check": "node --check web/app.js && node --check web/campaigns.js && node --check web/cluster.js && node --check web/cluster-visuals.js && node --check web/preparation-resources.js && node --check web/storage.js && node --check web/pae-viewer.js && node --check web/msa-view.js && node --check web/sample-agreement-core.js && node --check web/sample-agreement.js && node --check web/interface-bonds-core.js && node --check web/interface-bonds.js && node --check web/interface-area-core.js && node --check web/interface-area.js && node --check web/clash-core.js && node --check web/clash.js && node --check web/interface-overview-core.js && node --check web/interface-overview.js && node --check web/chain-shape-core.js && node --check web/chain-shape.js && node --check web/inertia-core.js && node --check web/chain-fit-core.js && node --check web/chain-fit.js && node --check web/ligand-core.js && node --check web/ligands.js && node --check web/helix-core.js && node --check web/helix.js && node --check web/sasa-core.js && node --check web/sasa.js && node --check web/interface-bonds-core.js && node --check web/interface-bonds.js",
+    "check": "node --check web/app.js && node --check web/campaigns.js && node --check web/cluster.js && node --check web/cluster-visuals.js && node --check web/preparation-resources.js && node --check web/storage.js && node --check web/pae-viewer.js && node --check web/msa-view.js && node --check web/sample-agreement-core.js && node --check web/sample-agreement.js && node --check web/interface-bonds-core.js && node --check web/interface-bonds.js && node --check web/interface-area-core.js && node --check web/interface-area.js && node --check web/clash-core.js && node --check web/clash.js && node --check web/interface-overview-core.js && node --check web/interface-overview.js && node --check web/chain-shape-core.js && node --check web/chain-shape.js && node --check web/inertia-core.js && node --check web/chain-fit-core.js && node --check web/chain-fit.js && node --check web/ligand-core.js && node --check web/ligands.js && node --check web/helix-core.js && node --check web/helix.js && node --check web/sasa-core.js && node --check web/sasa.js && node --check web/contact-core.js && node --check web/contact.js && node --check web/rama-data.js && node --check web/rama-core.js && node --check web/rama.js && node --check web/cablam-core.js && node --check web/cablam.js && node --check web/interface-bonds-core.js && node --check web/interface-bonds.js",
     "test:ui": "node tests/browser_smoke.cjs",
     "test:campaign-ui": "node tests/browser_campaign.cjs",
     "test:campaign-client": "node tests/campaign_client.cjs",
@@ -42,6 +42,8 @@
     "test:ligands": "node tests/browser_ligands.cjs",
     "test:helix": "node tests/browser_helix.cjs",
     "test:sasa": "node tests/browser_sasa.cjs",
+    "test:contact": "node tests/browser_contact.cjs",
+    "test:rama": "node tests/browser_rama.cjs",
     "test:hbond_geometry": "node tests/browser_hbond_geometry.cjs",
 
     "test:interface-overview": "node tests/browser_interface_overview.cjs"

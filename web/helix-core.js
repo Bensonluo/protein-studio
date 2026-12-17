@@ -1,28 +1,31 @@
 /* Helices from backbone hydrogen bonds — pure functions, no DOM.
-   Implements the helix part of the DSSP algorithm (Kabsch & Sander 1983,
-   Biopolymers 22:2577-2637) as described for the ChimeraX dssp command:
-     - the amide hydrogen is virtual: 1.01 Å from N along the bisector of the
-       vector opposite the bisector of C-N-CA and the vector opposite the C=O
-       of the previous residue;
+   Follows DSSP 4 (libcif-dssp libdssp/src/dssp.cpp, the reference
+   implementation of Kabsch & Sander 1983, Biopolymers 22:2577-2637), which
+   is the assignment ChimeraX, PyMOL and the RCSB also offer:
+     - the amide hydrogen is virtual: 1.01 Å from N along the C=O direction
+       of the previous residue (assignHydrogen);
      - the hydrogen-bond energy between C=O of residue i and N-H of residue j
-       is the Kabsch-Sander electrostatic expression; a bond exists when it is
-       at or below the energy cutoff of -0.5 kcal/mol;
-     - an n-turn at i means C=O(i) bonds to N-H(i+n), n = 3, 4, 5. Residue k is
-       alpha-helix when both the 3- and 4-turns exist at k-1 and at k-2,
-       3-10-helix when the 3-turns exist there, pi-helix when the 5-turns do
-       (in that order of precedence);
+       is the Kabsch-Sander electrostatic expression, rounded to 3 decimals;
+       a bond exists when C=O of i is one of the two best acceptors of the
+       N-H of j (TestBond) at an energy below -0.5 kcal/mol; only residue
+       pairs within 9 Å in CA distance are compared;
+     - an n-turn starts at i when C=O(i) bonds to N-H(i+n), n = 3, 4, 5.
+       Residues i..i+3 are alpha-helix when 4-turns start at i-1 and i; the
+       3-10 window i..i+2 needs 3-turn starts at i-1 and i and no alpha
+       residue inside; the pi window i..i+4 needs 5-turn starts at i-1 and i
+       and no 3-10 residue inside, so pi replaces alpha
+       (CalculateAlphaHelices, preferPiHelices; DSSP before 2.1.0 preferred
+       alpha);
      - helices shorter than 3 residues are not reported (ChimeraX
        minHelixLen default);
-     - strands follow the bridge and ladder step of the same algorithm: with
-       B(i, j) for a bond from C=O of i to N-H of j, residues x and y form a
-       parallel bridge when B(x, y+1) and B(y+1, x+2), or B(y, x+1) and
-       B(x+1, y+2); an antiparallel bridge when B(x, y) and B(y, x), or
-       B(x, y+2) and B(y, x+2). Residue i lies in a ladder when any of these
-       holds for (i-1, t) with any residue t, i.e. when it or a neighbour
-       makes a bridge. Runs of at least 3 such residues that are not helical
-       are reported as strands (ChimeraX minStrandLen default); bridges are
-       looked for between all chains, never between residues less than three
-       apart in one run.
+     - a bridge joins residues x and y (TestBridge). Parallel: N-H of y
+       bonds to C=O of x+1 and of x-1, or N-H of x bonds to C=O of y+1 and
+       y-1. Antiparallel: x+1 and y-1 bond mutually, or x and y do. A
+       residue lies in a strand when it takes part in any bridge; runs of at
+       least 3 such residues that are not helical are reported as strands
+       (ChimeraX minStrandLen default; DSSP's ladder and bulge merging is
+       not reproduced). Bridges are looked for between all chains, never
+       between residues less than three apart in one run.
    Helix takes precedence over strand. Proline has no amide hydrogen and only
    acts as an acceptor. In the browser the module exposes window.FoldspaceHelix. */
 (function (root, factory) {
@@ -31,7 +34,7 @@
   else root.FoldspaceHelix = lib;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const ENERGY_CUTOFF = -0.5, MIN_HELIX_LENGTH = 3, MIN_STRAND_LENGTH = 3, N_H = 1.01, MAX_STRAND_RESIDUES = 3000, MAX_PARTNERS = 3;
+  const ENERGY_CUTOFF = -0.5, MIN_HELIX_LENGTH = 3, MIN_STRAND_LENGTH = 3, N_H = 1.01, MAX_STRAND_RESIDUES = 3000, MAX_BOND_RESIDUES = 3000, CA_DISTANCE = 9, MAX_PARTNERS = 3;
   const TYPES = {H: 'alpha', G: '3-10', I: 'pi'};
   const LABELS = {alpha: 'α-螺旋', '3-10': '3₁₀-螺旋', pi: 'π-螺旋', strand: 'β-折叠'};
   const AMINO = new Set(['ALA','ARG','ASN','ASP','CYS','GLN','GLU','GLY','HIS','ILE','LEU','LYS','MET','PHE','PRO','SER','THR','TRP','TYR','VAL']);
@@ -92,14 +95,13 @@
     return runs.filter(run => run.length > 1);
   }
 
-  // Virtual amide hydrogen of a residue; null for proline or when the
-  // residue's own CA / C or the previous residue's C / O are missing.
+  // Virtual amide hydrogen of a residue (DSSP 4 assignHydrogen): 1.01 Å from
+  // N along the C=O direction of the previous residue; null for proline or
+  // when the previous residue's C / O are missing.
   function hydrogen(residue, previous) {
-    const {N, CA, C} = residue.atoms, pc = previous?.atoms;
-    if (!N || !CA || !C || !pc?.C || !pc?.O || residue.resn === 'PRO') return null;
-    const oppositeBisector = unit(sub(N, C).map((value, k) => value + unit(sub(N, CA))[k]));
-    const oppositeCarbonyl = unit(sub(pc.C, pc.O));
-    const direction = oppositeBisector && oppositeCarbonyl ? unit(oppositeBisector.map((value, k) => value + oppositeCarbonyl[k])) : null;
+    const {N, CA} = residue.atoms, pc = previous?.atoms;
+    if (!N || !CA || !pc?.C || !pc?.O || residue.resn === 'PRO') return null;
+    const direction = unit(sub(pc.C, pc.O));
     return direction ? N.map((value, k) => value + N_H * direction[k]) : null;
   }
 
@@ -113,15 +115,56 @@
     return 0.42 * 0.20 * 332 * (1 / norm(sub(N, O)) + 1 / norm(sub(C, hyd)) - 1 / norm(sub(O, hyd)) - 1 / norm(sub(N, C)));
   }
 
+  // DSSP bond predicate of one run: bonded(i, j) when C=O of i is one of the
+  // two best acceptors of the N-H of j (TestBond) at an energy below the
+  // cutoff. Only residue pairs within 9 Å in CA distance are compared
+  // (kMinimalCADistance); a non-adjacent pair is ranked in both directions,
+  // an adjacent one only as N-H of j to C=O of j-1. Runs too long for the
+  // all-pairs comparison rank the i to i+n pairs of the n-turns only.
+  function bondMap(residues) {
+    const size = residues.length, hyd = residues.map((residue, k) => hydrogen(residue, residues[k - 1]));
+    const best = residues.map(() => [{energy: Infinity, other: -1}, {energy: Infinity, other: -1}]);
+    const consider = (i, j) => {
+      const value = energy(residues[i], residues[j], hyd[j]);
+      if (!Number.isFinite(value)) return;
+      const rounded = Math.round(value * 1000) / 1000, rank = best[j];
+      if (rounded >= rank[1].energy) return;
+      rank[1] = rounded < rank[0].energy ? rank[0] : {energy: rounded, other: i};
+      if (rounded < rank[0].energy) rank[0] = {energy: rounded, other: i};
+    };
+    if (size <= MAX_BOND_RESIDUES) {
+      for (let i = 0; i < size - 1; i++) for (let j = i + 1; j < size; j++) {
+        const a = residues[i].atoms.CA, b = residues[j].atoms.CA;
+        if (a && b && norm(sub(a, b)) <= CA_DISTANCE) {
+          consider(j, i); // N-H of j+1 to C=O of j is ranked too and takes a slot
+          if (j - i > 2) consider(i, j);
+        }
+      }
+    } else for (let i = 0; i < size; i++) for (const n of [3, 4, 5]) if (i + n < size) consider(i, i + n);
+    return (i, j) => {
+      if (i < 0 || i >= size || j < 0 || j >= size) return false;
+      const rank = best[j], cut = value => value.other === i && value.energy < ENERGY_CUTOFF;
+      return cut(rank[0]) || cut(rank[1]);
+    };
+  }
+
   // Helix code per residue of one run: H, G, I or '' (see the header).
   function helixCodes(residues) {
-    const hyd = residues.map((residue, i) => hydrogen(residue, residues[i - 1]));
-    const bonded = (i, j) => i >= 0 && j < residues.length && energy(residues[i], residues[j], hyd[j]) <= ENERGY_CUTOFF;
-    const turn = (i, n) => i >= 0 && i + n < residues.length && bonded(i, i + n);
-    return residues.map((_, k) => {
-      const t = n => turn(k - 1, n) && turn(k - 2, n);
-      return t(4) ? 'H' : t(3) ? 'G' : t(5) ? 'I' : '';
+    const bonded = bondMap(residues);
+    // An n-turn starts at i when C=O of i bonds to N-H of i+n.
+    const start = (n, i) => bonded(i, i + n);
+    // Marks i..i+width-1 when turns start at i and i-1 and no residue of that
+    // window holds `blocked`; the first qualifying i (lowest) wins.
+    const fill = (codes, n, width, blocked, tag) => codes.map((code, k) => {
+      if (code) return code;
+      for (let i = Math.max(0, k - width + 1); i <= k; i++) {
+        if (start(n, i) && start(n, i - 1) && codes.slice(i, i + width).every(inner => inner !== blocked)) return tag;
+      }
+      return code;
     });
+    const alpha = fill(residues.map(() => ''), 4, 4, 'H', 'H');
+    const mixed = fill(alpha, 3, 3, 'H', 'G');
+    return fill(mixed, 5, 5, 'G', 'I');
   }
 
   // Ladder membership per residue, over all runs at once: `between` is the
@@ -131,12 +174,10 @@
     const size = all.length;
     const bond = (i, j) => i >= 0 && j >= 0 && i < size && j < size && between(i, j);
     const mutual = (i, j) => bond(i, j) && bond(j, i);
-    const parallel = (x, y) => (bond(x, y + 1) && bond(y + 1, x + 2)) || (bond(y, x + 1) && bond(x + 1, y + 2));
-    const antiparallel = (x, y) => mutual(x + 1, y + 1) || (bond(x, y + 2) && bond(y, x + 2));
+    const parallel = (x, y) => (bond(y, x + 1) && bond(x - 1, y)) || (bond(x, y + 1) && bond(y - 1, x));
+    const antiparallel = (x, y) => mutual(x + 1, y - 1) || mutual(x, y);
     return all.map((_, i) => {
-      const x = previous[i];
-      if (x < 0) return false;
-      for (let t = 0; t < size; t++) if (parallel(x, t) || antiparallel(x, t)) return true;
+      for (let t = 0; t < size; t++) if (parallel(i, t) || antiparallel(i, t)) return true;
       return false;
     });
   }
@@ -146,8 +187,14 @@
   // '' for none.
   function bridgeKind(i, t, bond) {
     const mutual = (a, b) => bond(a, b) && bond(b, a);
-    if (mutual(i, t) || (bond(i - 1, t + 1) && bond(t - 1, i + 1))) return 'antiparallel';
-    if ((bond(i, t) && bond(t, i + 2)) || (bond(t - 1, i + 1) && bond(i + 1, t))) return 'parallel';
+    const type = (x, y) => {
+      if ((bond(y, x + 1) && bond(x - 1, y)) || (bond(x, y + 1) && bond(y - 1, x))) return 'parallel';
+      return mutual(x + 1, y - 1) || mutual(x, y) ? 'antiparallel' : '';
+    };
+    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) {
+      const kind = type(i + dx, t + dy);
+      if (kind) return kind;
+    }
     return '';
   }
 
@@ -163,14 +210,57 @@
     return found.filter(span => span.end - span.start + 1 >= min);
   }
 
+  // Secondary structure annotated in the structure file itself, for comparison
+  // with the computed segments. PDB: HELIX and SHEET records on the wwPDB 3.3
+  // columns. mmCIF: the _struct_conf (helix types HELX*) and
+  // _struct_sheet_range loops, read on the author chain and numbering
+  // (_auth_), the numbering of the computed segments. Insertion codes and
+  // ranges that change chain are not kept.
+  function parseAnnotations(text) {
+    if (/(^|\n)data_/.test(text || '') && /_atom_site\./.test(text || '')) return cifAnnotations(String(text || '').split('\n'));
+    const rows = String(text || '').split('\n');
+    const number = (line, from, width) => { const value = parseInt(line.substr(from, width), 10); return Number.isInteger(value) ? value : null; };
+    const found = [];
+    for (const line of rows) {
+      if (line.startsWith('HELIX')) found.push({type: 'helix', chain: (line[19] || ' ').trim(), from: number(line, 21, 4), to: number(line, 33, 4)});
+      else if (line.startsWith('SHEET')) found.push({type: 'strand', chain: (line[21] || ' ').trim(), from: number(line, 22, 4), to: number(line, 33, 4)});
+    }
+    return found.filter(row => row.chain && row.from !== null && row.to !== null);
+  }
+
+  // Helix and strand ranges of an mmCIF file, in file order.
+  function cifAnnotations(rows) {
+    const found = [];
+    for (const [prefix, type] of [['_struct_conf.', 'helix'], ['_struct_sheet_range.', 'strand']]) {
+      let i = 0;
+      while (i < rows.length) {
+        if (rows[i].trim() !== 'loop_') { i++; continue; }
+        const tags = [];
+        let j = i + 1;
+        while (j < rows.length && rows[j].trim().startsWith('_')) tags.push(rows[j++].trim());
+        i = j;
+        if (tags[0] !== prefix + (type === 'helix' ? 'conf_type_id' : 'sheet_id')) continue;
+        const col = name => tags.indexOf(prefix + name), kind = col('conf_type_id');
+        const pick = (tk, a, b) => (col(a) >= 0 ? tk[col(a)] : tk[col(b)]).replace(/^["']|["']$/g, '');
+        while (j < rows.length && rows[j].trim() && !rows[j].trim().startsWith('#')) {
+          const tk = rows[j++].trim().split(/\s+/);
+          if (kind >= 0 && !tk[kind].startsWith('HELX')) continue;
+          const from = parseInt(pick(tk, 'beg_auth_seq_id', 'beg_label_seq_id'), 10), to = parseInt(pick(tk, 'end_auth_seq_id', 'end_label_seq_id'), 10);
+          if (Number.isInteger(from) && Number.isInteger(to)) found.push({type, chain: pick(tk, 'beg_auth_asym_id', 'beg_label_asym_id'), from, to});
+        }
+      }
+    }
+    return found;
+  }
+
   function compute(backbone) {
     const runs = backbone || [];
     const all = [], previous = [], owner = [], offset = [];
     runs.forEach((run, r) => run.forEach((residue, k) => {
       previous.push(k ? all.length - 1 : -1); owner.push(r); offset.push(k); all.push(residue);
     }));
-    const hyd = all.map((residue, i) => hydrogen(residue, previous[i] < 0 ? undefined : all[previous[i]]));
-    const between = (i, j) => (owner[i] !== owner[j] || Math.abs(offset[i] - offset[j]) > 2) && hyd[j] !== null && energy(all[i], all[j], hyd[j]) <= ENERGY_CUTOFF;
+    const bonds = runs.map(bondMap);
+    const between = (i, j) => owner[i] === owner[j] && Math.abs(offset[i] - offset[j]) > 2 && bonds[owner[i]](offset[i], offset[j]);
     const flags = all.length <= MAX_STRAND_RESIDUES ? ladderFlags(all, previous, between) : all.map(() => false);
     const codes = runs.map(helixCodes);
     const spans = runs.map((run, r) => stretches(run, flags.filter((_, i) => owner[i] === r), codes[r], MIN_STRAND_LENGTH));
@@ -213,10 +303,14 @@
         from: residues[span.start].resi, to: residues[span.end].resi, length: span.end - span.start + 1,
         residues: residues.slice(span.start, span.end + 1).map(residue => residue.resi)
       })).concat(strandRows[r]).sort((a, b) => a.from - b.from);
-      return {chain: residues[0].chain, residues: residues.length, helical: rows.filter(row => row.type !== 'strand').reduce((sum, row) => sum + row.length, 0),
+      // One row per backbone residue with the DSSP letter: H, G, I, E, or '-'.
+      const letters = [...codes[r]];
+      rows.filter(row => row.type === 'strand').forEach(row => row.residues.forEach(resi => { letters[residues.findIndex(residue => residue.resi === resi)] = 'E'; }));
+      return {table: residues.map((residue, k) => [residues[0].chain, residue.resi, residue.resn, letters[k] || '-']),
+        chain: residues[0].chain, residues: residues.length, helical: rows.filter(row => row.type !== 'strand').reduce((sum, row) => sum + row.length, 0),
         rows, codes: codes[r].join('')};
     });
     return result;
   }
-  return {ENERGY_CUTOFF, MIN_HELIX_LENGTH, MIN_STRAND_LENGTH, N_H, TYPES, LABELS, parseBackbone, hydrogen, energy, compute};
+  return {parseAnnotations, ENERGY_CUTOFF, MIN_HELIX_LENGTH, MIN_STRAND_LENGTH, N_H, TYPES, LABELS, parseBackbone, hydrogen, energy, compute};
 });

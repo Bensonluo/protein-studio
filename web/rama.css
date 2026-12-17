@@ -1,0 +1,36 @@
+/* Backbone-conformation card (web/rama.js). Reuses the .ib-* primitives. */
+.rama-card{display:flex;flex-direction:column;gap:12px}
+.rama-card .panel-heading{margin:0}
+.rama-card .ib-stats dl{grid-template-columns:repeat(3,minmax(0,150px))}
+.rm-plots{display:flex;flex-wrap:wrap;gap:12px}
+.rm-plot{margin:0;display:flex;flex-direction:column;gap:4px}
+.rm-svg{border:1px solid var(--line);background:#fff;max-width:100%;height:auto;cursor:pointer}
+.rm-svg circle,.rm-svg rect{cursor:pointer}
+.rm-svg circle[data-class="favored"]{opacity:.55}
+.rm-svg circle[data-class="allowed"]{fill:#f08c00;stroke:#fff;stroke-width:1}
+.rm-svg rect[data-class="outlier"]{fill:#e03131;stroke:#fff;stroke-width:1}
+.rm-axes text{font-size:10px;fill:var(--muted)}
+.rm-plot figcaption{font-size:12px;color:var(--muted)}
+.rm-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted)}
+.rm-legend span{display:inline-flex;align-items:center;gap:6px}
+.rm-swatch{width:10px;height:10px;border-radius:50%}
+.rm-favored{background:#adb5bd}
+.rm-allowed{background:#f08c00}
+.rm-outlier{background:#e03131;border-radius:2px}
+.rm-outliers{overflow-x:auto}
+.rm-outliers table{border-collapse:collapse;font-size:12px}
+.rm-outliers th,.rm-outliers td{padding:4px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rm-outliers th:first-child,.rm-outliers td:first-child,.rm-outliers th:nth-child(2),.rm-outliers td:nth-child(2){text-align:left}
+.rm-outliers th{font-weight:500;color:var(--muted)}
+#rama-omega table{margin-top:8px}
+#rama-omega caption{text-align:left;font-size:12px;color:var(--muted);padding-bottom:4px}
+#rama-omega td:nth-child(3){white-space:normal;text-align:left}
+.rm-outliers tbody tr{cursor:pointer}
+#rama-cablam{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+#rama-cablam h4{margin:0;font-size:13px;font-weight:600}
+#rama-cablam .ib-stats dl{grid-template-columns:repeat(3,minmax(0,150px))}
+#rama-cablam #rama-ca .ib-stats dl{grid-template-columns:repeat(2,minmax(0,150px))}
+#rama-cablam tr[data-class="ca-outlier"] td:nth-child(8){font-weight:600}
+#rama-cablam p{margin:0}
+#rama-cablam table{margin-top:4px}
+#rama-cablam caption{text-align:left;font-size:12px;color:var(--muted);padding-bottom:4px;white-space:normal}

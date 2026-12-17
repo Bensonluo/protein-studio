@@ -20,9 +20,16 @@
     return response.text();
   }
   // One flat list for the whole structure, in chain order.
-  function summarize(chains) {
+  const MAX_EXPORT = 50000; // residues in the per-residue export
+  // `file` marks a segment that overlaps a HELIX (helices) or SHEET (strands)
+  // record of the same chain in the structure file.
+  function summarize(chains, annotations) {
     const rows = chains.flatMap(chain => chain.rows);
-    return {rows: rows.slice(0, MAX_ROWS), total: rows.length, truncated: rows.length > MAX_ROWS,
+    const kind = row => (row.type === 'strand' ? 'strand' : 'helix');
+    const overlaps = (row, note) => kind(row) === note.type && row.chain === note.chain && note.from <= row.to && row.from <= note.to;
+    if (annotations) rows.forEach(row => { row.file = annotations.some(note => overlaps(row, note)); });
+    const matched = (annotations || []).filter(note => rows.some(row => row.file && overlaps(row, note))).length;
+    return {rows: rows.slice(0, MAX_ROWS), total: rows.length, truncated: rows.length > MAX_ROWS, annotations, matched,
       residues: chains.reduce((sum, chain) => sum + chain.residues, 0)};
   }
   function eligible(job) {
@@ -38,7 +45,8 @@
       const text = await fetchText(url);
       const backbone = window.FoldspaceHelix.parseBackbone(text, sniffFormat(text));
       if (!backbone.length) throw new Error('结构文件中没有可分析的蛋白质主链（需要标准氨基酸的 N、CA、C 原子）。');
-      cache.set(url, {status: 'done', result: summarize(window.FoldspaceHelix.compute(backbone))});
+      const chains = window.FoldspaceHelix.compute(backbone);
+      cache.set(url, {status: 'done', result: summarize(chains, window.FoldspaceHelix.parseAnnotations(text)), table: chains.flatMap(chain => chain.table).slice(0, MAX_EXPORT)});
     } catch (error) {
       cache.set(url, {status: 'error', message: error?.message || '二级结构识别失败'});
     }
@@ -48,21 +56,27 @@
   const heading = () => `<div class="panel-heading"><h3>${icon('target')}二级结构</h3><span class="subtle">主链氢键 · DSSP 规则</span></div>`;
   function noteHtml(result) {
     const extra = result.truncated ? `片段超过 ${MAX_ROWS} 个（共 ${result.total} 个），只列出前 ${MAX_ROWS} 个。` : '';
-    return `<p class="ib-note">按 Kabsch & Sander 的 DSSP 规则，从主链 C=O···H-N 氢键（静电能 ≤ −0.5 kcal/mol，酰胺氢为虚拟放置）识别。第 k 个残基在 k−1 和 k−2 处都有 i→i+4 氢键时为 α-螺旋，都有 i→i+3 时为 3₁₀-螺旋，都有 i→i+5 时为 π-螺旋，按此优先级。β-折叠来自桥连：残基本身或相邻残基与另一段主链形成平行或反平行桥并连成梯，取其中非螺旋、至少 3 个残基的连续片段；链间桥连同样计入。转角在这里不标注，片段两端的判断对坐标和氢键阈值敏感，端点可能与 DSSP 或文件自带的注释相差数个残基，孤立的单个桥连不构成折叠。“按类型着色”把列出的片段按类型着色（α-螺旋红、3₁₀-螺旋紫、π-螺旋青、β-折叠琥珀），表面对象下不可用，不在片段里的残基保持原有配色。脯氨酸没有酰胺氢，只作受体。${extra}</p>`;
+    return `<p class="ib-note">按 Kabsch & Sander 的 DSSP 规则，从主链 C=O···H-N 氢键（静电能 ≤ −0.5 kcal/mol，酰胺氢为虚拟放置）识别。氢键只在其为供体最优的两个受体之一时计入（DSSP 4 口径）。i−1 和 i 都有 i→i+4 氢键时 i..i+3 为 α-螺旋；3₁₀-螺旋与 π-螺旋按同一窗口规则补在空位上，π-螺旋优先于 α-螺旋。β-折叠来自桥连：残基本身或相邻残基与另一段主链形成平行或反平行桥并连成梯，取其中非螺旋、至少 3 个残基的连续片段；链间桥连同样计入。转角在这里不标注，「导出每残基二级结构」给出每个主链残基的字母（H、G、I、E，其余为 -，最多 5 万个残基），片段两端的判断对坐标和氢键阈值敏感，端点可能与 DSSP 或文件自带的注释相差数个残基，孤立的单个桥连不构成折叠。“按类型着色”把列出的片段按类型着色（α-螺旋红、3₁₀-螺旋紫、π-螺旋青、β-折叠琥珀），表面对象下不可用，不在片段里的残基保持原有配色。脯氨酸没有酰胺氢，只作受体。${extra}${compareText(result)}</p>`;
   }
   const partnerText = row => (row.partners || []).length
     ? row.partners.map(partner => `${partner.chain} ${partner.from}–${partner.to} ${partner.parallel ? '平行' : '反平行'}`).join(' · ') : (row.type === 'strand' ? '孤立' : '—');
   function rowHtml(row, index) {
     const isActive = active.url === currentUrl() && active.index === index;
-    return `<tr data-helix="${index}" tabindex="0"${isActive ? ' aria-current="true"' : ''} title="在 3D 视图中高亮这个片段"><th scope="row"><i class="hx-type" style="background:${COLORS[row.type]}"></i>${escapeHTML(row.label)}</th><td>${escapeHTML(row.chain)}</td><td>${escapeHTML(String(row.from))}–${escapeHTML(String(row.to))}</td><td><b>${row.length}</b></td><td>${escapeHTML(partnerText(row))}</td></tr>`;
+    return `<tr data-helix="${index}" tabindex="0"${isActive ? ' aria-current="true"' : ''} title="在 3D 视图中高亮这个片段"><th scope="row"><i class="hx-type" style="background:${COLORS[row.type]}"></i>${escapeHTML(row.label)}</th><td>${escapeHTML(row.chain)}</td><td>${escapeHTML(String(row.from))}–${escapeHTML(String(row.to))}</td><td><b>${row.length}</b></td><td>${escapeHTML(partnerText(row))}</td><td>${row.file ? (row.type === 'strand' ? 'SHEET' : 'HELIX') : '无'}</td></tr>`;
+  }
+  const counts = list => ['helix', 'strand'].map(kind => `${list.filter(note => note.type === kind).length} 条 ${kind === 'helix' ? 'HELIX' : 'SHEET'}`).join('、');
+  // Comparison with the HELIX and SHEET records of the file (wwPDB format).
+  function compareText(result) {
+    if (!result.annotations.length) return ' 文件没有 HELIX 或 SHEET 记录，无法对照。';
+    return ` 「文件注释」列出与识别片段重叠（同一链）的记录：文件自带 ${counts(result.annotations)} 记录，其中 ${result.matched} 条有重叠的识别片段。`;
   }
   function tableHtml(result) {
     if (!result.rows.length) return '<p class="ib-note" role="status">没有检测到二级结构片段：所有链的主链氢键都不构成连续 3 个残基以上的螺旋或折叠片段。</p>';
-    return `<div class="ib-wrap"><table id="helix-matrix" aria-label="螺旋片段"><thead><tr><th scope="col">类型</th><th scope="col">链</th><th scope="col">残基范围</th><th scope="col">残基数</th><th scope="col">配对链段</th></tr></thead><tbody>${result.rows.map(rowHtml).join('')}</tbody></table></div>`;
+    return `<div class="ib-wrap"><table id="helix-matrix" aria-label="螺旋片段"><thead><tr><th scope="col">类型</th><th scope="col">链</th><th scope="col">残基范围</th><th scope="col">残基数</th><th scope="col">配对链段</th><th scope="col">文件注释</th></tr></thead><tbody>${result.rows.map(rowHtml).join('')}</tbody></table></div>`;
   }
   function toolsHtml() {
     const url = currentUrl(), on = painted.has(url);
-    return `<div class="ib-tools"><button type="button" class="text-button" id="helix-paint" aria-pressed="${on}">${on ? '恢复原着色' : '按类型着色'}</button><button type="button" class="text-button" id="helix-clear">清除高亮</button></div>`;
+    return `<div class="ib-tools"><button type="button" class="text-button" id="helix-paint" aria-pressed="${on}">${on ? '恢复原着色' : '按类型着色'}</button><button type="button" class="text-button" id="helix-clear">清除高亮</button><button type="button" class="text-button" id="helix-export">导出每残基二级结构</button></div>`;
   }
   function render(job) {
     if (!eligible(job)) return '';
@@ -128,6 +142,13 @@
       document.querySelector('#helix-paint').textContent = painted.has(url) ? '恢复原着色' : '按类型着色';
     });
     document.querySelector('#helix-clear')?.addEventListener('click', () => { setActive(null); syncRows(); });
+    document.querySelector('#helix-export')?.addEventListener('click', () => {
+      const entry = cache.get(currentUrl());
+      if (entry?.status !== 'done') return;
+      const rows = [['chain', 'resi', 'resn', 'ss'], ...entry.table];
+      downloadBlob(new Blob(['\ufeff' + rows.map(row => row.join(',')).join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'}),
+        `${(state.job?.name || 'protein').replace(/[^\w.-]+/g, '-')}-secondary-structure.csv`);
+    });
     document.querySelectorAll('#helix-matrix tbody tr[data-helix]').forEach(tr => {
       tr.addEventListener('click', () => pick(+tr.dataset.helix));
       tr.addEventListener('keydown', event => {

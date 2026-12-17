@@ -3,7 +3,7 @@
    color only marks them in the 3D viewer. */
 .sasa-card{display:flex;flex-direction:column;gap:12px}
 .sasa-card .panel-heading{margin:0}
-.sasa-card .ib-stats dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sasa-card .ib-stats dl{grid-template-columns:repeat(4,minmax(0,1fr))}
 #sasa-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
 #sasa-matrix th,#sasa-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 #sasa-matrix th:first-child,#sasa-matrix thead th{text-align:left}

@@ -20,6 +20,24 @@
       "databaseVersion": null
     },
     {
+      "file": "1UBQ.cif",
+      "sourceUrl": "https://www.ebi.ac.uk/pdbe/entry-files/download/1ubq.cif",
+      "retrievedAt": "2026-12-18",
+      "sha256": "056f98710cb2b36f633c45e41902a02eb446e82871da21ff2dd44f74a56ca0f6",
+      "bytes": 103220,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
+      "file": "1CRN.cif",
+      "sourceUrl": "https://www.ebi.ac.uk/pdbe/entry-files/download/1crn.cif",
+      "retrievedAt": "2026-12-18",
+      "sha256": "23787562c427d7c1abe5420e86d5f1d0a6c7007dec1e8ce85645a6d69c32e8ba",
+      "bytes": 69506,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
       "file": "P0CG47_metadata.json",
       "sourceUrl": "https://alphafold.ebi.ac.uk/api/prediction/P0CG47",
       "retrievedAt": "2026-10-23",
