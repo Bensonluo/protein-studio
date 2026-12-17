@@ -1,0 +1,8 @@
+/* Same-sequence chain superposition card (web/chain-fit.js). Reuses the
+   .ib-* primitives; the RMSD stays in the text ink. */
+.chain-fit-card{display:flex;flex-direction:column;gap:12px}
+.chain-fit-card .panel-heading{margin:0}
+#chain-fit-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#chain-fit-matrix th,#chain-fit-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+#chain-fit-matrix thead th{font-weight:500;color:var(--muted)}
+#chain-fit-matrix td:nth-child(2),#chain-fit-matrix th:nth-child(2),#chain-fit-matrix td:last-child,#chain-fit-matrix th:last-child{text-align:right}

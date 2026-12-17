@@ -1,0 +1,18 @@
+/* Interface overview card (web/interface-overview.js). Reuses the .ib-* and
+   .ia-* primitives. Network: node colour is categorical identity and every
+   node is also named in text ink; edge labels are selective (interfaces only). */
+.interface-overview-card{display:flex;flex-direction:column;gap:12px}
+.interface-overview-card .panel-heading{margin:0}
+.io-body{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.io-network{width:220px;height:220px;background:#fff;border:1px solid var(--line);border-radius:10px}
+.io-edge{stroke:#8fa39a}
+.io-edge-label{font-size:11px;fill:#1f2a26;font-variant-numeric:tabular-nums}
+.io-node-label{font-size:11px;font-weight:600;fill:#1f2a26}
+#interface-overview-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#interface-overview-matrix th,#interface-overview-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#interface-overview-matrix th:first-child{text-align:left}
+#interface-overview-matrix thead th{font-weight:500;color:var(--muted)}
+#interface-overview-matrix tbody tr[data-edge]{cursor:pointer}
+#interface-overview-matrix tbody tr[data-edge]:hover,#interface-overview-matrix tbody tr[data-edge]:focus-visible{background:#f3f6f4;outline:none}
+#interface-overview-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
+@media (max-width:900px){.io-body{grid-template-columns:minmax(0,1fr)}}

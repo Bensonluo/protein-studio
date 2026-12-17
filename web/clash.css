@@ -1,0 +1,11 @@
+/* Steric clash card (web/clash.js). Reuses the .ib-* primitives; the
+   overlap number stays in the text ink, the red belongs to the 3D highlight. */
+.clash-card{display:flex;flex-direction:column;gap:12px}
+.clash-card .panel-heading{margin:0}
+#clash-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#clash-matrix th,#clash-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+#clash-matrix thead th{font-weight:500;color:var(--muted)}
+#clash-matrix td:last-child,#clash-matrix th:last-child,#clash-matrix td:nth-child(3),#clash-matrix th:nth-child(3){text-align:right}
+#clash-matrix tbody tr[data-clash]{cursor:pointer}
+#clash-matrix tbody tr[data-clash]:hover,#clash-matrix tbody tr[data-clash]:focus-visible{background:#f3f6f4;outline:none}
+#clash-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}

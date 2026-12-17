@@ -1,0 +1,14 @@
+/* Chain size and shape card (web/chain-shape.js). Reuses the .ib-*
+   primitives. The ratio bar is one neutral fill; the sphere mark is a
+   reference line. Values always sit in the text ink. */
+.chain-shape-card{display:flex;flex-direction:column;gap:12px}
+.chain-shape-card .panel-heading{margin:0}
+#chain-shape-matrix{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+#chain-shape-matrix th,#chain-shape-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#chain-shape-matrix th:first-child,#chain-shape-matrix thead th{text-align:left}
+#chain-shape-matrix thead th{font-weight:500;color:var(--muted)}
+#chain-shape-matrix .cs-total th,#chain-shape-matrix .cs-total td{font-weight:600;border-top:2px solid var(--line)}
+#chain-shape-matrix .cs-total th,#chain-shape-matrix .cs-total td b{color:var(--text)}
+.cs-bar{position:relative;display:inline-block;vertical-align:middle;width:88px;height:6px;margin-left:8px;border-radius:3px;background:#e3e8e6}
+.cs-bar i{display:block;height:100%;border-radius:3px;background:#257de0}
+.cs-bar em{position:absolute;top:-3px;width:0;height:12px;border-left:1px dashed #3b4340}

@@ -111,5 +111,7 @@
       });
     });
   }
-  window.InterfaceArea = {render, bind, redraw};
+  // The overview card computes every interface analysis at once and hands the results to this card.
+  const seed = (url, result) => cache.set(url, {status: 'done', result});
+  window.InterfaceArea = {render, bind, redraw, seed};
 })();
