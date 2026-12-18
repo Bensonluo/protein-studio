@@ -20,6 +20,33 @@
       "databaseVersion": null
     },
     {
+      "file": "1L90.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1L90.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "8536c5f93b2044708ad5b2bd73edf3482f2a076506ab041ee4631f12ebdcdf64",
+      "bytes": 147987,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
+      "file": "181L.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/181L.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "77018feaaa65bb22dea47c784e8c059b0ccc09cd6dc7442b79cce83f3170985f",
+      "bytes": 149121,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
+      "file": "1STP.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1STP.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "6fbb3d5c324e717fe7284703426e74ea58191431720daab1b2faa0bbb6430f30",
+      "bytes": 117855,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
       "file": "1UBQ.cif",
       "sourceUrl": "https://www.ebi.ac.uk/pdbe/entry-files/download/1ubq.cif",
       "retrievedAt": "2026-12-18",
@@ -34,6 +61,24 @@
       "retrievedAt": "2026-12-18",
       "sha256": "23787562c427d7c1abe5420e86d5f1d0a6c7007dec1e8ce85645a6d69c32e8ba",
       "bytes": 69506,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
+      "file": "1JLA.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1JLA.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "6494f15adbc24337ee26396442fe10dd07abb5da06a4e5431aeefcd560143d05",
+      "bytes": 703890,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
+      "file": "1QF1.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1QF1.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "4077e62e24df379920c010ce37e5b67106baf5249e86aaa6eef2fb6c6a7f487a",
+      "bytes": 267948,
       "type": "experimental_structure",
       "databaseVersion": null
     },
@@ -63,6 +108,51 @@
       "bytes": 129732,
       "type": "historical_prediction_or_metadata",
       "databaseVersion": 6
+    },
+    {
+      "file": "P0DP23_pae.json",
+      "sourceUrl": "https://alphafold.ebi.ac.uk/files/AF-P0DP23-F1-predicted_aligned_error_v6.json",
+      "retrievedAt": "2026-12-18",
+      "sha256": "44c3f6c438ee29fe9d6c7da72e916904f3103c5471aae93747a586f7d1b49652",
+      "bytes": 57011,
+      "type": "historical_prediction_or_metadata",
+      "databaseVersion": 6
+    },
+    {
+      "file": "1ZAA.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1ZAA.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "a017f39f9cea8bb9c9ac4bfa9bb043f9f8a23e324fe1d470274015833eb73f7f",
+      "bytes": 142398,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
+      "file": "1PPB.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1PPB.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "e2eb7354d5226b7f6339dfe99af4dc26cf30d4b886cb9b699b2e06fef82a1a86",
+      "bytes": 281637,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
+      "file": "1Y26.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1Y26.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "03f58169ed96e29d0d03e5f947ba432d5a3092084369e1cf1d93b3b1efa79b22",
+      "bytes": 176499,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
+      "file": "1YME.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1YME.pdb",
+      "retrievedAt": "2026-12-18",
+      "sha256": "19f13521a39df80e64361bf9fe3b23968118b950c4ddc78b5340dbe4fcf6a703",
+      "bytes": 248265,
+      "type": "experimental_structure",
+      "databaseVersion": null
     }
   ]
 }

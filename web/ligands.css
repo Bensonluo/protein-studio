@@ -11,3 +11,32 @@
 #ligand-matrix tbody tr[data-ligand]{cursor:pointer}
 #ligand-matrix tbody tr[data-ligand]:hover,#ligand-matrix tbody tr[data-ligand]:focus-visible{background:#f3f6f4;outline:none}
 #ligand-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
+
+#ligand-matrix td[data-polar]{white-space:normal;min-width:350px}
+#ligand-matrix td[data-hydrophobic]{white-space:normal;min-width:120px}
+#ligand-matrix td[data-stacking]{white-space:normal;min-width:110px}
+#ligand-matrix td[data-cation]{white-space:normal}
+#ligand-matrix [data-contact]{display:inline-block;margin:0 10px 3px 0;white-space:nowrap;font-variant-numeric:tabular-nums}
+#ligand-matrix [data-contact] i{font-style:normal;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 3px;margin-left:3px;color:var(--muted)}
+/* 2D interaction picture of the highlighted ligand (LigPlot+ / PoseView conventions) */
+.ligand-plot{margin:0;max-width:420px;flex:none}
+.ligand-plot[hidden]{display:none}
+.ligand-plot svg{display:block;width:100%;height:auto;background:var(--white);border:1px solid var(--line);border-radius:10px}
+.ligand-plot figcaption{font-size:11px;color:var(--muted);margin-top:4px}
+#ligand-plot-download{align-self:flex-end;font-size:11px}
+.lp-bond{stroke:var(--ink);stroke-width:1.6;stroke-linecap:round}
+.lp-atom{fill:var(--white)}
+.lp-letter{font-size:9px;font-weight:600;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.lp-link{fill:none;stroke:var(--teal);stroke-width:1.3;stroke-dasharray:4 3}
+.lp-hit{fill:none;stroke:#000;stroke-opacity:0;stroke-width:12;pointer-events:stroke;cursor:pointer}
+.lp-hit:focus-visible{outline:none}
+.lp-hit+.lp-link{pointer-events:none}
+.lp-hit:focus-visible+.lp-link{stroke-width:2.6}
+.lp-hit[aria-current]+.lp-link{stroke-width:2}
+.lp-covalent{stroke:var(--ink);stroke-dasharray:none;stroke-width:2}
+.lp-hydro{fill:none;stroke:#d9822b;stroke-width:1.2}
+.lp-residue{font-size:11px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--white);stroke-width:3px}
+.lp-residue{cursor:pointer}
+.lp-residue:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:4px}
+.lp-residue[aria-current]{text-decoration:underline;text-decoration-color:var(--teal);text-underline-offset:3px}
+.lp-kind{font-size:10px;font-weight:400;fill:var(--muted)}

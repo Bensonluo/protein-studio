@@ -1,0 +1,12 @@
+/* Rigid-unit card (web/domains.js). Reuses the .ib-* primitives. */
+.domains-card{display:flex;flex-direction:column;gap:12px}
+.domains-card .panel-heading{margin:0;flex-wrap:wrap;gap:6px 10px}
+.domains-card .ib-stats dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dm-wrap{overflow-x:auto}
+#domains-list{border-collapse:collapse;font-size:12px;min-width:100%}
+#domains-list th{font-weight:400;color:var(--muted);text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+#domains-list td{padding:7px 14px 7px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:top}
+#domains-list td.dm-swatch{width:14px;padding-right:8px}
+#domains-list .dm-dot{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px}
+#domains-list tr[data-small] td{color:var(--muted)}
+#domains-cutoff{font:inherit;font-size:12px;padding:1px 4px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit}

@@ -1,0 +1,13 @@
+/* Enclosed-cavity card (web/cavity.js). Reuses the .ib-* primitives. */
+.cavity-card{display:flex;flex-direction:column;gap:12px}
+.cavity-card .panel-heading{margin:0}
+.cavity-card .ib-stats dl{grid-template-columns:repeat(4,minmax(0,1fr))}
+.cav-wrap{overflow-x:auto}
+#cavity-list{border-collapse:collapse;font-size:12px;min-width:100%}
+#cavity-list caption{text-align:left;color:var(--muted);padding-bottom:6px}
+#cavity-list th{font-weight:400;color:var(--muted);text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+#cavity-list td{padding:7px 14px 7px 0;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
+#cavity-list td:last-child{white-space:normal;min-width:260px}
+#cavity-list tr[data-cavity]{cursor:pointer}
+#cavity-list tr[data-cavity]:focus-visible,#cavity-list tr[data-cavity]:hover{outline:2px solid var(--line);outline-offset:-2px}
+#cavity-list tr[data-cavity][aria-pressed="true"] td:first-child{color:#e8590c;font-weight:600}

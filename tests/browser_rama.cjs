@@ -142,6 +142,7 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  await page.waitForFunction(()=>state.ramaMarked===1,null,{timeout:8000});
  assert.deepEqual(await highlighted(page),[`${await cabRow.getAttribute('data-chain')}:${await cabRow.getAttribute('data-resi')}`]);
  assert.match(await text(page.locator('#rama-picked')),/CaBLAM/);
+ assert.doesNotMatch(await text(page.locator('#rama-picked')),/undefined|NaN/,'the picked-residue line names the CaBLAM class');
  await cabRow.click();
  await page.waitForFunction(()=>state.ramaMarked===0,null,{timeout:8000});
  assert.deepEqual(await highlighted(page),[]);

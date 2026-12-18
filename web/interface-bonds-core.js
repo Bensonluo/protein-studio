@@ -65,6 +65,7 @@
       return out;
     }
     for (const line of rows) {
+      if (line.startsWith('ENDMDL')) break; // an ensemble: only the first model is analysed, as the mmCIF branch does
       if (!(line.startsWith('ATOM') || line.startsWith('HETATM'))) continue;
       if (line[16] !== ' ' && line[16] !== 'A') continue;
       put(line.substr(12, 4).trim(), line.substr(17, 3).trim(), (line[21] || 'A').trim(), parseInt(line.substr(22, 4), 10),

@@ -133,7 +133,7 @@
   function pickedText() {
     const residue = active();
     if (!residue) return '';
-    if (residue.muIn !== undefined) return `残基 ${residue.chain} ${residue.resi} · CaBLAM ${CABLAM[residue.cablam]} · μin ${residue.muIn.toFixed(1)}° · μout ${residue.muOut.toFixed(1)}°${residue.nu === null ? '' : ` · ν ${residue.nu.toFixed(1)}°`} · Cα 几何分值 ${(residue.caScore * 100).toFixed(2)}%${residue.score === null ? '（无羰基氧）' : ''}`;
+    if (residue.muIn !== undefined) return `残基 ${residue.chain} ${residue.resi} · CaBLAM ${CABLAM[residue.class]} · μin ${residue.muIn.toFixed(1)}° · μout ${residue.muOut.toFixed(1)}°${residue.nu === null ? '' : ` · ν ${residue.nu.toFixed(1)}°`} · Cα 几何分值 ${(residue.caScore * 100).toFixed(2)}%${residue.score === null ? '（无羰基氧）' : ''}`;
     return residue.phi === undefined ? `残基 ${residue.chain} ${residue.resi} · 前面的肽键 ω ${residue.omega.toFixed(1)}° · ${residue.type === 'cis' ? '顺式' : '扭曲'}`
       : `残基 ${residue.chain} ${residue.resi} · ϕ ${residue.phi.toFixed(1)}° · ψ ${residue.psi.toFixed(1)}° · ${LABELS[residue.class]}`;
   }

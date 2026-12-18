@@ -68,6 +68,7 @@
       }
     } else {
       for (const line of rows) {
+        if (line.startsWith('ENDMDL')) break; // an ensemble files every model after the first; only the first is analysed, as the mmCIF branch does
         if (!line.startsWith('ATOM') || (line[16] !== ' ' && line[16] !== 'A')) continue;
         put(line.substr(12, 4).trim(), line.substr(17, 3).trim(), (line[21] || 'A').trim(), parseInt(line.substr(22, 4), 10),
           [Number(line.substr(30, 8)), Number(line.substr(38, 8)), Number(line.substr(46, 8))], line.length > 77 ? line.substr(76, 2).trim() : '');
