@@ -5,7 +5,7 @@
    residue from 15 A^2 buried. */
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('node:fs/promises'),http=require('node:http'),path=require('node:path');
-const root=path.resolve(__dirname,'..'),artifacts=path.join(root,'artifacts'),checks=[],errors=[];
+const root=path.resolve(__dirname,'..'),FoldspaceArea=require(path.join(root,'web/interface-area-core.js')),FoldspaceBonds=require(path.join(root,'web/interface-bonds-core.js')),FoldspacePairs=require(path.join(root,'web/base-pair-core.js')),artifacts=path.join(root,'artifacts'),checks=[],errors=[];
 let server,browser;
 const pad=(v,w)=>String(v).padStart(w),fix=(v)=>v.toFixed(3).padStart(8);
 // PDB fixed columns; the blank alternate location is a space.
@@ -30,9 +30,33 @@ const pdbOf=list=>list.map(([resn,ch,rn,atoms])=>Object.entries(atoms).map(([nam
 const fullPdb=pdbOf(residues);
 const cifOf=list=>'data_io\nloop_\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.auth_asym_id\n_atom_site.auth_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.pdbx_PDB_model_num\n'+list.flatMap(([resn,ch,rn,atoms])=>Object.entries(atoms).map(([name,c])=>`${name} . ${resn} ${ch} ${rn} ${c[0].toFixed(3)} ${c[1].toFixed(3)} ${c[2].toFixed(3)} 1`)).join('\n')+'\n';
 const mkJob=(id,chains,models)=>({id,name:id,engine:'reference',status:'completed',updatedAt:1,chains:chains.map(c=>({id:c,sequence:'AAAA'})),result:{structureUrl:`/api/jobs/${id}/structure`,structureFormat:'pdb',provenance:{mode:'reference'},residues:[],...(models?{rankedModels:models}:{})}});
-const allJobs=[mkJob('io-a',['A','B','C','D','E']),mkJob('io-cif',['A','B']),mkJob('io-empty',['A','B']),mkJob('io-single',['A']),mkJob('io-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/io-models/samples/1',structureFormat:'pdb'}])];
+const allJobs=[mkJob('io-a',['A','B','C','D','E']),mkJob('io-cif',['A','B']),mkJob('io-empty',['A','B']),mkJob('io-single',['A']),mkJob('io-dna',['A','B','C']),mkJob('io-zaa',['A','B','C']),mkJob('io-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/io-models/samples/1',structureFormat:'pdb'}])];
 const byId=Object.fromEntries(allJobs.map(j=>[j.id,j]));
-const files={'io-a/structure':fullPdb,'io-cif/structure':cifOf(residues),'io-empty/structure':'END\n','io-models/structure':fullPdb,'io-models/samples/1':cifOf(residues)};
+// A protein chain (A) on a nucleic-acid chain (B: DG 4, DG 5, DA 7) with two phosphate salt bridges, one phosphate hydrogen bond and one base contact.
+let dnaSerial=900;
+const dnaResidues=[[['LYS','A',1,{N:[0,3,0],CA:[0,4,0],C:[0,5,0],O:[0,6,0],NZ:[0,0,0]}],['ARG','A',2,{N:[12,-3,0],CA:[12,-4,0],C:[12,-5,0],O:[12,-6,0],NH1:[12,0,0]}],['ASN','A',3,{N:[24,-1.3,0],CA:[24,-2.3,1,0],C:[24,-3.3,0,0],O:[24,-3.3,-1.2,0],ND2:[24,0,0]}],['SER','A',8,{N:[60,3,0],CA:[60,4,0],C:[60,5,0],O:[60,6,0],OG:[60,0,0]}]],
+ [['DG ','B',4,{P:[63.4,-1.5,0],O1P:[63.4,0,0]}],['DG ','B',5,{P:[3.8,-1.5,0],O1P:[3.8,0,0]}],['DC ','B',6,{P:[9,1.2,9],O1P:[9,0,9]}],['DA ','B',7,{P:[12,-1.5,4.5],O2P:[12,3.9,0],N7:[24,3.4,0]}]]];
+const dnaPdb=dnaResidues.map(group=>group.map(([resn,ch,rn,atoms])=>Object.entries(atoms).map(([name,c])=>atom(++dnaSerial,name,resn,ch,rn,c)).join('\n')).join('\n')).join('\n')+'\nEND\n';
+// 1ZAA (three zinc fingers of one protein chain C on DNA strands A and B, PDB archive): the area now sees both DNA strands.
+{ const text=fs.readFileSync(path.join(root,'fixtures/1ZAA.pdb'),'utf8'), area=FoldspaceArea.compute(FoldspaceBonds.parseHeavyAtoms(text,'pdb',FoldspaceBonds.NUCLEIC),{nucleic:true});
+  const areas=Object.fromEntries(area.pairs.map(pair=>[[pair.first,pair.second].sort().join(''),Math.round(pair.area)]));
+  assert.deepEqual(area.chains.join(''),'ABC'); assert.ok(areas.AC>=300&&areas.BC>=300&&areas.AB>=300,JSON.stringify(areas));
+  checks.push('1ZAA: the protein-DNA chain pairs (A-C, B-C) and the DNA-DNA pair have buried areas in the overview'); }
+// A G-U pair on two chains: the ring atoms of the G78 / C18 pair of 1Y26 (2.1 A), the cytosine read as uracil (N4 -> O4); one wobble hydrogen bond (N1-O2, 3.4 A) survives, which is enough for a pair.
+const wobble={ 'G  ':[78,'C5',[11.24,-7.95,7.99],'C6',[12.13,-7.16,7.19],'O6',[12.25,-7.12,5.96],'N1',[12.96,-6.35,7.97],'C2',[12.93,-6.29,9.35],'N2',[13.79,-5.45,9.92],'N3',[12.11,-7.01,10.10],'C4',[11.29,-7.81,9.37]],
+ 'U  ':[18,'N1',[16.72,-3.23,7.16],'C2',[15.76,-4.14,7.64],'O2',[15.39,-4.10,8.82],'N3',[15.24,-5.07,6.79],'C4',[15.65,-5.12,5.52],'O4',[15.11,-6.06,4.73],'C5',[16.63,-4.21,5.01],'C6',[17.12,-3.29,5.86]] };
+const wobblePdb=['G  ','U  '].flatMap((resn,i)=>{const [rn,...rest]=wobble[resn];return rest.filter((_,k)=>k%2===0).map((name,k)=>atom(950+i*10+k,name,resn,i?'Y':'X',rn,rest[2*k+1])).join('\n');}).join('\n')+'\nEND\n'; // name, coordinate, name, coordinate …
+// Base pairs follow DSSR (Lu, Bussemaker & Olson 2015): at least one hydrogen bond between the Watson-Crick edge atoms, base rings coplanar (normals within 65 degrees) and within 2.5 A vertically.
+{ const read=id=>FoldspaceBonds.parseHeavyAtoms(fs.readFileSync(path.join(root,'fixtures',id+'.pdb'),'utf8'),'pdb',FoldspaceBonds.NUCLEIC);
+  const zaa=FoldspacePairs.compute(read('1ZAA'));
+  assert.equal(zaa.total,10); assert.equal(zaa.wobble,0); assert.ok(zaa.rows.every(r=>r.type==='wc'&&r.bonds.length>=2),JSON.stringify(zaa.rows.map(r=>r.bonds.length)));
+  assert.deepEqual(zaa.rows.map(r=>[r.first.chain,r.first.resi,r.second.chain,r.second.resi].join('')),['A2B11','A3B10','A4B9','A5B8','A6B7','A7B6','A8B5','A9B4','A10B3','A11B2']); // each nucleotide with its partner on the other strand, in file order
+  assert.deepEqual(zaa.byPair.map(p=>[p.first,p.second,p.wc,p.wobble]),[['A','B',10,0]]);
+  const y26=FoldspacePairs.compute(read('1Y26'));
+  assert.deepEqual(y26.rows.map(r=>[r.first.resi,r.second.resi].sort((a,b)=>a-b).join('-')).sort(),['13-83','14-82','15-81','16-80','17-79','18-78','19-77','20-76','21-75','22-52','25-45','26-44','27-43','28-42','29-41','30-40','37-61','38-60','46-53','54-72','55-71','56-70','57-69','58-68','59-67'],JSON.stringify(y26.rows.map(r=>[r.first.resi,r.second.resi,r.type,r.bonds.map(b=>b.distance.toFixed(2)),r.separation.toFixed(2),r.angle.toFixed(0)])));
+  assert.equal(y26.total,25); assert.equal(y26.wc,23); assert.equal(y26.wobble,2); assert.ok(y26.rows.every(r=>r.separation<2.5));
+  checks.push('base pairs on real structures: 1ZAA ten Watson-Crick pairs between its DNA strands, 1Y26 25 pairs inside one RNA chain (23 Watson-Crick, 2 G-U wobble); the stacked neighbours 3 A apart are not pairs'); }
+const files={'io-zaa/structure':fs.readFileSync(path.join(root,'fixtures/1ZAA.pdb'),'utf8'),'io-dna/structure':dnaPdb,'io-a/structure':fullPdb,'io-cif/structure':cifOf(residues),'io-empty/structure':'END\n','io-models/structure':fullPdb,'io-models/samples/1':cifOf(residues)};
 const fetched={};
 function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};if(url.pathname==='/api/system')return {engines:[]};
@@ -60,7 +84,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
   return route.fulfill({contentType:'application/json',body:JSON.stringify(payload(url))});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===5);
+ await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===7);
 
  // 1. Card needs a completed multi-chain structure, starts idle and sits before the three detail cards.
  await mount(page,'io-a');
@@ -125,6 +149,57 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  await page.locator('#interface-overview-card').scrollIntoViewIfNeeded();
  await page.locator('#interface-overview-card').screenshot({path:path.join(artifacts,'interface-overview-card.png')});
 
+ // 6b. Nucleotides of a nucleic-acid chain count in the area table (ChimeraX interfaces does not exclude them); the protein-nucleic acid contacts are listed per chain pair under it.
+ assert.equal(await page.locator('#interface-overview-nucleic').count(),0);
+ assert.equal(await page.locator('#interface-overview-pairs').count(),0);
+ await mount(page,'io-dna');
+ await page.click('#interface-overview-run');
+ await page.waitForSelector('#interface-overview-nucleic',{timeout:20000});
+ assert.deepEqual(await page.locator('#interface-overview-nucleic tbody tr').evaluateAll(trs=>trs.map(tr=>[...tr.children].map(td=>td.textContent).join(' '))),['A ↔ B 2 1 1 4']);
+ { const cells = await page.locator('#interface-overview-matrix tbody tr').evaluateAll(trs => trs.map(tr => [tr.children[0].textContent, ...[...tr.children].slice(1).map(td => td.textContent)]));
+   assert.equal(cells.length, 1); assert.equal(cells[0][0], 'A↔B'); assert.ok(cells[0][1].endsWith(' Å²') && Number(cells[0][1].split(' ')[0]) > 0, cells[0].join(' | ')); assert.equal(cells[0].slice(2).join(' | '), `${cells[0][2]} | 2 | 2 | 0 | 否`); }
+ assert.equal(await page.locator('#interface-bonds-matrix tbody tr[data-bond]').count(),4,'the detail card receives the same rows');
+ assert.match(await text(page.locator('#interface-overview-card')),/核酸链上的核苷酸也计入/);
+ await page.locator('#interface-overview-card').screenshot({path:path.join(artifacts,'interface-overview-nucleic.png')});
+ checks.push('protein-nucleic acid contacts are listed per chain pair in the overview; a protein-only structure shows no such table','the area table of the overview includes nucleic-acid chains and excludes isolated nucleotides');
+ // 6c. A real protein-DNA structure end to end (1ZAA): three interfaces, two of them protein-DNA; clicking a row highlights residues of both chains in the 3D viewer.
+ { await mount(page,'io-zaa');await run(page);
+  const found=await rows(page).evaluateAll(trs=>trs.map(tr=>[tr.children[0].textContent.replace(/\s+/g,''),...[...tr.children].slice(1,3).map(td=>td.textContent.trim())]));
+  assert.deepEqual(found,[['C↔A','944 Å²','30'],['C↔B','491 Å²','22'],['A↔B','488 Å²','20']],'largest first; interface residues bury 15 A^2 or more, so fewer than the area card counts');
+  assert.equal(await text(page.locator('[data-stat="interfaces"] b')),'3');
+  { const boxes=await page.evaluate(()=>{const r=id=>{const b=document.querySelector(id).getBoundingClientRect();return [Math.round(b.left),Math.round(b.width),Math.round(b.bottom)];};return {table:r('#interface-overview-matrix'),notes:r('#interface-overview-nucleic'),net:r('.io-network')};});
+    assert.ok(boxes.table[1]>400&&boxes.notes[1]>400,'tables use the wide column next to the network diagram: '+JSON.stringify(boxes));
+    assert.ok(boxes.notes[2]>boxes.table[2]&&boxes.table[0]>=boxes.net[0]+boxes.net[1],'the nucleic-acid table sits below the area table, to the right of the diagram'); }
+  assert.deepEqual(await page.locator('#interface-overview-nucleic tbody tr').evaluateAll(trs=>trs.map(tr=>tr.children[0].textContent.replace(/\s+/g,' '))),['A ↔ C','B ↔ C']);
+  { const cells=await page.locator('#interface-overview-pairs tbody tr').evaluateAll(trs=>trs.map(tr=>[...tr.children].map(td=>td.textContent.replace(/\s+/g,' ').trim())));
+    assert.deepEqual(cells.map(c=>c.slice(0,4)),[['A ↔ B','10','0','10']],JSON.stringify(cells)); assert.ok(cells[0][4].includes('G A2 – C B11')&&cells[0][4].includes('还有 2 个'),cells[0][4]);
+    const box=await page.locator('#interface-overview-pairs').evaluate(t=>{const b=t.getBoundingClientRect();return [Math.round(b.left),Math.round(b.width)];});
+    assert.ok(box[1]>400,'the base-pair table uses the wide column: '+box);
+    assert.deepEqual(await page.locator('#interface-overview-pairs li').evaluateAll(items=>items.map(li=>li.textContent)),['G A2 – C B11','C A3 – G B10','G A4 – C B9','T A5 – A B8','G A6 – C B7','G A7 – C B6','G A8 – C B5','C A9 – G B4','还有 2 个'],'eight pairs listed, the rest summarised');
+  // The detail card lists every hydrogen bond of every base pair (DSSR lists them bond by bond), after the protein-nucleic acid contacts.
+  { const bondRows=await page.locator('#interface-bonds-matrix tbody tr[data-bond]').evaluateAll(trs=>trs.map(tr=>[...tr.children].map(td=>td.textContent.replace(/\s+/g,' ').trim()).join(' | ')));
+    assert.equal(bondRows.length,47,'19 protein-DNA contacts + 28 bonds of 10 base pairs (the two A-T pairs have two bonds)'); assert.equal(bondRows.filter(r=>r.startsWith('配对氢键')).length,28);
+    assert.equal(bondRows[19],'配对氢键 | DG A2 ↔ DC B11 | O6–N4 | 2.87 | —',bondRows[19]); assert.equal(bondRows[20],'配对氢键 | DG A2 ↔ DC B11 | N1–N3 | 2.79 | —',bondRows[20]);
+    assert.equal(bondRows[45],'配对氢键 | DT A11 ↔ DA B2 | O4–N6 | 2.81 | —',bondRows[45],'the atoms follow the residue pair: O4 of A11, N6 of B2');
+    assert.equal(await text(page.locator('[data-stat="base-pair"] b')),'28');
+    await page.locator('#interface-bonds-matrix tbody tr[data-bond="19"]').click();
+    assert.equal(await page.evaluate(()=>state.interfaceBondLines),1,'a pair bond draws its highlight line'); }
+  // Each base pair counts as one polar contact of its chain pair; a listed pair highlights its two nucleotides in 3D, like a row of the summary table.
+  assert.deepEqual(await rows(page).evaluateAll(trs=>trs.map(tr=>tr.children[4].textContent)),['11','4','10'],'the ten base pairs are the polar contacts of the DNA-DNA pair');
+  const firstPair=page.locator('#interface-overview-pairs li[data-pair="0"]');
+  await firstPair.click(); await page.waitForFunction(()=>state.interfaceOverviewResidues===2,null,{timeout:8000});
+  assert.deepEqual(await highlighted(page),{sticks:['A:2','B:11'],count:2}); assert.equal(await firstPair.getAttribute('aria-current'),'true');
+  await page.locator('#interface-overview-pairs').screenshot({path:path.join(artifacts,'interface-overview-pairs.png')});
+  await firstPair.focus(); await page.keyboard.press('Space'); await page.waitForFunction(()=>state.interfaceOverviewResidues===0,null,{timeout:8000}); assert.equal(await firstPair.getAttribute('aria-current'),null);
+  await rows(page).first().click(); await page.waitForFunction(()=>state.interfaceOverviewResidues===30,null,{timeout:8000});
+  await firstPair.click(); await page.waitForFunction(()=>state.interfaceOverviewResidues===2,null,{timeout:8000}); assert.equal(await rows(page).first().getAttribute('aria-current'),null,'a pair and a chain pair are not highlighted together');
+  await page.click('#interface-overview-clear'); await page.waitForFunction(()=>state.interfaceOverviewResidues===0,null,{timeout:8000});
+  assert.match(await page.locator('#interface-overview-pairs').evaluate(t=>t.parentElement.previousElementSibling.textContent),/计入上表的极性接触.*点击一个配对/); }
+  await rows(page).first().click();
+  const shown=await page.evaluate(()=>state.interfaceOverviewResidues);
+  assert.equal(shown,30,'30 interface residues styled in the viewer, protein and DNA');
+  await page.screenshot({path:path.join(artifacts,'interface-overview-1zaa.png')}); }
+ checks.push('1ZAA end to end: three chain pairs with areas, two protein-DNA contact rows, the ten base pairs of the DNA as its polar contacts and their 28 hydrogen bonds in the detail card, a pair highlighted in 3D by mouse and keyboard, the largest interface highlighted in 3D');
  // 7. Empty file refuses; mmCIF input and a ranked sample's own file work; result cached per structure.
  await mount(page,'io-empty');
  assert.match(await runExpectingError(page),/没有可分析的重原子/);
@@ -142,20 +217,47 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  checks.push('empty file refuses; mmCIF parses; ranked samples use their own file; results cached per structure');
 
  // 8. Pure anchors for the join.
- const pure=await page.evaluate(()=>{
+ const pure=await page.evaluate(({dnaPdb,wobblePdb})=>{
   const api=window.FoldspaceInterfaceOverview,ok=[],fail=[];
   const chk=(name,cond,...info)=>{(cond?ok:fail).push(info.length?name+' '+JSON.stringify(info):name);};
   const area={pairs:[{first:'A',second:'B',area:950,polar:.4,residues:[{resn:'ALA',chain:'A',resi:1,buried:40},{resn:'LEU',chain:'B',resi:2,buried:15},{resn:'GLY',chain:'A',resi:3,buried:14.9}]},{first:'B',second:'C',area:299.9,polar:0,residues:[]},{first:'A',second:'C',area:1,polar:0,residues:[{resn:'ALA',chain:'C',resi:9,buried:16}]}],chains:['A','B','C'],truncated:false};
   const bonds={rows:[{type:'salt',first:{chain:'B',resi:2},second:{chain:'C',resi:5}},{type:'salt',first:{chain:'C',resi:5},second:{chain:'B',resi:2}},{type:'polar',first:{chain:'A',resi:1},second:{chain:'B',resi:2}}]};
+  const basePairs=[{type:'wc',first:{chain:'B',resi:2},second:{chain:'A',resi:1}},{type:'wobble',first:{chain:'A',resi:1},second:{chain:'B',resi:3}}];
   const clash={rows:[{first:{chain:'A',resi:1},second:{chain:'A',resi:4}},{first:{chain:'C',resi:5},second:{chain:'B',resi:2}},{first:{chain:'A',resi:1},second:{chain:'B',resi:2}}]};
   const s=api.summarize({area,bonds,clash,chainSasa:{A:900,B:400,C:100}});
   chk('300 A^2 is an interface, 299.9 is not',s.edges[0].isInterface===true&&s.edges[1].isInterface===false&&s.interfaces===1,s.edges.map(e=>e.isInterface));
   chk('15 A^2 is an interface residue, 14.9 is not',s.edges[0].residues===2&&s.edges[0].residueList.length===2,s.edges[0].residues);
   chk('salt / polar / clash counts join on the unordered chain pair',s.edges[0].salt===0&&s.edges[0].polar===1&&s.edges[0].clashes===1&&s.edges[1].salt===2&&s.edges[1].clashes===1&&s.edges[2].clashes===0,[s.edges[0].salt,s.edges[0].polar,s.edges[0].clashes,s.edges[1].salt]);
+  const withPairs=api.summarize({area,bonds,clash,chainSasa:{},basePairs});
+  chk('each base pair counts as one polar contact of its chain pair, both row directions',withPairs.edges[0].polar===3&&withPairs.edges[1].polar===0&&withPairs.edges[2].polar===0,[withPairs.edges.map(e=>e.polar)]);
+  chk('base pairs of one chain stay out of every pair',api.summarize({area,bonds,clash,chainSasa:{},basePairs:[{type:'wc',first:{chain:'A',resi:1},second:{chain:'A',resi:9}}]}).edges.map(e=>e.polar).join()==='1,0,0'&&api.summarize({area,bonds,clash,chainSasa:{},basePairs:[{type:'wc',first:{chain:'A',resi:1},second:{chain:'A',resi:9}}]}).edges.map(e=>e.polar).join()==='1,0,0'&&api.summarize({area,bonds,clash,chainSasa:{}}).edges.map(e=>e.polar).join()==='1,0,0');
   chk('same-chain clashes stay out of every pair',s.edges.every(e=>e.clashes<2));
   chk('nodes carry chain SASA and interface count',JSON.stringify(s.nodes.map(n=>[n.chain,n.sasa,n.interfaces]))===JSON.stringify([['A',900,1],['B',400,1],['C',100,0]]),s.nodes);
   chk('edge order and maximum follow the area result',s.maxArea===950&&s.edges[2].area===1);
   chk('defaults are the ChimeraX ones',s.areaCutoff===300&&s.residueCutoff===15);
+  const contact=(fc,fr,sc,src,type)=>({type,first:{chain:fc,resi:fr},second:{chain:sc,resi:src},atoms:'',distance:3});
+  const byPair=api.nucleicByPair({rows:[contact('A',1,'B',4,'phosphate'),contact('B',7,'A',2,'base'),contact('A',2,'B',7,'phosphate-h'),contact('C',3,'B',5,'base'),contact('A',2,'B',7,'phosphate')]});
+  chk('nucleicByPair: one record per unordered chain pair, both row directions, most contacts first',JSON.stringify(byPair)==='[{"first":"A","second":"B","phosphate":2,"phosphateH":1,"base":1,"total":4},{"first":"B","second":"C","phosphate":0,"phosphateH":0,"base":1,"total":1}]',byPair);
+  chk('nucleicByPair: nothing in, nothing out',api.nucleicByPair(null).length===0&&api.nucleicByPair({rows:[]}).length===0);
+  { const list = window.FoldspaceInterfaceBonds.parseHeavyAtoms(dnaPdb, 'pdb', window.FoldspaceInterfaceBonds.NUCLEIC), area = window.FoldspaceInterfaceArea;
+    const sasa = chains => area.sasaPerAtom(list.filter(a => [].concat(chains).includes(a.chain))).reduce((t, v) => t + v, 0);
+    const withNucleic = area.compute(list, {nucleic:true}), aminoOnly = list.filter(a => !/^D?[ACGUTI]$/.test(a.resn));
+    chk('buried area with nucleic chains: A and B, not the isolated nucleotide C; one pair', JSON.stringify(withNucleic.chains) === '["A","B"]' && withNucleic.pairs.length === 1, withNucleic.chains);
+    chk('buried area of the protein-nucleic pair equals half the area the two chains bury together', Math.round(withNucleic.pairs[0].area) === Math.round((sasa('A') + sasa('B') - sasa(['A','B'])) / 2) && sasa('A') + sasa('B') > sasa(['A','B']), withNucleic.pairs[0].area);
+    chk('a nucleic-acid chain alone is analysable with the option and refused without it', area.compute(list.filter(a => a.chain === 'B'), {nucleic:true}).chains[0] === 'B' && (() => { try { area.compute(list.filter(a => a.chain === 'B')); return false; } catch { return true; } })());
+    chk('the amino-acid atoms give the same result with and without the option', JSON.stringify(area.compute(aminoOnly, {nucleic:true})) === JSON.stringify(area.compute(aminoOnly))); }
+  { const bp=window.FoldspaceBasePairs, parse=text=>window.FoldspaceInterfaceBonds.parseHeavyAtoms(text,'pdb',window.FoldspaceInterfaceBonds.NUCLEIC);
+    const at=(name,resn,chain,resi)=>({name,resn,chain,resi,xyz:[0,0,0]}), flat=bp.hydrogenBonds([{type:'wc',first:at('N4','DC','B',11),second:at('N6','DG','A',2),bonds:[{donor:'N6',acceptor:'O4',distance:2.8,onSecond:true,donorAtom:at('N6','DG','A',2),acceptorAtom:at('O4','DC','B',11)},{donor:'N1',acceptor:'N3',distance:2.9,onSecond:false,donorAtom:at('N3','DC','B',11),acceptorAtom:at('N1','DG','A',2)}]}]);
+    chk('hydrogenBonds: one row per bond, atoms in the order of the residue pair',flat.length===2&&flat.every((r,k)=>r.type==='base-pair'&&r.pair==='wc'&&r.first.resn==='DC'&&r.first.chain==='B'&&r.second.resn==='DG'&&r.distance===[2.8,2.9][k]&&r.first.xyz.length===3)&&flat[0].atoms==='O4–N6'&&flat[1].atoms==='N3–N1',flat);
+    chk('hydrogenBonds: nothing in, nothing out',bp.hydrogenBonds([]).length===0&&bp.hydrogenBonds(null||[]).length===0);
+    chk('a bond names the atom of the first-listed nucleotide first',bp.hydrogenBonds(bp.compute(parse(wobblePdb)).rows).every(r=>r.atoms==='N1–O2'&&r.first.chain==='X'&&r.first.name==='N1'&&r.second.name==='O2')); }
+  { const bp=window.FoldspaceBasePairs, parse=text=>window.FoldspaceInterfaceBonds.parseHeavyAtoms(text,'pdb',window.FoldspaceInterfaceBonds.NUCLEIC);
+    const gu=bp.compute(parse(wobblePdb));
+    chk('a G-U pair with a wobble hydrogen bond is a wobble pair, on two chains',gu.total===1&&gu.wobble===1&&gu.rows[0].type==='wobble'&&gu.rows[0].first.chain==='X'&&gu.rows[0].second.chain==='Y'&&gu.rows[0].bonds.length===1&&gu.rows[0].bonds[0].donor==='N1'&&gu.rows[0].bonds[0].acceptor==='O2'&&gu.rows[0].bonds.every(b=>b.distance<3.5),gu.rows);
+    chk('byPair: one record per chain pair',JSON.stringify(gu.byPair.map(p=>[p.first,p.second,p.wc,p.wobble,p.total]))==='[["X","Y",0,1,1]]',gu.byPair);
+    chk('no nucleotides, no pairs',bp.compute([]).total===0&&bp.compute(null).total===0);
+    chk('a nucleotide is never paired with itself',bp.compute(parse(wobblePdb).map(a=>({...a,chain:'X'}))).rows.every(r=>r.first.resi!==r.second.resi)&&bp.compute(parse(wobblePdb).map(a=>({...a,chain:'X'}))).total===1);
+    chk('the criteria are exported',bp.HB_CUTOFF===3.5&&bp.SEPARATION===2.5&&bp.ANGLE===65); }
   const custom=api.summarize({area,bonds,clash,chainSasa:{}},{areaCutoff:100,residueCutoff:1});
   chk('cutoffs are adjustable',custom.interfaces===2&&custom.edges[2].residues===1);
   const bare=api.summarize({area});
@@ -163,7 +265,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
   let thrown='';try{api.summarize({});}catch(error){thrown=error.message;}
   chk('missing area result is refused',thrown==='缺少界面面积结果',thrown);
   return {ok,fail};
- });
+ },{dnaPdb,wobblePdb});
  assert.deepEqual(pure.fail,[],'pure join anchors');
  checks.push(`pure join: ${pure.ok.length} anchors`);
 

@@ -8,7 +8,8 @@
   'use strict';
   const cache = new Map(); // structure URL -> {status:'busy'|'done'|'error', ...}
   const HUES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
-  const active = {url: null, index: null}; // current highlight
+  const active = {url: null, index: null, pair: null}; // current highlight: a chain pair (index) or a base pair (pair)
+  const amino = new Set(['ALA','ARG','ASN','ASP','CYS','GLN','GLU','GLY','HIS','ILE','LEU','LYS','MET','PHE','PRO','SER','THR','TRP','TYR','VAL']);
   const currentUrl = () => (state.job ? viewerModelInfo().url : null);
   const fixed = (value, digits = 0) => (Number.isFinite(value) ? value : 0).toFixed(digits);
   const sniffFormat = text => (/(^|\n)data_/.test(text) && /_atom_site\./.test(text) ? 'cif' : 'pdb');
@@ -25,19 +26,22 @@
     const ids = [...new Set((job.chains || []).map((c, i) => String(c.id || String.fromCharCode(65 + i)).trim()).filter(Boolean))];
     return ids.length >= 2;
   }
-  function analyse(atoms) {
-    const bonds = window.FoldspaceInterfaceBonds.compute(atoms), area = window.FoldspaceInterfaceArea.compute(atoms), clash = window.FoldspaceClash.compute(atoms);
-    const chainSasa = {};
-    for (const chain of area.chains) {
-      const own = atoms.filter(atom => atom.chain === chain);
-      chainSasa[chain] = window.FoldspaceInterfaceArea.sasaPerAtom(own).reduce((sum, value) => sum + value, 0);
-    }
+  function analyse(atoms, text) {
+    const api = window.FoldspaceInterfaceBonds, bonds = api.compute(atoms); // amino acids only, as before
+    bonds.nucleic = api.computeNucleic(api.parseHeavyAtoms(text, sniffFormat(text), api.NUCLEIC)); // the same file read with the nucleotides
+    const nucleicAtoms = api.parseHeavyAtoms(text, sniffFormat(text), api.NUCLEIC).filter(atom => !amino.has(atom.resn)); // nucleotides join the area, as in ChimeraX interfaces
+    const basePairs = window.FoldspaceBasePairs?.compute(nucleicAtoms) || null; // base pairs between the nucleotides, after DSSR
+    const area = window.FoldspaceInterfaceArea.compute(atoms.concat(nucleicAtoms), {nucleic:true}), clash = window.FoldspaceClash.compute(atoms.concat(nucleicAtoms), {nucleic:true}); // nucleotides join the clash search, as in ChimeraX
+    const {chainSasa} = area;
+    bonds.pairs = basePairs ? window.FoldspaceBasePairs.hydrogenBonds(basePairs.rows) : []; // the detail card lists them bond by bond
     // Size is a side result: a structure too large for it still gets the interface summary.
     let shape = null;
     try { shape = window.FoldspaceChainShape?.compute(atoms) || null; } catch { shape = null; }
     let fit = null;
     try { fit = window.FoldspaceChainFit?.compute(atoms) || null; } catch { fit = null; }
-    return {bonds, area, clash, shape, fit, summary: window.FoldspaceInterfaceOverview.summarize({area, bonds, clash, chainSasa})};
+    const overview = window.FoldspaceInterfaceOverview;
+    const summary = {...overview.summarize({area, bonds, clash, chainSasa, basePairs: basePairs?.rows}), nucleic: overview.nucleicByPair(bonds.nucleic), basePairs: basePairs?.byPair || [], basePairList: basePairs?.rows || []};
+    return {bonds, area, clash, shape, fit, summary};
   }
   async function run() {
     const url = currentUrl();
@@ -47,7 +51,7 @@
     try {
       const text = await fetchText(url);
       await new Promise(resolve => setTimeout(resolve, 0)); // let the "computing" state paint before the synchronous geometry
-      const outcome = analyse(window.FoldspaceInterfaceBonds.parseHeavyAtoms(text, sniffFormat(text)));
+      const outcome = analyse(window.FoldspaceInterfaceBonds.parseHeavyAtoms(text, sniffFormat(text)), text);
       cache.set(url, {status: 'done', ...outcome});
       window.InterfaceBonds?.seed(url, outcome.bonds);
       window.InterfaceArea?.seed(url, outcome.area);
@@ -65,7 +69,7 @@
   }
   function noteHtml(summary) {
     const extra = summary?.truncated ? `链数超过 ${summary.nodes.length}，只分析前 ${summary.nodes.length} 条链。` : '';
-    return `<p class="ib-note">按链对汇总：界面面积（½ (SASA₁ + SASA₂ − SASA₁₂)，与 ChimeraX interfaces 相同的算法）、界面残基数（埋藏 ≥ ${summary?.residueCutoff ?? 15} Å²）、盐桥、极性接触和跨链空间冲突。ChimeraX interfaces 把埋藏面积 ≥ 300 Å² 的链对计为界面，图中虚线表示面积不到最大界面一半的链对。只统计标准氨基酸重原子。点击表中的一行，在 3D 视图中高亮这一对链的界面残基。${extra}</p>`;
+    return `<p class="ib-note">按链对汇总：界面面积（½ (SASA₁ + SASA₂ − SASA₁₂)，与 ChimeraX interfaces 相同的算法）、界面残基数（埋藏 ≥ ${summary?.residueCutoff ?? 15} Å²）、盐桥、极性接触和跨链空间冲突。ChimeraX interfaces 把埋藏面积 ≥ 300 Å² 的链对计为界面，图中虚线表示面积不到最大界面一半的链对。面积和界面残基数统计标准氨基酸和核酸链上的核苷酸的重原子，盐桥、极性接触和冲突都包括核酸链上的核苷酸；蛋白质–核酸接触另列一张表。点击表中的一行，在 3D 视图中高亮这一对链的界面残基。${extra}</p>`;
   }
   // Nodes sit on a circle in chain order, sized by the chain's own surface.
   function networkHtml(summary) {
@@ -92,6 +96,18 @@
     if (!summary.edges.length) return '<p class="ib-note">没有链对的界面面积达到 1 Å²：这些链之间没有接触面。</p>';
     return `<div class="ib-tools"><button type="button" class="text-button" id="interface-overview-clear">清除高亮</button><span class="ib-caption">按界面面积从大到小排列</span></div><div class="ib-wrap"><table id="interface-overview-matrix" aria-label="链对界面汇总"><thead><tr><th scope="col">链对</th><th scope="col">界面面积</th><th scope="col">界面残基</th><th scope="col">盐桥</th><th scope="col">极性接触</th><th scope="col">跨链冲突</th><th scope="col">计为界面</th></tr></thead><tbody>${summary.edges.map((edge, index) => rowHtml(edge, index, summary)).join('')}</tbody></table></div>`;
   }
+  function nucleicHtml(pairs) {
+    if (!pairs?.length) return '';
+    const body = pairs.map(pair => `<tr><th scope="row">${escapeHTML(pair.first)} ↔ ${escapeHTML(pair.second)}</th><td>${pair.phosphate}</td><td>${pair.phosphateH}</td><td>${pair.base}</td><td>${pair.total}</td></tr>`).join('');
+    return `<p class="ib-note io-subnote">蛋白质–核酸接触（按链对计数）：磷酸盐桥（Lys/Arg–磷酸，≤ 4.0 Å）、磷酸氢键、碱基供体/受体接触（≤ 3.5 Å）。核酸链上的核苷酸也计入上表的面积和界面残基数（单个核苷酸算配体，不计入）；逐条接触（包括碱基配对的氢键）和高亮见「界面盐桥与极性接触」。</p><div class="ib-wrap"><table id="interface-overview-nucleic" aria-label="蛋白质–核酸接触"><thead><tr><th scope="col">链对</th><th scope="col">磷酸盐桥</th><th scope="col">磷酸氢键</th><th scope="col">碱基接触</th><th scope="col">合计</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  // Base pairs of the nucleotides, per chain pair; at most eight pairs of a chain pair are listed. data-pair is the row's index in summary.basePairList.
+  function pairsHtml(groups) {
+    if (!groups?.length) return '';
+    let listed = 0;
+    const body = groups.map(group => `<tr><th scope="row">${escapeHTML(group.first)} ↔ ${escapeHTML(group.second)}</th><td>${group.wc}</td><td>${group.wobble}</td><td>${group.total}</td><td><ul>${group.list.map(row => `<li data-pair="${listed++}" tabindex="0" title="在 3D 视图中高亮这一对碱基">${row.first.letter} ${escapeHTML(row.first.chain)}${row.first.resi} – ${row.second.letter} ${escapeHTML(row.second.chain)}${row.second.resi}</li>`).join('')}${group.more > 0 ? `<li>还有 ${group.more} 个</li>` : ''}</ul></td></tr>`).join('');
+    return `<p class="ib-note io-subnote">碱基配对（按链对计数，判据取自 DSSR）：两条碱基之间至少一个 Watson–Crick 几何的氢键（≤ 3.5 Å），碱基环共面（法线夹角 ≤ 65°、相距 ≤ 2.5 Å）。只识别标准的 A–U/T、G–C 和 G–U 摆动配对；每个配对计入上表的极性接触。点击一个配对，在 3D 视图中高亮这两个核苷酸。</p><div class="ib-wrap"><table id="interface-overview-pairs" aria-label="碱基配对"><thead><tr><th scope="col">链对</th><th scope="col">Watson–Crick</th><th scope="col">G–U 摆动</th><th scope="col">合计</th><th scope="col">配对</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
   function render(job) {
     if (!eligible(job)) return '';
     const card = body => `<section class="panel interface-overview-card" id="interface-overview-card">${heading()}${body}</section>`;
@@ -100,35 +116,46 @@
     if (entry.status === 'busy') return card('<p class="ib-note" role="status">正在计算界面面积、相互作用与空间冲突…</p><button type="button" class="text-button" id="interface-overview-run" disabled>计算中…</button>');
     if (entry.status === 'error') return card(`<p class="ib-error" id="interface-overview-error" role="alert">${escapeHTML(entry.message)}</p><button type="button" class="text-button" id="interface-overview-run">重试</button>`);
     const {summary} = entry;
-    return card(`<div class="ib-stats"><dl><div data-stat="interfaces"><dt>界面数</dt><dd><b>${summary.interfaces}</b></dd></div><div data-stat="largest"><dt>最大界面面积</dt><dd><b>${fixed(summary.maxArea)} Å²</b></dd></div></dl></div><div class="io-body">${networkHtml(summary)}${tableHtml(summary)}</div>${noteHtml(summary)}`);
+    return card(`<div class="ib-stats"><dl><div data-stat="interfaces"><dt>界面数</dt><dd><b>${summary.interfaces}</b></dd></div><div data-stat="largest"><dt>最大界面面积</dt><dd><b>${fixed(summary.maxArea)} Å²</b></dd></div></dl></div><div class="io-body">${networkHtml(summary)}<div class="io-detail">${tableHtml(summary)}${nucleicHtml(summary.nucleic)}${pairsHtml(summary.basePairs)}</div></div>${noteHtml(summary)}`);
   }
 
+  // One highlight at a time: a chain pair (its interface residues) or a base pair (its two nucleotides).
   function redraw() {
     const viewer = state.viewer, entry = cache.get(currentUrl());
     state.interfaceOverviewResidues = 0;
-    if (!viewer || entry?.status !== 'done' || active.url !== currentUrl() || active.index === null) return;
-    const edge = entry.summary.edges[active.index];
-    if (!edge) return;
-    edge.residueList.forEach(item => {
+    if (!viewer || entry?.status !== 'done' || active.url !== currentUrl() || (active.index === null && active.pair === null)) return;
+    const residues = active.pair === null
+      ? (entry.summary.edges[active.index]?.residueList || [])
+      : (() => { const row = entry.summary.basePairList[active.pair]; return row ? [row.first, row.second] : []; })();
+    residues.forEach(item => {
       const color = hueOf(entry.summary, item.chain);
       viewer.setStyle({model:0, chain:item.chain, resi:item.resi}, {...state.baseStyle, stick:{radius:.18, color}, sphere:{scale:.22, color}});
     });
-    state.interfaceOverviewResidues = edge.residueList.length;
+    state.interfaceOverviewResidues = residues.length;
     viewer.render();
   }
-  function setActive(index) {
-    active.url = currentUrl(); active.index = index;
+  function setActive(index, pair = null) {
+    active.url = currentUrl(); active.index = index; active.pair = pair;
     if (state.viewer) applyViewerStyle(); // restyles the structure, then re-applies the highlight
   }
   function syncRows() {
     document.querySelectorAll('#interface-overview-matrix tbody tr[data-edge]').forEach(tr => {
       if (+tr.dataset.edge === active.index) tr.setAttribute('aria-current', 'true'); else tr.removeAttribute('aria-current');
     });
+    document.querySelectorAll('#interface-overview-pairs li[data-pair]').forEach(li => {
+      if (+li.dataset.pair === active.pair) li.setAttribute('aria-current', 'true'); else li.removeAttribute('aria-current');
+    });
   }
   function pick(index) {
     const entry = cache.get(currentUrl());
     if (!entry || entry.status !== 'done' || !entry.summary.edges[index]) return;
     setActive(active.index === index ? null : index);
+    syncRows();
+  }
+  function pickPair(index) {
+    const entry = cache.get(currentUrl());
+    if (!entry || entry.status !== 'done' || !entry.summary.basePairList[index]) return;
+    setActive(null, active.pair === index ? null : index);
     syncRows();
   }
   function bind() {
@@ -140,6 +167,15 @@
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         pick(+tr.dataset.edge);
+      });
+    });
+    document.querySelectorAll('#interface-overview-pairs li[data-pair]').forEach(li => {
+      const choose = () => pickPair(+li.dataset.pair);
+      li.addEventListener('click', choose);
+      li.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        choose();
       });
     });
   }

@@ -9,7 +9,11 @@
    the normal proline C(i-1)...CD contact (about 2.5 A) in every crystal
    structure checked, five bonds flags nothing in them. Predicted structures carry no hydrogens, so clashes
    that involve only hydrogen atoms are not seen here. Standard amino-acid
-   heavy atoms only; disulfides are detected from the SG-SG distance.
+   heavy atoms only, plus with {nucleic:true} the nucleotides of nucleic-acid
+   chains: their sugar-phosphate backbone is bonded, so the O3'(i)-P(i+1)
+   chain and everything up to five bonds along it is not a clash (in 1ZAA
+   the only nucleotide pairs inside clash range are O3'-P and C3'-P of
+   neighbouring residues). Disulfides are detected from the SG-SG distance.
    In the browser the module exposes window.FoldspaceClash. */
 (function (root, factory) {
   const lib = factory(root.FoldspaceInterfaceBonds || (typeof require === 'function' ? require('./interface-bonds-core.js') : null));
@@ -18,7 +22,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (bonds) {
   'use strict';
   const CUTOFF = 0.6, ALLOWANCE = 0.4, MAX_BONDS = 5, DISULFIDE = 2.5, MAX_ROWS = 200;
-  const RADII = {C:1.70, N:1.55, O:1.52, S:1.80};
+  const RADII = {C:1.70, N:1.55, O:1.52, S:1.80, P:1.80};
+  const NUCLEOTIDE = new Set(['A','C','G','U','I','DA','DC','DG','DT','DI']);
+  // Sugar and phosphate of one nucleotide; O3' joins the phosphorus of the next residue (below).
+  const NUCLEIC = [['P','OP1'],['P','OP2'],['P',"O5'"],["O5'",'C5\''],["C5'",'C4\''],["C4'",'C3\''],["C3'",'O3\''],["C4'",'O4\''],["O4'",'C1\'']];
   const BACKBONE = [['N', 'CA'], ['CA', 'C'], ['C', 'O']];
   const SIDECHAIN = {
     ARG:[['CA','CB'],['CB','CG'],['CG','CD'],['CD','NE'],['NE','CZ'],['CZ','NH1'],['CZ','NH2']],
@@ -47,7 +54,8 @@
     const connect = (a, b) => { if (a !== undefined && b !== undefined && a !== b) { links[a].push(b); links[b].push(a); } };
     atoms.forEach((atom, i) => {
       if (atom.name === 'C') connect(i, index.get(`${atom.chain}\u0000${atom.resi + 1}\u0000N`));
-      for (const [a, b] of BACKBONE.concat(SIDECHAIN[atom.resn] || [])) {
+      if (atom.name === "O3'") connect(i, index.get(`${atom.chain}\u0000${atom.resi + 1}\u0000P`));
+      for (const [a, b] of BACKBONE.concat(SIDECHAIN[atom.resn] || [], NUCLEIC)) {
         if (atom.name === a) connect(i, index.get(`${residueOf(atom)}\u0000${b}`));
       }
     });
@@ -69,11 +77,19 @@
     return false;
   }
 
+  // Nucleotides adjacent in sequence number on the same chain; an isolated nucleotide is a ligand.
+  function chainNucleotides(atoms) {
+    const numbered = new Set();
+    (atoms || []).forEach(atom => { if (NUCLEOTIDE.has(atom.resn)) numbered.add(`${atom.chain}|${atom.resi}`); });
+    return new Set((atoms || []).filter(atom => NUCLEOTIDE.has(atom.resn) && (numbered.has(`${atom.chain}|${atom.resi - 1}`) || numbered.has(`${atom.chain}|${atom.resi + 1}`))).map(atom => `${atom.chain}|${atom.resi}`));
+  }
+
   function compute(atoms, options) {
-    const list = (atoms || []).filter(atom => AMINO.has(atom.resn) && RADII[atom.name[0]] && atom.xyz.every(Number.isFinite));
-    if (!list.length) throw new Error('结构中没有可分析的标准氨基酸重原子（空文件或非蛋白链）');
+    const nucleic = options?.nucleic ? chainNucleotides(atoms) : new Set();
+    const list = (atoms || []).filter(atom => (AMINO.has(atom.resn) || nucleic.has(`${atom.chain}|${atom.resi}`)) && RADII[atom.name[0]] && atom.xyz.every(Number.isFinite));
+    if (!list.length) throw new Error(nucleic.size ? '结构中没有可分析的标准氨基酸或核酸链重原子（空文件或没有坐标）' : '结构中没有可分析的标准氨基酸重原子（空文件或非蛋白链）');
     const cutoff = options?.cutoff ?? CUTOFF, allowance = options?.allowance ?? ALLOWANCE, maxBonds = options?.maxBonds ?? MAX_BONDS;
-    const links = bondGraph(list), cell = 2 * (RADII.S - cutoff), grid = new Map();
+    const links = bondGraph(list), cell = 2 * (Math.max(...Object.values(RADII)) - cutoff), grid = new Map();
     const cellOf = (x, y, z) => `${Math.floor(x / cell)} ${Math.floor(y / cell)} ${Math.floor(z / cell)}`;
     list.forEach((atom, i) => {
       const key = cellOf(...atom.xyz);
@@ -96,5 +112,5 @@
     return {rows: sorted.slice(0, MAX_ROWS), total: rows.length, truncated: Math.max(0, rows.length - MAX_ROWS), atoms: list.length, perThousand: rows.length * 1000 / list.length};
   }
 
-  return {CUTOFF, ALLOWANCE, MAX_BONDS, RADII, compute};
+  return {CUTOFF, ALLOWANCE, MAX_BONDS, RADII, chainNucleotides, compute};
 });

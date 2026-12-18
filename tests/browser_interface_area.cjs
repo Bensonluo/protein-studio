@@ -22,8 +22,10 @@ const cifOf=list=>'data_ia\nloop_\n_atom_site.label_atom_id\n_atom_site.label_co
 const caOnly=residues.filter(r=>r[2]!==1||r[1]==='C').map(([resn,ch,rn,atoms])=>atom(++serial,'CA',resn,ch,rn,atoms.CA||[0,0,0])).join('\n')+'\n';
 const farOnly=['GLY','C',1,{CA:[60,0,0]}];
 const mkJob=(id,chains,models)=>({id,name:id,engine:'reference',status:'completed',updatedAt:1,chains:chains.map(c=>({id:c,sequence:'AAAA'})),result:{structureUrl:`/api/jobs/${id}/structure`,structureFormat:'pdb',provenance:{mode:'reference'},residues:[],...(models?{rankedModels:models}:{})}});
-const allJobs=[mkJob('ia-a',['A','B','C']),mkJob('ia-cif',['A','B','C']),mkJob('ia-ca',['A','B']),mkJob('ia-far',['A','B']),mkJob('ia-empty',['A','B']),mkJob('ia-single',['A']),mkJob('ia-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/ia-models/samples/1',structureFormat:'pdb'}])];
-const files={'ia-a/structure':fullPdb,'ia-cif/structure':cifOf(residues),'ia-ca/structure':pdbOf([['GLY','A',1,{CA:[0,0,0]}],['GLY','B',1,{CA:[1.54,0,0]}]]),'ia-far/structure':pdbOf([farOnly,['ALA','A',1,{N:[0,0,0],CA:[1.46,0,0]}]]),'ia-empty/structure':'END\n','ia-models/structure':fullPdb,'ia-models/samples/1':cifOf(residues)};
+const allJobs=[mkJob('ia-a',['A','B','C']),mkJob('ia-cif',['A','B','C']),mkJob('ia-ca',['A','B']),mkJob('ia-far',['A','B']),mkJob('ia-empty',['A','B']),mkJob('ia-single',['A']),mkJob('ia-dna',['A','B','C']),mkJob('ia-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/ia-models/samples/1',structureFormat:'pdb'}])];
+// A protein chain on a nucleic-acid chain (DG 1, DG 2); the isolated nucleotide of chain C is a ligand.
+const dnaPdb=pdbOf([['LYS','A',1,{N:[0,2,0],CA:[1.46,0,0],NZ:[3.8,0,0]}],['DG ','B',1,{P:[5.3,0,0],O1P:[4.8,0.5,0]}],['DG ','B',2,{P:[8,0,0],O1P:[7.5,0.5,0]}],['DC ','C',1,{P:[50,0,0],O1P:[49.5,0.5,0]}]]);
+const files={'ia-dna/structure':dnaPdb,'ia-a/structure':fullPdb,'ia-cif/structure':cifOf(residues),'ia-ca/structure':pdbOf([['GLY','A',1,{CA:[0,0,0]}],['GLY','B',1,{CA:[1.54,0,0]}]]),'ia-far/structure':pdbOf([farOnly,['ALA','A',1,{N:[0,0,0],CA:[1.46,0,0]}]]),'ia-empty/structure':'END\n','ia-models/structure':fullPdb,'ia-models/samples/1':cifOf(residues)};
 const byId=Object.fromEntries(allJobs.map(j=>[j.id,j]));
 const fetched={};
 function payload(url){
@@ -53,7 +55,7 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
   return route.fulfill({contentType:'application/json',body:JSON.stringify(payload(url))});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===7);
+ await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===8);
 
 
  // 1. Card needs a completed multi-chain structure and starts idle; sits after the bonds card.
@@ -160,6 +162,13 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  assert.equal(await rows(page).count(),1);
  checks.push('per-structure cache: returning to a job restores both tables without recomputing');
 
+ // 8b. The card's own run measures nucleic-acid chains too, the same result the overview seeds; an isolated nucleotide stays out.
+ { await mount(page,'ia-dna');await run(page);
+  const found=await rows(page).evaluateAll(trs=>trs.map(tr=>[tr.children[0].textContent,tr.textContent]));
+  assert.equal(found.length,1);assert.equal(found[0][0],'A↔B');assert.match(found[0][1],/DG B1/);assert.doesNotMatch(found[0][1],/DC C1|C↔/);
+  assert.match(await page.locator('#interface-area-card').textContent(),/核酸链上的核苷酸也计入/);
+  await page.locator('#interface-area-card').screenshot({path:path.join(artifacts,'interface-area-nucleic.png')}); }
+ checks.push('the area card measures a protein-nucleic acid pair on its own and leaves an isolated nucleotide out');
  // 9. Pure API anchors.
  const pure=await page.evaluate(()=>{
   const api=window.FoldspaceInterfaceArea,ok=[],fail=[];

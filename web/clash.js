@@ -28,7 +28,7 @@
     renderMain();
     try {
       const text = await fetchText(url);
-      cache.set(url, {status: 'done', result: window.FoldspaceClash.compute(window.FoldspaceInterfaceBonds.parseHeavyAtoms(text, sniffFormat(text)))});
+      cache.set(url, {status: 'done', result: window.FoldspaceClash.compute(window.FoldspaceInterfaceBonds.parseHeavyAtoms(text, sniffFormat(text), window.FoldspaceInterfaceBonds.NUCLEIC), {nucleic:true})});
     } catch (error) {
       cache.set(url, {status: 'error', message: error?.message || '空间冲突检查失败'});
     }
@@ -40,7 +40,7 @@
   }
   function noteHtml(result) {
     const extra = result?.truncated ? `只列出重叠最大的 ${result.rows.length} 对（共 ${result.total} 对）。` : '';
-    return `<p class="ib-note">两个原子的范德华重叠 = 半径之和 − 距离，重叠 ≥ 0.6 Å 记为冲突（ChimeraX Clashes/Contacts 的默认阈值）。N、O、S 之间的供体–受体对先扣除 0.4 Å 的氢键容差；同一残基内、以及相隔 ≤ 5 个键以内的原子对不计。只检查标准氨基酸重原子，不含氢、配体和水，所以只涉及氢原子的冲突看不到。相隔 4 个键的 ChimeraX 默认值会把脯氨酸的正常构象（前一个残基的 C 与 CD 约 2.5 Å）全部报为冲突，因此这里用 5。${extra}</p>`;
+    return `<p class="ib-note">两个原子的范德华重叠 = 半径之和 − 距离，重叠 ≥ 0.6 Å 记为冲突（ChimeraX Clashes/Contacts 的默认阈值）。N、O、S 之间的供体–受体对先扣除 0.4 Å 的氢键容差；同一残基内、以及相隔 ≤ 5 个键以内的原子对不计。只检查标准氨基酸重原子；核酸链上的核苷酸也计入（单个核苷酸算配体，按糖磷酸骨架计键），不含氢、配体和水，所以只涉及氢原子的冲突看不到。相隔 4 个键的 ChimeraX 默认值会把脯氨酸的正常构象（前一个残基的 C 与 CD 约 2.5 Å）全部报为冲突，因此这里用 5。${extra}</p>`;
   }
   function rowHtml(row, index) {
     const isActive = active.url === currentUrl() && (active.mode === 'all' || active.index === index);

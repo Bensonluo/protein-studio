@@ -39,9 +39,14 @@ const caOnly=residues.map(([resn,ch,rn])=>atom(++serial,'CA',resn,ch,rn,[rn,0,0]
 const bond=(type,a,b,atoms,d)=>({type,a,b,atoms,d});
 const EXPECT=[bond('salt','LYS A1','ASP B1','NZ–OD1',3.8),bond('salt','GLU A2','ARG B1','OE1–NH1',3.0),bond('polar','SER A3','HIS B1','OG–ND1',3.4)];
 const mkJob=(id,chains,models)=>({id,name:id,engine:'reference',status:'completed',updatedAt:1,chains:chains.map(c=>({id:c,sequence:'AAAAAAA'})),result:{structureUrl:`/api/jobs/${id}/structure`,structureFormat:'pdb',provenance:{mode:'reference'},residues:[],...(models?{rankedModels:models}:{})}});
-const allJobs=[mkJob('ib-a',['A','B']),mkJob('ib-cif',['A','B']),mkJob('ib-alt',['A','B']),mkJob('ib-ca',['A','B']),mkJob('ib-single',['A']),mkJob('ib-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/ib-models/samples/1',structureFormat:'pdb'}])];
+const allJobs=[mkJob('ib-a',['A','B']),mkJob('ib-cif',['A','B']),mkJob('ib-alt',['A','B']),mkJob('ib-ca',['A','B']),mkJob('ib-single',['A']),mkJob('ib-dna',['A','B','C']),mkJob('ib-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/ib-models/samples/1',structureFormat:'pdb'}])];
 const byId=Object.fromEntries(allJobs.map(j=>[j.id,j]));
-const files={'ib-a/structure':fullPdb,'ib-cif/structure':cifOf(residues),'ib-alt/structure':altlocPdb,'ib-ca/structure':caOnly,'ib-models/structure':fullPdb,'ib-models/samples/1':cifOf(residues)};
+// Residue names are padded to three columns as PDB writes them. Protein-nucleic acid contacts: chain B is a nucleic-acid chain (DG 5, DC 6, DA 7), chain C an isolated nucleotide.
+let dnaSerial=900;
+const dnaPdb=[[['LYS','A',1,{N:[0,3,0],CA:[0,4,0],C:[0,5,0],O:[0,6,0],NZ:[0,0,0]}],['ARG','A',2,{N:[12,3,0],CA:[12,4,0],C:[12,5,0],O:[12,6,0],NH1:[12,0,0]}],['SER','A',8,{N:[60,3,0],CA:[60,4,0],C:[60,5,0],O:[60,6,0],OG:[60,0,0]}],['ASN','A',3,{N:[24,-1.3,0],CA:[24,-2.3,1,0],C:[24,-3.3,0,0],O:[24,-3.3,-1.2,0],ND2:[24,0,0]}]],
+ [['DG ','B',5,{P:[3.8,-1.5,0],O1P:[3.8,0,0],O2P:[3.8,-3,0],O6:[40,0,0],N2:[40,3,0]}],['DG ','B',4,{P:[63.4,-1.5,0],O1P:[63.4,0,0]}],['DC ','B',6,{P:[40,-1.5,0],O1P:[40,0,0],O2:[40,-3,0],N4:[40,3,0]}],['DA ','B',7,{P:[12,-1.5,4.5],O2P:[12,3.9,0],O1P:[12,0,4.5],N7:[24,3.4,0]}]],
+ [['DC ','C',1,{P:[0,-1.5,2],O1P:[0,0,2],O2:[0,2,0],N4:[0,3.2,0]}]]].map(group=>group.map(([resn,ch,rn,atoms])=>Object.entries(atoms).map(([name,c])=>atom(++dnaSerial,name,resn,ch,rn,c)).join('\n')).join('\n')).join('\n')+'\nEND\n';
+const files={'ib-dna/structure':dnaPdb,'ib-a/structure':fullPdb,'ib-cif/structure':cifOf(residues),'ib-alt/structure':altlocPdb,'ib-ca/structure':caOnly,'ib-models/structure':fullPdb,'ib-models/samples/1':cifOf(residues)};
 const fetched={};
 function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};if(url.pathname==='/api/system')return {engines:[]};
@@ -70,7 +75,7 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
   return route.fulfill({contentType:'application/json',body:JSON.stringify(payload(url))});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===6);
+ await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===7);
 
  // 1. Card needs a completed multi-chain structure and starts idle.
  await mount(page,'ib-a');
@@ -94,6 +99,21 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  assert.deepEqual(titles,['0','1','2']);
  checks.push('salt bridges (4.0 A) and polar contacts (3.5 A) match the fixtures');
 
+ // 2n. Protein-nucleic acid contacts share the table: Lys/Arg to a phosphate oxygen (salt bridge, 4.0 A) and donors/acceptors to a base atom (3.5 A).
+ await mount(page,'ib-dna');await run(page);
+ assert.deepEqual(await rows(page).evaluateAll(trs=>trs.map(tr=>[...tr.children].map(td=>td.textContent).join(' '))),['磷酸盐桥 LYS A1 ↔ DG B5 NZ–O1P 3.80 —','磷酸盐桥 ARG A2 ↔ DA B7 NH1–O2P 3.90 —','磷酸氢键 SER A8 ↔ DG B4 OG–O1P 3.40 —','碱基接触 ASN A3 ↔ DA B7 ND2–N7 3.40 —']);
+ assert.equal(await text(page.locator('[data-stat="phosphate"] b')),'2');assert.equal(await text(page.locator('[data-stat="base"] b')),'1');assert.equal(await text(page.locator('[data-stat="phosphate-h"] b')),'1');
+ assert.match(await text(page.locator('#interface-bonds-card')),/磷酸盐桥/);
+ await rows(page).nth(1).click();
+ await page.waitForFunction(()=>state.interfaceBondLines===1,null,{timeout:8000});
+ assert.deepEqual((await highlighted(page)).sticks.sort(),['A:2','B:7']);
+ await rows(page).nth(2).click();
+ await page.waitForFunction(()=>state.interfaceBondLines===1,null,{timeout:8000});
+ assert.deepEqual((await highlighted(page)).sticks.sort(),['A:8','B:4']);
+ await page.locator('#interface-bonds-card').screenshot({path:path.join(artifacts,'interface-bonds-nucleic.png')});
+ checks.push('protein-nucleic acid contacts: phosphate salt bridges and base contacts share the table, stats and 3D highlight; an isolated nucleotide is ignored');
+ await page.click('#interface-bonds-clear');
+ await mount(page,'ib-a');await page.waitForFunction(()=>state.viewer,null,{timeout:15000});await page.waitForSelector('#interface-bonds-matrix',{timeout:8000}); // cached: the next section continues on the amino-acid structure
  // 3. Row click / keyboard highlights the bond in the viewer; all / clear buttons.
  assert.deepEqual(await highlighted(page),{sticks:[],lines:0});
  await rows(page).nth(1).click();
@@ -158,7 +178,7 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  checks.push('ranked samples use their own structure file');
 
  // 9. Pure API anchors.
- const pure=await page.evaluate(()=>{
+ const pure=await page.evaluate(({dnaPdb,fullPdb})=>{
   const api=window.FoldspaceInterfaceBonds,ok=[],fail=[];
   const same=(x,y)=>Math.abs(x-y)<=1e-6;
   const chk=(name,cond,...info)=>{(cond?ok:fail).push(info.length?name+' '+JSON.stringify(info):name);};
@@ -182,8 +202,13 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
   chk('mmCIF first model, altloc A or blank only',cif.length===0,cif);
   let rows3;try{rows3=api.compute(api.parseHeavyAtoms(['ATOM      1  NZ  LYS A   1       0.000   0.000   0.000  1.00 20.00           N  ','ATOM      2  OD1 ASP B   1       3.800   0.000   0.000  1.00 20.00           O  '].join('\n'),'pdb'));}catch(error){rows3={error:error.message};}
   chk('compute reports salt count and one row',rows3.salt===1&&rows3.polar===0&&rows3.rows?.[0]?.type==='salt'&&same(rows3.rows[0].distance,3.8),rows3);
-return {ok,fail};
- });
+ // The isolated DC of chain C and the DG B6 O6 (16 A from ND2 of Asn A3) stay out of the table.
+ const dna=api.parseHeavyAtoms(dnaPdb,'pdb',api.NUCLEIC),plain=api.parseHeavyAtoms(dnaPdb,'pdb'),nuc=api.computeNucleic(dna);
+ chk('nucleic parse is opt-in: without the extra names no nucleotide atom is read',plain.every(a=>!['DG','DC','DA'].includes(a.resn))&&dna.some(a=>a.resn==='DG'));
+ chk('computeNucleic: 2 phosphate salt bridges + 1 phosphate hydrogen bond + 1 base contact, chain-forming nucleotides only',nuc.phosphate===2&&nuc.base===1&&nuc.phosphateH===1&&nuc.nucleotides===4&&nuc.chains.join(',')==='B'&&nuc.rows.map(r=>r.type+' '+r.atoms+' '+r.distance.toFixed(2)).join(';')==='phosphate NZ–O1P 3.80;phosphate NH1–O2P 3.90;phosphate-h OG–O1P 3.40;base ND2–N7 3.40',[nuc]);
+ chk('a protein-only structure has no nucleic contacts',api.computeNucleic(api.parseHeavyAtoms(fullPdb,'pdb',api.NUCLEIC)).rows.length===0);
+ return {ok,fail};
+ },{dnaPdb,fullPdb});
  assert.deepEqual(pure.fail,[],'pure compute anchors');
  checks.push(`pure compute: ${pure.ok.length} anchors`);
 

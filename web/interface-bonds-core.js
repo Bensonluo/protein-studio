@@ -25,6 +25,12 @@
   const GRADE = ['precise', 'relaxed', 'poor'];
   const AMINO = new Set(['ALA','ARG','ASN','ASP','CYS','GLN','GLU','GLY','HIS','ILE','LEU','LYS','MET','PHE','PRO','SER','THR','TRP','TYR','VAL']);
   const CHARGED_N = {LYS:['NZ'], ARG:['NE','NH1','NH2']};
+  const NUCLEIC = ['A','C','G','U','I','DA','DC','DG','DT','DI']; // standard RNA and DNA residues, the names a protein-nucleic acid analysis reads in addition
+  const PHOSPHATE = new Set(['O1P','O2P','OP1','OP2']); // the two charged oxygens of a phosphodiester group (PDB v2 and v3 names)
+  // Donor and acceptor nitrogens and oxygens of the bases (the Watson-Crick and Hoogsteen edges); the sugar and the backbone are not base atoms.
+  const BASE = {A:{donor:['N6'], acceptor:['N1','N3','N7']}, G:{donor:['N1','N2'], acceptor:['N3','N7','O6']}, I:{donor:['N1'], acceptor:['N3','N7']},
+    C:{donor:['N4'], acceptor:['N3','O2']}, U:{donor:['N3'], acceptor:['O2','O4']}};
+  const BASE_OF = {DA:'A', DG:'G', DI:'I', DC:'C', DT:'U', A:'A', G:'G', I:'I', C:'C', U:'U'};
   const CHARGED_O = {ASP:['OD1','OD2'], GLU:['OE1','OE2']};
   const DONOR = {LYS:['NZ'], ARG:['NE','NH1','NH2'], ASN:['ND2'], GLN:['NE2'], HIS:['ND1','NE2'], TRP:['NE1'], SER:['OG'], THR:['OG1'], TYR:['OH']};
   const ACCEPTOR = {ASP:['OD1','OD2'], GLU:['OE1','OE2'], ASN:['OD1'], GLN:['OE1'], HIS:['ND1','NE2'], SER:['OG'], THR:['OG1'], TYR:['OH']};
@@ -35,11 +41,13 @@
   const distance = (a, b) => Math.hypot(a.xyz[0]-b.xyz[0], a.xyz[1]-b.xyz[1], a.xyz[2]-b.xyz[2]);
 
   // Protein heavy atoms of the first model, alternate location A / blank
-  // only. PDB fixed columns; mmCIF _atom_site loops.
-  function parseHeavyAtoms(text, format) {
-    const out = [], rows = String(text || '').split('\n');
+  // only. PDB fixed columns; mmCIF _atom_site loops. `extra` names further
+  // residues to read (NUCLEIC for the protein-nucleic acid analysis); the
+  // default stays amino acids only.
+  function parseHeavyAtoms(text, format, extra) {
+    const out = [], rows = String(text || '').split('\n'), wanted = extra ? new Set([...AMINO, ...extra]) : AMINO;
     const put = (name, resn, chain, resi, xyz) => {
-      if (AMINO.has(resn) && Number.isInteger(resi) && xyz.every(Number.isFinite)) out.push({name, resn, chain: chain || 'A', resi, xyz});
+      if (wanted.has(resn) && Number.isInteger(resi) && xyz.every(Number.isFinite)) out.push({name, resn, chain: chain || 'A', resi, xyz});
     };
     if (format === 'cif' || format === 'mmcif') {
       let i = 0;
@@ -159,6 +167,34 @@
     const isSalt = ({a, b}) => saltKeys.has(`${a.chain}|${a.resi}|${b.chain}|${b.resi}`) || saltKeys.has(`${b.chain}|${b.resi}|${a.chain}|${a.resi}`);
     return [...groupPairs(salt, 'salt'), ...groupPairs(polar.filter(f => !isSalt(f)), 'polar')];
   }
+  // Protein-nucleic acid contacts, the two groups a protein-DNA or protein-RNA
+  // interface is read in: a salt bridge from a charged Lys or Arg nitrogen to
+  // a phosphate oxygen (the 4.0 A of the amino-acid bridge, the phosphate
+  // being the anion that stands in for Asp and Glu), a hydrogen bond from any
+  // other protein donor (Ser, Thr, Tyr hydroxyls, Asn, Gln, His, Trp side
+  // chains, backbone amide) to a phosphate oxygen within 3.5 A, and a contact
+  // between a protein donor or acceptor and a base donor or acceptor within
+  // 3.5 A (both distance only: no hydrogens, so no geometry). A residue pair
+  // that makes a salt bridge is not repeated as a hydrogen bond. Nucleotides count when they
+  // form a chain (a neighbour numbered one less or more on the same chain), as
+  // in the ligand analysis; an isolated nucleotide is a ligand. Cross-chain only.
+  function computeNucleic(atoms) {
+    const list = atoms || [], protein = list.filter(a => AMINO.has(a.resn)), numbered = new Set();
+    list.forEach(a => { if (NUCLEIC.includes(a.resn)) numbered.add(`${a.chain}|${a.resi}`); });
+    const isChain = a => NUCLEIC.includes(a.resn) && (numbered.has(`${a.chain}|${a.resi - 1}`) || numbered.has(`${a.chain}|${a.resi + 1}`));
+    const nucleic = list.filter(isChain);
+    if (!protein.length || !nucleic.length) return {rows: [], phosphate: 0, phosphateH: 0, base: 0, nucleotides: 0, chains: [], truncated: 0};
+    const baseOf = a => BASE[BASE_OF[a.resn]] || {};
+    const salt = pairs(protein, nucleic, SALT_CUTOFF, (a, b) => isChargedN(a) && PHOSPHATE.has(b.name)).filter(({a, b}) => a.chain !== b.chain);
+    const saltKeys = new Set(salt.map(({a, b}) => `${a.chain}|${a.resi}|${b.chain}|${b.resi}`));
+    const isSalt = ({a, b}) => saltKeys.has(`${a.chain}|${a.resi}|${b.chain}|${b.resi}`);
+    const phosphateH = pairs(protein, nucleic, POLAR_CUTOFF, (a, b) => isDonor(a) && PHOSPHATE.has(b.name)).filter(({a, b}) => a.chain !== b.chain).filter(pair => !isSalt(pair));
+    const contacts = pairs(protein, nucleic, POLAR_CUTOFF, (a, b) => (isDonor(a) && (baseOf(b).acceptor || []).includes(b.name)) || (isAcceptor(a) && (baseOf(b).donor || []).includes(b.name))).filter(({a, b}) => a.chain !== b.chain);
+    const grouped = [...groupPairs(salt, 'phosphate'), ...groupPairs(phosphateH, 'phosphate-h'), ...groupPairs(contacts, 'base')], rows = grouped.slice(0, MAX_ROWS); // one row per residue pair and type, then capped
+    return {rows, phosphate: rows.filter(row => row.type === 'phosphate').length, base: rows.filter(row => row.type === 'base').length, phosphateH: rows.filter(row => row.type === 'phosphate-h').length,
+      nucleotides: new Set(nucleic.map(a => `${a.chain}|${a.resi}`)).size, chains: [...new Set(nucleic.map(a => a.chain))].sort(),
+      truncated: grouped.length - rows.length};
+  }
   function compute(atoms, options = {}) {
     // Only atoms that can carry a donor, acceptor or charge matter; a Cα-only
     // file has none and is refused rather than reported as "no bonds".
@@ -173,5 +209,5 @@
       precise: grade('precise'), relaxed: grade('relaxed'), poor: grade('poor'), unknown: shown.filter(r => r.type === 'polar' && !r.geometry).length,
       truncated: Math.max(0, rows.length - MAX_ROWS), chains: [...new Set(capable.map(a => a.chain))]};
   }
-  return {SALT_CUTOFF, POLAR_CUTOFF, H_DISTANCE, H_ANGLE, DIST_SLOP, ANGLE_SLOP, MAX_ROWS, parseHeavyAtoms, hydrogen, find, compute};
+  return {SALT_CUTOFF, POLAR_CUTOFF, H_DISTANCE, H_ANGLE, DIST_SLOP, ANGLE_SLOP, MAX_ROWS, parseHeavyAtoms, hydrogen, find, compute, computeNucleic, NUCLEIC};
 });

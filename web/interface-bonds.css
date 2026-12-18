@@ -27,3 +27,6 @@
 .ib-type{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px}
 .ib-salt{background-color:#fdeee4;color:#8a3a0c}
 .ib-polar{background-color:#e6f0fc;color:#174a8b}
+.ib-phosphate{background-color:#fdeee4;color:#8a3a0c}
+.ib-base,.ib-phosphate-h{background-color:#e6f0fc;color:#174a8b}
+.ib-base-pair{background-color:#dff3ef;color:#0b6b60}

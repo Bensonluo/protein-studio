@@ -33,8 +33,8 @@
     try {
       const text = await fetchText(url);
       await new Promise(resolve => setTimeout(resolve, 0)); // let the "computing" state paint before the synchronous geometry
-      const api = window.FoldspaceInterfaceArea, atoms = window.FoldspaceInterfaceBonds.parseHeavyAtoms(text, sniffFormat(text));
-      cache.set(url, {status: 'done', result: api.compute(atoms)});
+      const api = window.FoldspaceInterfaceArea, api2 = window.FoldspaceInterfaceBonds, atoms = api2.parseHeavyAtoms(text, sniffFormat(text), api2.NUCLEIC); // amino acids and nucleotides
+      cache.set(url, {status: 'done', result: api.compute(atoms, {nucleic:true})});
     } catch (error) {
       cache.set(url, {status: 'error', message: error?.message || '界面面积计算失败'});
     }
@@ -46,7 +46,7 @@
   }
   function noteHtml(result) {
     const extra = result?.truncated ? `链数超过 ${result.chains.length}，只分析前 ${result.chains.length} 条链。` : '';
-    return `<p class="ib-note">界面面积 = ½ (SASA₁ + SASA₂ − SASA₁₂)，即两条链结合后失去的溶剂可及面积的一半（ChimeraX measure buriedarea 的定义）。SASA 用 Shrake–Rupley 算法，探针 1.4 Å，每个原子 240 个采样点；原子半径取 Bondi 值。只统计标准氨基酸重原子，不含氢、配体、离子和水，因此数值与使用其他半径或包含氢原子的工具会有差异。极性占比指界面面积中 N、O 原子所占的比例。只列出面积 ≥ 1 Å² 的链对；点击一行在 3D 视图中按链着色显示界面残基（埋藏 ≥ 1 Å²）。${extra}</p>`;
+    return `<p class="ib-note">界面面积 = ½ (SASA₁ + SASA₂ − SASA₁₂)，即两条链结合后失去的溶剂可及面积的一半（ChimeraX measure buriedarea 的定义）。SASA 用 Shrake–Rupley 算法，探针 1.4 Å，每个原子 240 个采样点；原子半径取 Bondi 值。只统计标准氨基酸重原子；核酸链上的核苷酸也计入（单个核苷酸算配体），不含氢、配体、离子和水，因此数值与使用其他半径或包含氢原子的工具会有差异。极性占比指界面面积中 N、O 原子所占的比例。只列出面积 ≥ 1 Å² 的链对；点击一行在 3D 视图中按链着色显示界面残基（埋藏 ≥ 1 Å²）。${extra}</p>`;
   }
   function residueHtml(entry, result) {
     const shown = entry.residues.map(item => `<span class="ia-residue"><i style="background-color:${hueOf(result, item.chain)}" aria-hidden="true"></i>${escapeHTML(residue(item))}</span>`).join('');

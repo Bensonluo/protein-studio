@@ -26,20 +26,25 @@
   }
   const chainOf = atom => atom.chain;
 
+  // A protein-nucleic acid salt bridge is a salt bridge in its column; a phosphate hydrogen bond or a base contact counts as a polar contact.
+  const SALT_TYPES = ['salt', 'phosphate'], POLAR_TYPES = ['polar', 'phosphate-h', 'base'];
   // area: result of interface-area-core compute(); bonds: result of
-  // interface-bonds-core compute(); clash: result of clash-core compute();
-  // chainSasa: {chain: solvent-accessible area of the chain on its own}.
-  function summarize({area, bonds, clash, chainSasa}, options) {
+  // interface-bonds-core compute(), with its nucleic part; clash: result of clash-core compute();
+  // chainSasa: {chain: solvent-accessible area of the chain on its own};
+  // basePairs: rows of base-pair-core compute(): each counts as one polar contact of its chain pair.
+  function summarize({area, bonds, clash, chainSasa, basePairs}, options) {
     const areaCutoff = options?.areaCutoff ?? AREA_CUTOFF, residueCutoff = options?.residueCutoff ?? RESIDUE_CUTOFF;
     if (!area) throw new Error('缺少界面面积结果');
-    const salt = countByPair((bonds?.rows || []).filter(row => row.type === 'salt'), row => chainOf(row.first), row => chainOf(row.second));
-    const polar = countByPair((bonds?.rows || []).filter(row => row.type === 'polar'), row => chainOf(row.first), row => chainOf(row.second));
+    const allRows = [...(bonds?.rows || []), ...(bonds?.nucleic?.rows || [])];
+    const salt = countByPair(allRows.filter(row => SALT_TYPES.includes(row.type)), row => chainOf(row.first), row => chainOf(row.second));
+    const polar = countByPair(allRows.filter(row => POLAR_TYPES.includes(row.type)), row => chainOf(row.first), row => chainOf(row.second));
+    const paired = countByPair((basePairs || []).filter(hasChains), row => row.first.chain, row => row.second.chain);
     const clashes = countByPair((clash?.rows || []).filter(row => row.first.chain !== row.second.chain), row => row.first.chain, row => row.second.chain);
     const edges = area.pairs.map(pair => {
       const key = pairKey(pair.first, pair.second), residues = pair.residues.filter(entry => entry.buried >= residueCutoff);
       return {
         first: pair.first, second: pair.second, area: pair.area, polarShare: pair.polar, residues: residues.length,
-        residueList: residues.slice(0, MAX_RESIDUES), salt: salt.get(key) || 0, polar: polar.get(key) || 0,
+        residueList: residues.slice(0, MAX_RESIDUES), salt: salt.get(key) || 0, polar: (polar.get(key) || 0) + (paired.get(key) || 0),
         clashes: clashes.get(key) || 0, isInterface: pair.area >= areaCutoff
       };
     });
@@ -47,5 +52,19 @@
     return {nodes, edges, interfaces: edges.filter(edge => edge.isInterface).length, maxArea: edges[0]?.area || 0, areaCutoff, residueCutoff, truncated: Boolean(area.truncated)};
   }
 
-  return {AREA_CUTOFF, RESIDUE_CUTOFF, summarize};
+  // Nucleic contacts (result of interface-bonds-core computeNucleic()) counted per chain pair. Nucleic chains have no area row, so this is their only entry in the overview.
+  const NUCLEIC_TYPES = ['phosphate', 'phosphate-h', 'base'], hasChains = row => Boolean(row?.first?.chain && row?.second?.chain);
+  function nucleicByPair(nucleic) {
+    const pairs = new Map();
+    for (const row of (nucleic?.rows || []).filter(row => NUCLEIC_TYPES.includes(row.type) && hasChains(row))) {
+      const key = pairKey(row.first.chain, row.second.chain);
+      const [first, second] = key.split('\u0000');
+      if (!pairs.has(key)) pairs.set(key, {first, second, phosphate: 0, phosphateH: 0, base: 0, total: 0});
+      const pair = pairs.get(key), type = row.type === 'phosphate-h' ? 'phosphateH' : row.type;
+      pair[type] += 1; pair.total += 1;
+    }
+    return [...pairs.values()].sort((a, b) => b.total - a.total || (a.first + a.second).localeCompare(b.first + b.second)); // pairKey already puts the chains in a fixed order
+  }
+
+  return {AREA_CUTOFF, RESIDUE_CUTOFF, summarize, nucleicByPair};
 });

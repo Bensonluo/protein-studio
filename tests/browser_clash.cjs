@@ -26,9 +26,13 @@ const fullPdb=pdbOf(residues);
 const cifOf=list=>'data_ia\nloop_\n_atom_site.label_atom_id\n_atom_site.label_comp_id\n_atom_site.auth_asym_id\n_atom_site.auth_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.pdbx_PDB_model_num\n'+list.flatMap(([resn,ch,rn,atoms])=>Object.entries(atoms).map(([name,c])=>`${name} ${resn} ${ch} ${rn} ${c[0].toFixed(3)} ${c[1].toFixed(3)} ${c[2].toFixed(3)} 1`)).join('\n')+'\n';
 const mkJob=(id,chains,models)=>({id,name:id,engine:'reference',status:'completed',updatedAt:1,chains:chains.map(c=>({id:c,sequence:'AAAA'})),result:{structureUrl:`/api/jobs/${id}/structure`,structureFormat:'pdb',provenance:{mode:'reference'},residues:[],...(models?{rankedModels:models}:{})}});
 const real=fs.readFileSync(path.join(root,'fixtures','1UBQ.pdb'),'utf8');
-const allJobs=[mkJob('cl-a',['A','B','D','E']),mkJob('cl-cif',['A','B']),mkJob('cl-real',['A']),mkJob('cl-empty',['A']),mkJob('cl-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/cl-models/samples/1',structureFormat:'pdb'}])];
+const allJobs=[mkJob('cl-a',['A','B','D','E']),mkJob('cl-cif',['A','B']),mkJob('cl-real',['A']),mkJob('cl-empty',['A']),mkJob('cl-dna',['A','B','C']),mkJob('cl-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/cl-models/samples/1',structureFormat:'pdb'}])];
 const byId=Object.fromEntries(allJobs.map(j=>[j.id,j]));
-const files={'cl-a/structure':fullPdb,'cl-cif/structure':cifOf(residues),'cl-real/structure':real,'cl-empty/structure':'END\n','cl-models/structure':fullPdb,'cl-models/samples/1':cifOf(residues)};
+// A protein side chain 1.2 A from the O3' of a nucleotide (one clash); nucleotides 1 and 2 of chain B are joined
+// by a backbone (O3'–P 1.6 A, P–C3' 1.5 A) whose atoms 3, 4 and 5 bonds from C4' of residue 1 are placed 0.45-1.8 A from it: real
+// clashes by distance, none by the rule; DC C1 is isolated.
+const dnaPdb=pdbOf([['LYS','A',1,{N:[0,-2.5,0],NZ:[0,-1.2,0]}],['DG ','B',1,{"O3'":[0,0,0],"C3'":[0,1.5,0],"C4'":[1.5,2.6,0]}],['DG ','B',2,{P:[1.3,2.2,0],OP1:[-0.2,3,0],OP2:[0.9,2.9,0],"O5'":[2.3,1.9,0],"C5'":[3.3,2.3,0]}],['DC ','C',1,{"O3'":[0,0,-1.2]}]]);
+const files={'cl-dna/structure':dnaPdb,'cl-a/structure':fullPdb,'cl-cif/structure':cifOf(residues),'cl-real/structure':real,'cl-empty/structure':'END\n','cl-models/structure':fullPdb,'cl-models/samples/1':cifOf(residues)};
 const fetched={};
 function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};if(url.pathname==='/api/system')return {engines:[]};
@@ -58,7 +62,7 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
   return route.fulfill({contentType:'application/json',body:JSON.stringify(payload(url))});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===5);
+  await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===6);
  await page.evaluate(text=>{window.__ubqText=text;},real);
 
 
@@ -132,8 +136,22 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  assert.equal(await rows(page).count(),2,'cached result is restored without refetching');
  checks.push('mmCIF parses; ranked samples use their own structure file; result cached per structure');
 
+ // 7b. Nucleotides of a nucleic-acid chain take part in the clash search; the backbone bonds keep normal geometry clean; an isolated nucleotide stays out.
+ { await mount(page,'cl-dna');await run(page);
+  const found=await rows(page).allTextContents();
+  assert.equal(found.length,1,found.join(' | '));assert.match(found[0],/LYS A1/);assert.match(found[0],/DG B1/);assert.match(found[0],/NZ–O3'/);assert.match(found[0],/1\.20/);
+  assert.doesNotMatch(found.join(' '),/DC C1|DG B2/);
+  assert.equal(await text(page.locator('[data-stat="rate"] b')),'100.0');
+  assert.match(await text(page.locator('#clash-card')),/核酸链上的核苷酸也计入/);
+  await page.locator('#clash-card').screenshot({path:path.join(artifacts,'clash-nucleic.png')}); }
+ checks.push('clash search covers nucleic-acid chains: one protein-nucleotide clash, backbone neighbours and an isolated nucleotide not reported');
+ // 7c. A real nucleic-acid structure (1ZAA, 1.6 A) stays clean with the nucleotides included: the backbone bonds keep O3'-P and C3'-P of neighbouring residues out.
+ { const zaa=fs.readFileSync(path.join(root,'fixtures/1ZAA.pdb'),'utf8'), parse=require(path.join(root,'web/interface-bonds-core.js')), core=require(path.join(root,'web/clash-core.js'));
+  const amino=core.compute(parse.parseHeavyAtoms(zaa,'pdb')), both=core.compute(parse.parseHeavyAtoms(zaa,'pdb',parse.NUCLEIC),{nucleic:true});
+  assert.equal(both.total,0);assert.ok(both.atoms>amino.atoms+400,both.atoms+' vs '+amino.atoms);
+  checks.push(`1ZAA with nucleotides (${both.atoms} atoms, ${both.atoms-amino.atoms} of them nucleotide) is reported clean`); }
  // 8. Pure API anchors.
- const pure=await page.evaluate(()=>{
+ const pure=await page.evaluate(({dnaPdb})=>{
   const api=window.FoldspaceClash,parse=window.FoldspaceInterfaceBonds.parseHeavyAtoms,ok=[],fail=[];
   const near=(x,y,tol)=>Math.abs(x-y)<=tol;
   const chk=(name,cond,...info)=>{(cond?ok:fail).push(info.length?name+' '+JSON.stringify(info):name);};
@@ -157,10 +175,13 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
   chk('disulfide-bonded SG pair is not a clash',disulfide===0,disulfide);
   const ubq=api.compute(parse(window.__ubqText||'','pdb'));
   chk('1UBQ has no clash',ubq.total===0&&ubq.atoms===602,{t:ubq.total,a:ubq.atoms});
+  const dna=window.FoldspaceInterfaceBonds.parseHeavyAtoms(dnaPdb,'pdb',window.FoldspaceInterfaceBonds.NUCLEIC);
+  chk('without the option the nucleotides are left out',api.compute(dna).rows.length===0&&api.compute(dna).atoms===2,api.compute(dna).atoms);
+  chk('with the option: 10 atoms, one clash',api.compute(dna,{nucleic:true}).atoms===10&&api.compute(dna,{nucleic:true}).rows.map(r=>r.atoms).join()==="NZ–O3'");
   const four=api.compute(parse(window.__ubqText||'','pdb'),{maxBonds:4}).total;
   chk('four-bond setting flags proline contacts in 1UBQ',four===3,four);
   return {ok,fail};
- });
+ },{dnaPdb});
  assert.deepEqual(pure.fail,[],'pure compute anchors');
  checks.push(`pure compute: ${pure.ok.length} anchors`);
 

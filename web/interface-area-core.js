@@ -5,7 +5,9 @@
    area is buried (SASA in its own chain minus SASA in the pair). SASA is
    Shrake & Rupley (1973) with N test points per atom and a 1.4 Å probe, as
    in FreeSASA (`--shrake-rupley -n <points> --probe-radius <r>`). Radii are
-   Bondi (1964) values for C, N, O, S; standard amino-acid heavy atoms only.
+   Bondi (1964) values for C, N, O, S, P; standard amino-acid heavy atoms
+   only, plus with {nucleic:true} the nucleotides that form a nucleic-acid
+   chain (ChimeraX `interfaces` does not exclude nucleic acids either).
    In the browser the module exposes window.FoldspaceInterfaceArea. */
 (function (root, factory) {
   const lib = factory(root.FoldspaceInterfaceBonds || (typeof require === 'function' ? require('./interface-bonds-core.js') : null));
@@ -14,7 +16,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (bonds) {
   'use strict';
   const PROBE_RADIUS = 1.4, POINTS = 240, RESIDUE_CUTOFF = 1.0, PAIR_CUTOFF = 1.0, MAX_CHAINS = 20, MAX_RESIDUES = 60;
-  const RADII = {C:1.70, N:1.55, O:1.52, S:1.80};
+  const RADII = {C:1.70, N:1.55, O:1.52, S:1.80, P:1.80};
+  const NUCLEOTIDE = new Set(['A','C','G','U','I','DA','DC','DG','DT','DI']);
   const DEFAULT_RADIUS = 1.70, MAX_RADIUS = 1.80;
   const AMINO = new Set(['ALA','ARG','ASN','ASP','CYS','GLN','GLU','GLY','HIS','ILE','LEU','LYS','MET','PHE','PRO','SER','THR','TRP','TYR','VAL']);
   const radiusOf = atom => RADII[atom.name[0]] || DEFAULT_RADIUS;
@@ -85,9 +88,18 @@
     };
   }
 
+  // Nucleotides adjacent in sequence number on the same chain, as in ligand-core nucleicPolymer; an isolated nucleotide is a ligand.
+  function chainNucleotides(atoms) {
+    const numbered = new Set();
+    (atoms || []).forEach(atom => { if (NUCLEOTIDE.has(atom.resn)) numbered.add(`${atom.chain}|${atom.resi}`); });
+    return new Set((atoms || []).filter(atom => NUCLEOTIDE.has(atom.resn) && (numbered.has(`${atom.chain}|${atom.resi - 1}`) || numbered.has(`${atom.chain}|${atom.resi + 1}`))).map(atom => `${atom.chain}|${atom.resi}`));
+  }
+
   function compute(atoms, options) {
-    const list = (atoms || []).filter(atom => AMINO.has(atom.resn) && RADII[elementOf(atom)] && atom.xyz.every(Number.isFinite));
-    if (!list.length) throw new Error('结构中没有可分析的标准氨基酸重原子（空文件或非蛋白链）');
+    const nucleic = options?.nucleic ? chainNucleotides(atoms) : new Set();
+    const isPolymer = atom => (AMINO.has(atom.resn) || nucleic.has(`${atom.chain}|${atom.resi}`)) && RADII[elementOf(atom)] && atom.xyz.every(Number.isFinite);
+    const list = (atoms || []).filter(isPolymer);
+    if (!list.length) throw new Error(nucleic.size ? '结构中没有可分析的标准氨基酸或核酸链重原子（空文件或没有坐标）' : '结构中没有可分析的标准氨基酸重原子（空文件或非蛋白链）');
     const kept = chainOrder(list).slice(0, MAX_CHAINS);
     const subset = list.filter(atom => kept.includes(atom.chain));
     // SASA of every chain on its own, kept per atom so pair runs cost one SASA each.
@@ -101,8 +113,9 @@
       if (pair.area >= PAIR_CUTOFF) pairs.push(pair);
     }
     pairs.sort((a, b) => b.area - a.area || a.first.localeCompare(b.first) || a.second.localeCompare(b.second));
-    return {pairs, chains: kept, truncated: chainOrder(list).length > MAX_CHAINS};
+    const chainSasa = Object.fromEntries(kept.map(chain => [chain, sum([...alone.get(chain).atoms.values()])])); // each chain's own SASA, the minuend of the formula
+    return {pairs, chains: kept, chainSasa, truncated: chainOrder(list).length > MAX_CHAINS};
   }
 
-  return {PROBE_RADIUS, POINTS, RESIDUE_CUTOFF, MAX_CHAINS, RADII, sasaPerAtom, compute};
+  return {PROBE_RADIUS, POINTS, RESIDUE_CUTOFF, MAX_CHAINS, RADII, sasaPerAtom, chainNucleotides, compute};
 });
