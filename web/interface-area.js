@@ -33,7 +33,7 @@
     try {
       const text = await fetchText(url);
       await new Promise(resolve => setTimeout(resolve, 0)); // let the "computing" state paint before the synchronous geometry
-      const api = window.FoldspaceInterfaceArea, api2 = window.FoldspaceInterfaceBonds, atoms = api2.parseHeavyAtoms(text, sniffFormat(text), api2.NUCLEIC); // amino acids and nucleotides
+      const api = window.FoldspaceInterfaceArea, api2 = window.FoldspaceInterfaceBonds, atoms = api2.parseHeavyAtoms(text, sniffFormat(text), api2.NUCLEOTIDES); // amino acids and nucleotides
       cache.set(url, {status: 'done', result: api.compute(atoms, {nucleic:true})});
     } catch (error) {
       cache.set(url, {status: 'error', message: error?.message || '界面面积计算失败'});

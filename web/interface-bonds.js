@@ -30,7 +30,7 @@
   // Every hydrogen bond of every base pair of the file (base-pair-core.js, after DSSR), on one chain or two.
   function pairBonds(text, api) {
     const pairs = window.FoldspaceBasePairs;
-    return pairs ? pairs.hydrogenBonds(pairs.compute(api.parseHeavyAtoms(text, sniffFormat(text), api.NUCLEIC)).rows) : [];
+    return pairs ? pairs.hydrogenBonds(pairs.compute(api.parseHeavyAtoms(text, sniffFormat(text), api.NUCLEOTIDES)).rows) : [];
   }
 
   async function fetchText(url) {
@@ -52,7 +52,7 @@
     try {
       const text = await fetchText(url), api = window.FoldspaceInterfaceBonds;
       const result = api.compute(api.parseHeavyAtoms(text, sniffFormat(text))); // amino acids only, as before
-      result.nucleic = api.computeNucleic(api.parseHeavyAtoms(text, sniffFormat(text), api.NUCLEIC)); // the same file read with the nucleotides
+      result.nucleic = api.computeNucleic(api.parseHeavyAtoms(text, sniffFormat(text), api.NUCLEOTIDES)); // the same file read with the nucleotides
       result.pairs = pairBonds(text, api); // and the base pairs between them
       cache.set(url, {status: 'done', result});
     } catch (error) {

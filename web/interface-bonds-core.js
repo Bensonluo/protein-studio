@@ -26,11 +26,14 @@
   const AMINO = new Set(['ALA','ARG','ASN','ASP','CYS','GLN','GLU','GLY','HIS','ILE','LEU','LYS','MET','PHE','PRO','SER','THR','TRP','TYR','VAL']);
   const CHARGED_N = {LYS:['NZ'], ARG:['NE','NH1','NH2']};
   const NUCLEIC = ['A','C','G','U','I','DA','DC','DG','DT','DI']; // standard RNA and DNA residues, the names a protein-nucleic acid analysis reads in addition
+  // Modified nucleotides mapped to the base they derive from (the eleven modifications of yeast tRNA Phe, PDB 1EHZ): they are read with the standard ones and pair and accept contacts as their parent base. Modified atoms keep the ring names of the parent, so no geometry changes.
+  const MODIFIED = {'1MA':'A', '2MG':'G', '5MC':'C', '5MU':'U', '7MG':'G', H2U:'U', M2G:'G', OMC:'C', OMG:'G', PSU:'U', YYG:'G'};
+  const NUCLEOTIDES = NUCLEIC.concat(Object.keys(MODIFIED)); // standard and modified residues, the names the nucleic-acid analyses read
   const PHOSPHATE = new Set(['O1P','O2P','OP1','OP2']); // the two charged oxygens of a phosphodiester group (PDB v2 and v3 names)
   // Donor and acceptor nitrogens and oxygens of the bases (the Watson-Crick and Hoogsteen edges); the sugar and the backbone are not base atoms.
   const BASE = {A:{donor:['N6'], acceptor:['N1','N3','N7']}, G:{donor:['N1','N2'], acceptor:['N3','N7','O6']}, I:{donor:['N1'], acceptor:['N3','N7']},
     C:{donor:['N4'], acceptor:['N3','O2']}, U:{donor:['N3'], acceptor:['O2','O4']}};
-  const BASE_OF = {DA:'A', DG:'G', DI:'I', DC:'C', DT:'U', A:'A', G:'G', I:'I', C:'C', U:'U'};
+  const BASE_OF = Object.assign({DA:'A', DG:'G', DI:'I', DC:'C', DT:'U', A:'A', G:'G', I:'I', C:'C', U:'U'}, MODIFIED);
   const CHARGED_O = {ASP:['OD1','OD2'], GLU:['OE1','OE2']};
   const DONOR = {LYS:['NZ'], ARG:['NE','NH1','NH2'], ASN:['ND2'], GLN:['NE2'], HIS:['ND1','NE2'], TRP:['NE1'], SER:['OG'], THR:['OG1'], TYR:['OH']};
   const ACCEPTOR = {ASP:['OD1','OD2'], GLU:['OE1','OE2'], ASN:['OD1'], GLN:['OE1'], HIS:['ND1','NE2'], SER:['OG'], THR:['OG1'], TYR:['OH']};
@@ -180,8 +183,8 @@
   // in the ligand analysis; an isolated nucleotide is a ligand. Cross-chain only.
   function computeNucleic(atoms) {
     const list = atoms || [], protein = list.filter(a => AMINO.has(a.resn)), numbered = new Set();
-    list.forEach(a => { if (NUCLEIC.includes(a.resn)) numbered.add(`${a.chain}|${a.resi}`); });
-    const isChain = a => NUCLEIC.includes(a.resn) && (numbered.has(`${a.chain}|${a.resi - 1}`) || numbered.has(`${a.chain}|${a.resi + 1}`));
+    list.forEach(a => { if (NUCLEOTIDES.includes(a.resn)) numbered.add(`${a.chain}|${a.resi}`); });
+    const isChain = a => NUCLEOTIDES.includes(a.resn) && (numbered.has(`${a.chain}|${a.resi - 1}`) || numbered.has(`${a.chain}|${a.resi + 1}`));
     const nucleic = list.filter(isChain);
     if (!protein.length || !nucleic.length) return {rows: [], phosphate: 0, phosphateH: 0, base: 0, nucleotides: 0, chains: [], truncated: 0};
     const baseOf = a => BASE[BASE_OF[a.resn]] || {};
@@ -209,5 +212,5 @@
       precise: grade('precise'), relaxed: grade('relaxed'), poor: grade('poor'), unknown: shown.filter(r => r.type === 'polar' && !r.geometry).length,
       truncated: Math.max(0, rows.length - MAX_ROWS), chains: [...new Set(capable.map(a => a.chain))]};
   }
-  return {SALT_CUTOFF, POLAR_CUTOFF, H_DISTANCE, H_ANGLE, DIST_SLOP, ANGLE_SLOP, MAX_ROWS, parseHeavyAtoms, hydrogen, find, compute, computeNucleic, NUCLEIC};
+  return {SALT_CUTOFF, POLAR_CUTOFF, H_DISTANCE, H_ANGLE, DIST_SLOP, ANGLE_SLOP, MAX_ROWS, parseHeavyAtoms, hydrogen, find, compute, computeNucleic, NUCLEIC, MODIFIED, NUCLEOTIDES};
 });

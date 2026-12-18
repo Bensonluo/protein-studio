@@ -146,6 +146,15 @@
       "databaseVersion": null
     },
     {
+      "file": "1EHZ.pdb",
+      "sourceUrl": "https://files.rcsb.org/download/1EHZ.pdb",
+      "retrievedAt": "2026-12-19",
+      "sha256": "3a43aefed0b6d5d8b4be47c44470e61258d0e90b5ff608f132a2c9731c9df41f",
+      "bytes": 228825,
+      "type": "experimental_structure",
+      "databaseVersion": null
+    },
+    {
       "file": "1YME.pdb",
       "sourceUrl": "https://files.rcsb.org/download/1YME.pdb",
       "retrievedAt": "2026-12-18",

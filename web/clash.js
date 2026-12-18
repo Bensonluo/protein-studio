@@ -28,7 +28,7 @@
     renderMain();
     try {
       const text = await fetchText(url);
-      cache.set(url, {status: 'done', result: window.FoldspaceClash.compute(window.FoldspaceInterfaceBonds.parseHeavyAtoms(text, sniffFormat(text), window.FoldspaceInterfaceBonds.NUCLEIC), {nucleic:true})});
+      cache.set(url, {status: 'done', result: window.FoldspaceClash.compute(window.FoldspaceInterfaceBonds.parseHeavyAtoms(text, sniffFormat(text), window.FoldspaceInterfaceBonds.NUCLEOTIDES), {nucleic:true})});
     } catch (error) {
       cache.set(url, {status: 'error', message: error?.message || '空间冲突检查失败'});
     }

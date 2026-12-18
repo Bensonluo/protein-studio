@@ -112,12 +112,12 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  assert.deepEqual((await highlighted(page)).sticks.sort(),['A:8','B:4']);
  await page.locator('#interface-bonds-card').screenshot({path:path.join(artifacts,'interface-bonds-nucleic.png')});
  checks.push('protein-nucleic acid contacts: phosphate salt bridges and base contacts share the table, stats and 3D highlight; an isolated nucleotide is ignored');
- // 2o. The card's own run lists the hydrogen bonds of base pairs too (1ZAA: 19 protein-DNA contacts, then 28 bonds of the ten base pairs of the DNA); the heading names them.
+ // 2o. The card's own run lists the hydrogen bonds of base pairs too (1ZAA: 19 protein-DNA contacts, then the 36 hydrogen bonds of the ten base pairs of the DNA: each amino group of a G gives two, the reverse of a bond is not listed again); the heading names them.
  assert.doesNotMatch(await page.locator('#interface-bonds-card .subtle').textContent(),/碱基配对/);
  await mount(page,'ib-zaa');await run(page);
- assert.equal(await rows(page).count(),47);
- assert.equal(await rows(page).evaluateAll(trs=>trs.filter(tr=>tr.children[0].textContent==='配对氢键').length),28);
- assert.equal(await text(page.locator('[data-stat="base-pair"] b')),'28');
+ assert.equal(await rows(page).count(),55);
+ assert.equal(await rows(page).evaluateAll(trs=>trs.filter(tr=>tr.children[0].textContent==='配对氢键').length),36);
+ assert.equal(await text(page.locator('[data-stat="base-pair"] b')),'36');
  assert.match(await page.locator('#interface-bonds-card .subtle').textContent(),/碱基配对/);
  assert.equal(await page.locator('#interface-bonds-matrix').getAttribute('aria-label'),'链间盐桥、极性接触与碱基配对氢键');
  assert.deepEqual(await rows(page).nth(19).evaluate(tr=>[...tr.children].map(td=>td.textContent.replace(/\s+/g,' ').trim())),['配对氢键','DG A2 ↔ DC B11','O6–N4','2.87','—']);

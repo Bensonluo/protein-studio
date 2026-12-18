@@ -10,6 +10,7 @@
 #interface-overview-pairs ul{margin:0;padding-left:18px}
 #interface-overview-pairs li[data-pair]{white-space:nowrap;cursor:pointer;border-radius:4px}
 #interface-overview-pairs li[data-pair]:hover,#interface-overview-pairs li[data-pair]:focus-visible{background:#f3f6f4;outline:none}
+#interface-overview-pairs .io-lw-counts{margin-top:4px;color:var(--muted);white-space:normal}
 #interface-overview-pairs li[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
 .io-network{width:220px;height:220px;background:#fff;border:1px solid var(--line);border-radius:10px}
 .io-edge{stroke:#8fa39a}
