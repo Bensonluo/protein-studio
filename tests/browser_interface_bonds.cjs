@@ -39,14 +39,14 @@ const caOnly=residues.map(([resn,ch,rn])=>atom(++serial,'CA',resn,ch,rn,[rn,0,0]
 const bond=(type,a,b,atoms,d)=>({type,a,b,atoms,d});
 const EXPECT=[bond('salt','LYS A1','ASP B1','NZ–OD1',3.8),bond('salt','GLU A2','ARG B1','OE1–NH1',3.0),bond('polar','SER A3','HIS B1','OG–ND1',3.4)];
 const mkJob=(id,chains,models)=>({id,name:id,engine:'reference',status:'completed',updatedAt:1,chains:chains.map(c=>({id:c,sequence:'AAAAAAA'})),result:{structureUrl:`/api/jobs/${id}/structure`,structureFormat:'pdb',provenance:{mode:'reference'},residues:[],...(models?{rankedModels:models}:{})}});
-const allJobs=[mkJob('ib-a',['A','B']),mkJob('ib-cif',['A','B']),mkJob('ib-alt',['A','B']),mkJob('ib-ca',['A','B']),mkJob('ib-single',['A']),mkJob('ib-dna',['A','B','C']),mkJob('ib-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/ib-models/samples/1',structureFormat:'pdb'}])];
+const allJobs=[mkJob('ib-a',['A','B']),mkJob('ib-cif',['A','B']),mkJob('ib-alt',['A','B']),mkJob('ib-ca',['A','B']),mkJob('ib-single',['A']),mkJob('ib-dna',['A','B','C']),mkJob('ib-zaa',['A','B','C']),mkJob('ib-models',['A','B'],[{rank:1},{rank:2,structureUrl:'/api/jobs/ib-models/samples/1',structureFormat:'pdb'}])];
 const byId=Object.fromEntries(allJobs.map(j=>[j.id,j]));
 // Residue names are padded to three columns as PDB writes them. Protein-nucleic acid contacts: chain B is a nucleic-acid chain (DG 5, DC 6, DA 7), chain C an isolated nucleotide.
 let dnaSerial=900;
 const dnaPdb=[[['LYS','A',1,{N:[0,3,0],CA:[0,4,0],C:[0,5,0],O:[0,6,0],NZ:[0,0,0]}],['ARG','A',2,{N:[12,3,0],CA:[12,4,0],C:[12,5,0],O:[12,6,0],NH1:[12,0,0]}],['SER','A',8,{N:[60,3,0],CA:[60,4,0],C:[60,5,0],O:[60,6,0],OG:[60,0,0]}],['ASN','A',3,{N:[24,-1.3,0],CA:[24,-2.3,1,0],C:[24,-3.3,0,0],O:[24,-3.3,-1.2,0],ND2:[24,0,0]}]],
  [['DG ','B',5,{P:[3.8,-1.5,0],O1P:[3.8,0,0],O2P:[3.8,-3,0],O6:[40,0,0],N2:[40,3,0]}],['DG ','B',4,{P:[63.4,-1.5,0],O1P:[63.4,0,0]}],['DC ','B',6,{P:[40,-1.5,0],O1P:[40,0,0],O2:[40,-3,0],N4:[40,3,0]}],['DA ','B',7,{P:[12,-1.5,4.5],O2P:[12,3.9,0],O1P:[12,0,4.5],N7:[24,3.4,0]}]],
  [['DC ','C',1,{P:[0,-1.5,2],O1P:[0,0,2],O2:[0,2,0],N4:[0,3.2,0]}]]].map(group=>group.map(([resn,ch,rn,atoms])=>Object.entries(atoms).map(([name,c])=>atom(++dnaSerial,name,resn,ch,rn,c)).join('\n')).join('\n')).join('\n')+'\nEND\n';
-const files={'ib-dna/structure':dnaPdb,'ib-a/structure':fullPdb,'ib-cif/structure':cifOf(residues),'ib-alt/structure':altlocPdb,'ib-ca/structure':caOnly,'ib-models/structure':fullPdb,'ib-models/samples/1':cifOf(residues)};
+const files={'ib-dna/structure':dnaPdb,'ib-a/structure':fullPdb,'ib-cif/structure':cifOf(residues),'ib-alt/structure':altlocPdb,'ib-ca/structure':caOnly,'ib-models/structure':fullPdb,'ib-models/samples/1':cifOf(residues),'ib-zaa/structure':fs.readFileSync(path.join(root,'fixtures/1ZAA.pdb'),'utf8')};
 const fetched={};
 function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};if(url.pathname==='/api/system')return {engines:[]};
@@ -75,7 +75,7 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
   return route.fulfill({contentType:'application/json',body:JSON.stringify(payload(url))});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===7);
+ await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===8);
 
  // 1. Card needs a completed multi-chain structure and starts idle.
  await mount(page,'ib-a');
@@ -112,6 +112,20 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  assert.deepEqual((await highlighted(page)).sticks.sort(),['A:8','B:4']);
  await page.locator('#interface-bonds-card').screenshot({path:path.join(artifacts,'interface-bonds-nucleic.png')});
  checks.push('protein-nucleic acid contacts: phosphate salt bridges and base contacts share the table, stats and 3D highlight; an isolated nucleotide is ignored');
+ // 2o. The card's own run lists the hydrogen bonds of base pairs too (1ZAA: 19 protein-DNA contacts, then 28 bonds of the ten base pairs of the DNA); the heading names them.
+ assert.doesNotMatch(await page.locator('#interface-bonds-card .subtle').textContent(),/碱基配对/);
+ await mount(page,'ib-zaa');await run(page);
+ assert.equal(await rows(page).count(),47);
+ assert.equal(await rows(page).evaluateAll(trs=>trs.filter(tr=>tr.children[0].textContent==='配对氢键').length),28);
+ assert.equal(await text(page.locator('[data-stat="base-pair"] b')),'28');
+ assert.match(await page.locator('#interface-bonds-card .subtle').textContent(),/碱基配对/);
+ assert.equal(await page.locator('#interface-bonds-matrix').getAttribute('aria-label'),'链间盐桥、极性接触与碱基配对氢键');
+ assert.deepEqual(await rows(page).nth(19).evaluate(tr=>[...tr.children].map(td=>td.textContent.replace(/\s+/g,' ').trim())),['配对氢键','DG A2 ↔ DC B11','O6–N4','2.87','—']);
+ await rows(page).nth(19).click();await page.waitForFunction(()=>state.interfaceBondLines===1,null,{timeout:8000});
+ assert.deepEqual((await highlighted(page)).sticks.sort(),['A:2','B:11']);
+ await page.locator('#interface-bonds-card').screenshot({path:path.join(artifacts,'interface-bonds-base-pairs.png')});
+ await page.click('#interface-bonds-clear');
+ checks.push("the card's own run on 1ZAA lists the 28 hydrogen bonds of the ten base pairs after the 19 protein-DNA contacts, with their stat, highlight and a heading that names them");
  await page.click('#interface-bonds-clear');
  await mount(page,'ib-a');await page.waitForFunction(()=>state.viewer,null,{timeout:15000});await page.waitForSelector('#interface-bonds-matrix',{timeout:8000}); // cached: the next section continues on the amino-acid structure
  // 3. Row click / keyboard highlights the bond in the viewer; all / clear buttons.

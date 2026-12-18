@@ -8,7 +8,7 @@
   'use strict';
   const cache = new Map(); // structure URL -> {status:'busy'|'done'|'error', ...}
   const HUES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
-  const active = {url: null, index: null, pair: null}; // current highlight: a chain pair (index) or a base pair (pair)
+  const active = {url: null, index: null, pair: null, stack: null}; // current highlight: a chain pair (index), a base pair (pair) or a base stack (stack)
   const amino = new Set(['ALA','ARG','ASN','ASP','CYS','GLN','GLU','GLY','HIS','ILE','LEU','LYS','MET','PHE','PRO','SER','THR','TRP','TYR','VAL']);
   const currentUrl = () => (state.job ? viewerModelInfo().url : null);
   const fixed = (value, digits = 0) => (Number.isFinite(value) ? value : 0).toFixed(digits);
@@ -34,13 +34,14 @@
     const area = window.FoldspaceInterfaceArea.compute(atoms.concat(nucleicAtoms), {nucleic:true}), clash = window.FoldspaceClash.compute(atoms.concat(nucleicAtoms), {nucleic:true}); // nucleotides join the clash search, as in ChimeraX
     const {chainSasa} = area;
     bonds.pairs = basePairs ? window.FoldspaceBasePairs.hydrogenBonds(basePairs.rows) : []; // the detail card lists them bond by bond
+    const stacks = basePairs ? window.FoldspaceBasePairs.computeStacks(nucleicAtoms, basePairs.rows) : null; // stacked nucleotides, after 3DNA and DSSR
     // Size is a side result: a structure too large for it still gets the interface summary.
     let shape = null;
     try { shape = window.FoldspaceChainShape?.compute(atoms) || null; } catch { shape = null; }
     let fit = null;
     try { fit = window.FoldspaceChainFit?.compute(atoms) || null; } catch { fit = null; }
     const overview = window.FoldspaceInterfaceOverview;
-    const summary = {...overview.summarize({area, bonds, clash, chainSasa, basePairs: basePairs?.rows}), nucleic: overview.nucleicByPair(bonds.nucleic), basePairs: basePairs?.byPair || [], basePairList: basePairs?.rows || []};
+    const summary = {...overview.summarize({area, bonds, clash, chainSasa, basePairs: basePairs?.rows}), nucleic: overview.nucleicByPair(bonds.nucleic), basePairs: basePairs?.byPair || [], basePairList: basePairs?.rows || [], stacks: stacks?.byPair || [], stackList: stacks?.rows || []};
     return {bonds, area, clash, shape, fit, summary};
   }
   async function run() {
@@ -108,6 +109,14 @@
     const body = groups.map(group => `<tr><th scope="row">${escapeHTML(group.first)} ↔ ${escapeHTML(group.second)}</th><td>${group.wc}</td><td>${group.wobble}</td><td>${group.total}</td><td><ul>${group.list.map(row => `<li data-pair="${listed++}" tabindex="0" title="在 3D 视图中高亮这一对碱基">${row.first.letter} ${escapeHTML(row.first.chain)}${row.first.resi} – ${row.second.letter} ${escapeHTML(row.second.chain)}${row.second.resi}</li>`).join('')}${group.more > 0 ? `<li>还有 ${group.more} 个</li>` : ''}</ul></td></tr>`).join('');
     return `<p class="ib-note io-subnote">碱基配对（按链对计数，判据取自 DSSR）：两条碱基之间至少一个 Watson–Crick 几何的氢键（≤ 3.5 Å），碱基环共面（法线夹角 ≤ 65°、相距 ≤ 2.5 Å）。只识别标准的 A–U/T、G–C 和 G–U 摆动配对；每个配对计入上表的极性接触。点击一个配对，在 3D 视图中高亮这两个核苷酸。</p><div class="ib-wrap"><table id="interface-overview-pairs" aria-label="碱基配对"><thead><tr><th scope="col">链对</th><th scope="col">Watson–Crick</th><th scope="col">G–U 摆动</th><th scope="col">合计</th><th scope="col">配对</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
+  // Stacked nucleotides, per chain (its own neighbouring nucleotides) and per chain pair; at most eight stacks of a group are listed. data-stack is the row's index in summary.stackList.
+  function stacksHtml(groups) {
+    if (!groups?.length) return '';
+    let listed = 0;
+    const item = row => `${row.first.letter} ${escapeHTML(row.first.chain)}${row.first.resi} – ${row.second.letter} ${escapeHTML(row.second.chain)}${row.second.resi} (${fixed(row.area, 1)} Å²)`;
+    const body = groups.map(group => `<tr><th scope="row">${escapeHTML(group.first)} ↔ ${escapeHTML(group.second)}</th><td>${group.sameChain}</td><td>${group.total - group.sameChain}</td><td>${group.total}</td><td><ul>${group.list.map(row => `<li data-stack="${listed++}" tabindex="0" title="在 3D 视图中高亮这一对堆积的碱基">${item(row)}</li>`).join('')}${group.more > 0 ? `<li>还有 ${group.more} 个</li>` : ''}</ul></td></tr>`).join('');
+    return `<p class="ib-note io-subnote">碱基堆积（按链和链对计数，判据取自 3DNA 与 DSSR）：两个碱基的环原子相距 ≤ 4.5 Å、法线夹角 ≤ 65°、不共面（不是配对），并且投影到平均平面后的多边形重叠（环外原子计入，括号里是重叠面积）。点击一个堆积，在 3D 视图中高亮这两个核苷酸。</p><div class="ib-wrap"><table id="interface-overview-stacks" aria-label="碱基堆积"><thead><tr><th scope="col">链对</th><th scope="col">同链</th><th scope="col">跨链</th><th scope="col">合计</th><th scope="col">堆积</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
   function render(job) {
     if (!eligible(job)) return '';
     const card = body => `<section class="panel interface-overview-card" id="interface-overview-card">${heading()}${body}</section>`;
@@ -116,17 +125,18 @@
     if (entry.status === 'busy') return card('<p class="ib-note" role="status">正在计算界面面积、相互作用与空间冲突…</p><button type="button" class="text-button" id="interface-overview-run" disabled>计算中…</button>');
     if (entry.status === 'error') return card(`<p class="ib-error" id="interface-overview-error" role="alert">${escapeHTML(entry.message)}</p><button type="button" class="text-button" id="interface-overview-run">重试</button>`);
     const {summary} = entry;
-    return card(`<div class="ib-stats"><dl><div data-stat="interfaces"><dt>界面数</dt><dd><b>${summary.interfaces}</b></dd></div><div data-stat="largest"><dt>最大界面面积</dt><dd><b>${fixed(summary.maxArea)} Å²</b></dd></div></dl></div><div class="io-body">${networkHtml(summary)}<div class="io-detail">${tableHtml(summary)}${nucleicHtml(summary.nucleic)}${pairsHtml(summary.basePairs)}</div></div>${noteHtml(summary)}`);
+    return card(`<div class="ib-stats"><dl><div data-stat="interfaces"><dt>界面数</dt><dd><b>${summary.interfaces}</b></dd></div><div data-stat="largest"><dt>最大界面面积</dt><dd><b>${fixed(summary.maxArea)} Å²</b></dd></div></dl></div><div class="io-body">${networkHtml(summary)}<div class="io-detail">${tableHtml(summary)}${nucleicHtml(summary.nucleic)}${pairsHtml(summary.basePairs)}${stacksHtml(summary.stacks)}</div></div>${noteHtml(summary)}`);
   }
 
-  // One highlight at a time: a chain pair (its interface residues) or a base pair (its two nucleotides).
+  // One highlight at a time: a chain pair (its interface residues), a base pair or a base stack (its two nucleotides).
   function redraw() {
     const viewer = state.viewer, entry = cache.get(currentUrl());
     state.interfaceOverviewResidues = 0;
-    if (!viewer || entry?.status !== 'done' || active.url !== currentUrl() || (active.index === null && active.pair === null)) return;
-    const residues = active.pair === null
-      ? (entry.summary.edges[active.index]?.residueList || [])
-      : (() => { const row = entry.summary.basePairList[active.pair]; return row ? [row.first, row.second] : []; })();
+    if (!viewer || entry?.status !== 'done' || active.url !== currentUrl() || (active.index === null && active.pair === null && active.stack === null)) return;
+    const nucleotides = (list, index) => { const row = list[index]; return row ? [row.first, row.second] : []; };
+    const residues = active.stack !== null ? nucleotides(entry.summary.stackList, active.stack)
+      : active.pair !== null ? nucleotides(entry.summary.basePairList, active.pair)
+      : (entry.summary.edges[active.index]?.residueList || []);
     residues.forEach(item => {
       const color = hueOf(entry.summary, item.chain);
       viewer.setStyle({model:0, chain:item.chain, resi:item.resi}, {...state.baseStyle, stick:{radius:.18, color}, sphere:{scale:.22, color}});
@@ -134,8 +144,8 @@
     state.interfaceOverviewResidues = residues.length;
     viewer.render();
   }
-  function setActive(index, pair = null) {
-    active.url = currentUrl(); active.index = index; active.pair = pair;
+  function setActive(index, pair = null, stack = null) {
+    active.url = currentUrl(); active.index = index; active.pair = pair; active.stack = stack;
     if (state.viewer) applyViewerStyle(); // restyles the structure, then re-applies the highlight
   }
   function syncRows() {
@@ -150,17 +160,28 @@
     const entry = cache.get(currentUrl());
     if (!entry || entry.status !== 'done' || !entry.summary.edges[index]) return;
     setActive(active.index === index ? null : index);
-    syncRows();
+    syncRows(); syncStacks();
+  }
+  function syncStacks() {
+    document.querySelectorAll('#interface-overview-stacks li[data-stack]').forEach(li => {
+      if (+li.dataset.stack === active.stack) li.setAttribute('aria-current', 'true'); else li.removeAttribute('aria-current');
+    });
+  }
+  function pickStack(index) {
+    const entry = cache.get(currentUrl());
+    if (!entry || entry.status !== 'done' || !entry.summary.stackList[index]) return;
+    setActive(null, null, active.stack === index ? null : index);
+    syncRows(); syncStacks();
   }
   function pickPair(index) {
     const entry = cache.get(currentUrl());
     if (!entry || entry.status !== 'done' || !entry.summary.basePairList[index]) return;
     setActive(null, active.pair === index ? null : index);
-    syncRows();
+    syncRows(); syncStacks();
   }
   function bind() {
     document.querySelector('#interface-overview-run')?.addEventListener('click', run);
-    document.querySelector('#interface-overview-clear')?.addEventListener('click', () => { setActive(null); syncRows(); });
+    document.querySelector('#interface-overview-clear')?.addEventListener('click', () => { setActive(null); syncRows(); syncStacks(); });
     document.querySelectorAll('#interface-overview-matrix tbody tr[data-edge]').forEach(tr => {
       tr.addEventListener('click', () => pick(+tr.dataset.edge));
       tr.addEventListener('keydown', event => {
@@ -169,15 +190,17 @@
         pick(+tr.dataset.edge);
       });
     });
-    document.querySelectorAll('#interface-overview-pairs li[data-pair]').forEach(li => {
-      const choose = () => pickPair(+li.dataset.pair);
-      li.addEventListener('click', choose);
+    const listChoice = (selector, choose) => document.querySelectorAll(selector).forEach(li => {
+      const pick = () => choose(+li.dataset[Object.keys(li.dataset)[0]]);
+      li.addEventListener('click', pick);
       li.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
-        choose();
+        pick();
       });
     });
+    listChoice('#interface-overview-pairs li[data-pair]', pickPair);
+    listChoice('#interface-overview-stacks li[data-stack]', pickStack);
   }
   window.InterfaceOverview = {render, bind, redraw};
 })();

@@ -55,7 +55,22 @@ const wobblePdb=['G  ','U  '].flatMap((resn,i)=>{const [rn,...rest]=wobble[resn]
   const y26=FoldspacePairs.compute(read('1Y26'));
   assert.deepEqual(y26.rows.map(r=>[r.first.resi,r.second.resi].sort((a,b)=>a-b).join('-')).sort(),['13-83','14-82','15-81','16-80','17-79','18-78','19-77','20-76','21-75','22-52','25-45','26-44','27-43','28-42','29-41','30-40','37-61','38-60','46-53','54-72','55-71','56-70','57-69','58-68','59-67'],JSON.stringify(y26.rows.map(r=>[r.first.resi,r.second.resi,r.type,r.bonds.map(b=>b.distance.toFixed(2)),r.separation.toFixed(2),r.angle.toFixed(0)])));
   assert.equal(y26.total,25); assert.equal(y26.wc,23); assert.equal(y26.wobble,2); assert.ok(y26.rows.every(r=>r.separation<2.5));
-  checks.push('base pairs on real structures: 1ZAA ten Watson-Crick pairs between its DNA strands, 1Y26 25 pairs inside one RNA chain (23 Watson-Crick, 2 G-U wobble); the stacked neighbours 3 A apart are not pairs'); }
+  checks.push('base pairs on real structures: 1ZAA ten Watson-Crick pairs between its DNA strands, 1Y26 25 pairs inside one RNA chain (23 Watson-Crick, 2 G-U wobble); the stacked neighbours 3 A apart are not pairs');
+  // Base stacks (3DNA and DSSR): the ring atoms of two nucleobases within 4.5 A, normals within 65 degrees, not a pair, polygons overlapping on the mean plane.
+  const zaaAtoms=read('1ZAA'), stacks=FoldspacePairs.computeStacks(zaaAtoms,zaa.rows);
+  assert.equal(stacks.total,22); assert.equal(stacks.sameChain,20); assert.equal(stacks.truncated,0);
+  const same=(a,b)=>(a.first.chain===b.first.chain&&+a.first.resi===+b.first.resi&&a.second.chain===b.second.chain&&+a.second.resi===+b.second.resi)||(a.first.chain===b.second.chain&&+a.first.resi===+b.second.resi&&a.second.chain===b.first.chain&&+a.second.resi===+b.first.resi);
+  assert.ok(stacks.rows.every(r=>!zaa.rows.some(p=>same(p,r))),'no base pair is a stack');
+  assert.ok(stacks.rows.every(r=>r.area>0&&r.distance<=4.5&&r.angle<=65&&Number.isFinite(r.rise)),JSON.stringify(stacks.rows.filter(r=>!(r.area>0&&r.distance<=4.5&&r.angle<=65))));
+  // every step of each strand stacks: nucleotide i with i+1 on A and on B
+  const steps=['A','B'].flatMap(c=>Array.from({length:10},(_,k)=>c+(k+1)+'-'+c+(k+2)));
+  assert.deepEqual(stacks.rows.filter(r=>r.sameChain).map(r=>r.first.chain+r.first.resi+'-'+r.second.chain+r.second.resi).sort(),steps.sort());
+  assert.deepEqual(stacks.byPair.map(g=>[g.first,g.second,g.sameChain,g.total,g.more]),[['A','A',10,10,2],['A','B',0,2,0],['B','B',10,10,2]]);
+  assert.ok(stacks.rows.every(r=>r.area>=0.1)&&FoldspacePairs.computeStacks(zaaAtoms,zaa.rows,{minArea:0.01}).total===23,'a stack overlaps by at least 0.1 A^2 (the 0.025 A^2 contact G A10 - G B4 stays out)');
+  assert.equal(FoldspacePairs.computeStacks(read('1Y26'),y26.rows).sameChain,FoldspacePairs.computeStacks(read('1Y26'),y26.rows).total,'1Y26 is one RNA chain');
+  assert.equal(FoldspacePairs.computeStacks(zaaAtoms,zaa.rows,{distance:3}).total,0,'a tighter distance cutoff removes every stack');
+  assert.equal(FoldspacePairs.computeStacks([],[]).total,0); assert.equal(FoldspacePairs.computeStacks(null,null).total,0); assert.equal(FoldspacePairs.STACK_DISTANCE,4.5);
+  checks.push('base stacks on real structures: 1ZAA all 20 neighbouring steps of its two DNA strands stack, plus 2 across the strands; no pair is a stack; overlap area, ring distance and tilt reported'); }
 const files={'io-zaa/structure':fs.readFileSync(path.join(root,'fixtures/1ZAA.pdb'),'utf8'),'io-dna/structure':dnaPdb,'io-a/structure':fullPdb,'io-cif/structure':cifOf(residues),'io-empty/structure':'END\n','io-models/structure':fullPdb,'io-models/samples/1':cifOf(residues)};
 const fetched={};
 function payload(url){
@@ -152,6 +167,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  // 6b. Nucleotides of a nucleic-acid chain count in the area table (ChimeraX interfaces does not exclude them); the protein-nucleic acid contacts are listed per chain pair under it.
  assert.equal(await page.locator('#interface-overview-nucleic').count(),0);
  assert.equal(await page.locator('#interface-overview-pairs').count(),0);
+  assert.equal(await page.locator('#interface-overview-stacks').count(),0,'no nucleotides, no stack table');
  await mount(page,'io-dna');
  await page.click('#interface-overview-run');
  await page.waitForSelector('#interface-overview-nucleic',{timeout:20000});
@@ -183,7 +199,8 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
     assert.equal(bondRows[45],'配对氢键 | DT A11 ↔ DA B2 | O4–N6 | 2.81 | —',bondRows[45],'the atoms follow the residue pair: O4 of A11, N6 of B2');
     assert.equal(await text(page.locator('[data-stat="base-pair"] b')),'28');
     await page.locator('#interface-bonds-matrix tbody tr[data-bond="19"]').click();
-    assert.equal(await page.evaluate(()=>state.interfaceBondLines),1,'a pair bond draws its highlight line'); }
+    assert.equal(await page.evaluate(()=>state.interfaceBondLines),1,'a pair bond draws its highlight line');
+    await page.click('#interface-bonds-clear'); assert.equal(await page.evaluate(()=>state.interfaceBondLines),0,'the bond highlight is cleared before the overview highlights below'); }
   // Each base pair counts as one polar contact of its chain pair; a listed pair highlights its two nucleotides in 3D, like a row of the summary table.
   assert.deepEqual(await rows(page).evaluateAll(trs=>trs.map(tr=>tr.children[4].textContent)),['11','4','10'],'the ten base pairs are the polar contacts of the DNA-DNA pair');
   const firstPair=page.locator('#interface-overview-pairs li[data-pair="0"]');
@@ -195,11 +212,25 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
   await firstPair.click(); await page.waitForFunction(()=>state.interfaceOverviewResidues===2,null,{timeout:8000}); assert.equal(await rows(page).first().getAttribute('aria-current'),null,'a pair and a chain pair are not highlighted together');
   await page.click('#interface-overview-clear'); await page.waitForFunction(()=>state.interfaceOverviewResidues===0,null,{timeout:8000});
   assert.match(await page.locator('#interface-overview-pairs').evaluate(t=>t.parentElement.previousElementSibling.textContent),/计入上表的极性接触.*点击一个配对/); }
+  // Base stacks: one row per chain (its neighbouring nucleotides) and per chain pair, at most eight stacks listed; a listed stack highlights its two nucleotides.
+  { const cells=await page.locator('#interface-overview-stacks tbody tr').evaluateAll(trs=>trs.map(tr=>[...tr.children].map(td=>td.textContent.replace(/\s+/g,' ').trim())));
+    assert.deepEqual(cells.map(c=>c.slice(0,4)),[['A ↔ A','10','0','10'],['A ↔ B','0','2','2'],['B ↔ B','10','0','10']],JSON.stringify(cells));
+    assert.match(cells[0][4],/^A A1 – G A2 \(1\.3 Å²\)/,cells[0][4]); assert.ok(cells[0][4].includes('还有 2 个')&&!cells[1][4].includes('还有'),cells.map(c=>c[4]).join(' / '));
+    const box=await page.locator('#interface-overview-stacks').evaluate(t=>{const b=t.getBoundingClientRect();return [Math.round(b.left),Math.round(b.width)];});
+    assert.ok(box[1]>400&&box[0]>=await page.locator('#interface-overview-pairs').evaluate(t=>Math.round(t.getBoundingClientRect().left)),'the stack table sits in the wide column under the pair table: '+box);
+    assert.equal(await page.locator('#interface-overview-stacks li[data-stack]').count(),18,'8 + 2 + 8 stacks listed');
+    const firstStack=page.locator('#interface-overview-stacks li[data-stack="0"]');
+    await firstStack.click(); await page.waitForFunction(()=>state.interfaceOverviewResidues===2,null,{timeout:8000});
+    assert.deepEqual(await highlighted(page),{sticks:['A:1','A:2'],count:2}); assert.equal(await firstStack.getAttribute('aria-current'),'true');
+    assert.equal(await page.locator('#interface-overview-pairs li[data-pair="0"]').getAttribute('aria-current'),null,'a stack and a pair are not highlighted together');
+    await page.locator('#interface-overview-stacks').screenshot({path:path.join(artifacts,'interface-overview-stacks.png')});
+    await firstStack.focus(); await page.keyboard.press('Enter'); await page.waitForFunction(()=>state.interfaceOverviewResidues===0,null,{timeout:8000}); assert.equal(await firstStack.getAttribute('aria-current'),null,'Enter toggles the highlight off');
+    assert.match(await page.locator('#interface-overview-stacks').evaluate(t=>t.parentElement.previousElementSibling.textContent),/碱基堆积.*3DNA.*点击一个堆积/); }
   await rows(page).first().click();
   const shown=await page.evaluate(()=>state.interfaceOverviewResidues);
   assert.equal(shown,30,'30 interface residues styled in the viewer, protein and DNA');
   await page.screenshot({path:path.join(artifacts,'interface-overview-1zaa.png')}); }
- checks.push('1ZAA end to end: three chain pairs with areas, two protein-DNA contact rows, the ten base pairs of the DNA as its polar contacts and their 28 hydrogen bonds in the detail card, a pair highlighted in 3D by mouse and keyboard, the largest interface highlighted in 3D');
+ checks.push('1ZAA end to end: three chain pairs with areas, two protein-DNA contact rows, the ten base pairs of the DNA as its polar contacts and their 28 hydrogen bonds in the detail card, the base stacks per chain, a pair and a stack highlighted in 3D by mouse and keyboard, the largest interface highlighted in 3D');
  // 7. Empty file refuses; mmCIF input and a ranked sample's own file work; result cached per structure.
  await mount(page,'io-empty');
  assert.match(await runExpectingError(page),/没有可分析的重原子/);

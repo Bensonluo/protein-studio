@@ -62,7 +62,8 @@
   }
 
   function heading() {
-    return `<div class="panel-heading"><h3>${icon('chain')}界面盐桥与极性接触</h3><span class="subtle">跨链 · 重原子判据</span></div>`;
+    const withPairs = Boolean(cache.get(currentUrl())?.result?.pairs?.length); // base pairs may join two chains or sit inside one
+    return `<div class="panel-heading"><h3>${icon('chain')}界面盐桥与极性接触</h3><span class="subtle">跨链${withPairs ? ' + 碱基配对' : ''} · 重原子判据</span></div>`;
   }
   function noteHtml(extra = '') {
     return `<p class="ib-note">盐桥：带电 N（Lys、Arg）与带电 O（Asp、Glu）距离 ≤ 4.0 Å（Barlow & Thornton 1983）。极性接触：供体与受体重原子距离 ≤ 3.5 Å。预测结构未加氢。主链酰胺的极性接触按氢键几何分级（ChimeraX hbonds 的精确判据与放宽容差 distSlop 0.4 Å、angleSlop 20°）：满足 = H···A ≤ 2.5 Å 且 D–H···A 角 ≥ 120°；宽松 = 仅在放宽判据内满足。侧链羟基等氢原子位置不固定的接触只按距离判断。只统计不同链之间、标准氨基酸之间的原子对。结构里有核酸链时，同一张表还列出蛋白质–核酸接触：Lys、Arg 的带电氮与磷酸基的氧（O1P/O2P）距离 ≤ 4.0 Å 记为磷酸盐桥；其它蛋白质供体（Ser、Thr、Tyr 的羟基，Asn、Gln、His、Trp 的侧链，主链酰胺氮）与磷酸基的氧距离 ≤ 3.5 Å 记为磷酸氢键，已成盐桥的残基对不重复列出；蛋白质的供体或受体与碱基的供体或受体（A、G、C、U/T 的 Watson–Crick 边和 Hoogsteen 边上的 N、O）距离 ≤ 3.5 Å 记为碱基接触，只按距离判断。只算连成链的核苷酸，孤立的核苷酸按配体处理。${extra}</p>`;
@@ -76,7 +77,7 @@
     const nucleic = result.nucleic?.rows || [], pairs = result.pairs || [], total = result.rows.length + result.truncated + nucleic.length + (result.nucleic?.truncated || 0) + pairs.length;
     if (!total) return '<p class="ib-note">在这组链之间没有发现盐桥、极性接触或碱基配对。</p>';
     const shown = result.rows.length + nucleic.length + pairs.length, caption = total > shown ? `仅列出前 ${shown} 个（共 ${total} 个）` : '';
-    return `<div class="ib-tools"><button type="button" class="text-button" id="interface-bonds-all" aria-pressed="${active.mode === 'all' && active.url === currentUrl()}">显示全部</button><button type="button" class="text-button" id="interface-bonds-clear">清除高亮</button><span class="ib-caption">${caption || '点击一行在 3D 视图中高亮'}</span></div><div class="ib-wrap"><table id="interface-bonds-matrix" aria-label="跨链盐桥与极性接触"><thead><tr><th scope="col">类型</th><th scope="col">残基对</th><th scope="col">原子</th><th scope="col">距离 (Å)</th><th scope="col">氢键几何</th></tr></thead><tbody>${result.rows.map(rowHtml).join('')}${nucleic.map((row, i) => rowHtml(row, result.rows.length + i)).join('')}${pairs.map((row, i) => rowHtml(row, result.rows.length + nucleic.length + i)).join('')}</tbody></table></div>`;
+    return `<div class="ib-tools"><button type="button" class="text-button" id="interface-bonds-all" aria-pressed="${active.mode === 'all' && active.url === currentUrl()}">显示全部</button><button type="button" class="text-button" id="interface-bonds-clear">清除高亮</button><span class="ib-caption">${caption || '点击一行在 3D 视图中高亮'}</span></div><div class="ib-wrap"><table id="interface-bonds-matrix" aria-label="链间盐桥、极性接触与碱基配对氢键"><thead><tr><th scope="col">类型</th><th scope="col">残基对</th><th scope="col">原子</th><th scope="col">距离 (Å)</th><th scope="col">氢键几何</th></tr></thead><tbody>${result.rows.map(rowHtml).join('')}${nucleic.map((row, i) => rowHtml(row, result.rows.length + i)).join('')}${pairs.map((row, i) => rowHtml(row, result.rows.length + nucleic.length + i)).join('')}</tbody></table></div>`;
   }
   function render(job) {
     if (!eligible(job)) return '';
