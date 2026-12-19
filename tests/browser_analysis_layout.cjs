@@ -55,6 +55,10 @@ try{
  const span=await page.evaluate(()=>[document.getElementById('analysis-grid'),document.querySelector('.workspace-grid')].map(e=>e.getBoundingClientRect().width));
  assert.ok(span[0]>=span[1]-1,`analysis grid ${span[0]} px inside a ${span[1]} px workbench`);
  checks.push('the analysis area spans the full workbench width ('+Math.round(span[0])+' px)');
+ // Stage progress and result files also sit under the viewer row, across the full width.
+ const flow=await page.evaluate(()=>{const w=document.querySelector('.workspace-grid').getBoundingClientRect();const f=document.querySelector('.job-flow');const v=document.querySelector('.left-column').getBoundingClientRect();const a=document.querySelector('.right-column').getBoundingClientRect();const r=f.getBoundingClientRect();return {width:Math.round(r.width),work:Math.round(w.width),top:Math.round(r.top),below:Math.round(Math.max(v.bottom,a.bottom))};});
+ assert.ok(flow&&flow.width>=flow.work-1&&flow.top>=flow.below-1,'job flow '+JSON.stringify(flow));
+ checks.push('stage progress and result files span the workbench width below the viewer');
  checks.push(`${b.length} idle analysis cards sit in ${rows.size} rows (${Math.round(gridBox.height)} px) with no horizontal overflow`);
  await page.screenshot({path:path.join(artifacts,'analysis_layout.png'),fullPage:true});
  // 3. A narrow window keeps the cards in one column without overflow.
@@ -99,6 +103,10 @@ try{
  assert.equal(await first.getAttribute('open'),null);
  await first.locator('summary').click();assert.notEqual(await first.getAttribute('open'),null);
  checks.push(longNotes.length+' long method notes folded behind 方法说明, opening on click');
+ // 8. Notes line up with the card heading instead of touching the card edge.
+ const inset=await page.evaluate(()=>{const c=document.querySelector('#analysis-grid > .panel');const edge=c.getBoundingClientRect().left;const h=c.querySelector('.panel-heading h3').getBoundingClientRect().left;const notes=[...c.querySelectorAll(':scope > p.ib-note, :scope > details.ib-method > summary')].map(n=>Math.round(n.getBoundingClientRect().left-edge));return {heading:Math.round(h-edge),notes};});
+ assert.ok(inset.notes.length&&inset.notes.every(x=>x===inset.heading),'note inset '+JSON.stringify(inset));
+ checks.push('card notes line up with the heading ('+inset.heading+' px)');
  const wrap=page.locator('#clash-card .ib-wrap');
  assert.ok(await wrap.evaluate(e=>e.scrollHeight>e.clientHeight+40),'clash table is not scrollable');
  checks.push('13 cards run; the longest table ('+(await wrap.evaluate(e=>e.scrollHeight))+' px) scrolls inside its card; tallest card '+Math.max(...tall.map(x=>x[1]))+' px');
