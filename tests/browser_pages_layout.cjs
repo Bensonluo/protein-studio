@@ -20,6 +20,7 @@ function payload(url){
  if(url.pathname==='/api/databases')return [];
  if(url.pathname==='/api/pipeline/config')return {capabilities:[],predictionMode:'workers'};
  if(url.pathname==='/api/cluster')return {nodes:[],batches:[],transfers:[],events:[]};
+ if(url.pathname==='/api/storage')return {state:{}};
  throw new Error('Unexpected fixture endpoint '+url.pathname);
 }
  fs.mkdirSync(artifacts,{recursive:true});server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');const target=path.resolve(projectRoot,'web',u.pathname==='/'?'index.html':u.pathname.slice(1));if(!target.startsWith(path.join(projectRoot,'web')+path.sep)){res.writeHead(403).end();return;}const data=await fsp.readFile(target);res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css'})[path.extname(target)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404).end();}});
@@ -58,6 +59,12 @@ try{
  assert.equal(await page.locator('.database-explainer > div').count(),3);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
  checks.push('no banner above the database explainer');
+ await page.evaluate(()=>{state.view='storage';renderMain();});
+ await page.waitForSelector('.storage-layout',{timeout:15000});
+ // 4. The storage page opens on its controls and live state, no banner above them.
+ assert.equal(await page.locator('.storage-intro').count(),0);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+ checks.push('no banner above the storage controls');
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));
