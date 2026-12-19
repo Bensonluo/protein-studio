@@ -12,5 +12,5 @@
 #sasa-matrix tbody tr[aria-current="true"]{background:#eef2fc;box-shadow:inset 3px 0 0 #3b5bdb}
 .sa-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
 .sa-tools label{font-size:12px;color:var(--muted)}
-.sa-tools input[type=range]{width:180px}
+.sa-tools input[type=range]{width:180px;height:18px;accent-color:var(--teal)}
 .sa-tools output{color:inherit;font-variant-numeric:tabular-nums}

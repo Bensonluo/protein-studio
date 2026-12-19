@@ -116,6 +116,11 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  await page.waitForFunction(()=>document.querySelector('#sasa-matrix tbody tr').getAttribute('aria-current')==='true',null,{timeout:8000});
  await page.locator('#sasa-card').screenshot({path:path.join(artifacts,'sasa-card.png')});
  checks.push('accessibility: th scopes, table label, labelled slider, no overflow');
+ // The threshold slider is the page's one native range input; it wears the
+ // workspace accent instead of the browser's default blue.
+ const accent=await page.evaluate(()=>getComputedStyle(document.getElementById('sasa-threshold')).accentColor);
+ assert.equal(accent,'rgb(36, 120, 106)',accent);
+ checks.push('threshold slider uses the workspace accent color');
 
  // 7. Paint colors every residue by relative accessibility (PyMOL `spectrum ... blue_white_red` by residue):
  // buried blue, exposed red, the ends of the scale clamped. A row highlight and the paint are alternatives.
