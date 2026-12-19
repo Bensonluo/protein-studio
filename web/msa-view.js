@@ -32,7 +32,7 @@
   function overview(c){
     if(c.engine==='reference')return '<section class="msa-reference-note" aria-label="MSA 观测"><span>'+icon('book')+'</span><div><strong>公开参考回放</strong><p>本批次不执行 MSA 搜索；没有可展示的搜索耗时或 A3M 深度记录。</p></div></section>';
     const counts=c.preparationStateCounts,known=counts&&['searching','waitingShared','assembling'].every(key=>number(counts[key]));
-    return `<section class="msa-overview" aria-label="MSA 准备态势"><div class="msa-overview-heading"><div><span class="msa-eyebrow">PREPARATION · OBSERVED STATE</span><h4>共享链先准备，其他目标继续流动。</h4></div><span class="msa-count-unit">当前目标数</span></div>${known?`<dl class="msa-state-cards">${[['searching','搜索与模板准备','search'],['waitingShared','等待准备依赖','clock'],['assembling','组装输入','layers']].map(([key,label,ic])=>`<div data-msa-state="${key}"><dt>${icon(ic)}${label}</dt><dd>${count(counts[key])}</dd></div>`).join('')}</dl>`:'<p class="msa-not-recorded">当前接口尚无 MSA 子阶段观测记录。</p>'}<p class="msa-overview-note">${c.status==='paused'?'批次已暂停，等待记录保留。 ':''}当前目标状态用于观察准备瓶颈；下方展示已发布搜索与复用记录。</p></section>`;
+    return `<section class="msa-overview" aria-label="MSA 准备态势"><div class="msa-overview-heading"><div><h4>共享链先准备，其他目标继续流动。</h4></div><span class="msa-count-unit">当前目标数</span></div>${known?`<dl class="msa-state-cards">${[['searching','搜索与模板准备','search'],['waitingShared','等待准备依赖','clock'],['assembling','组装输入','layers']].map(([key,label,ic])=>`<div data-msa-state="${key}"><dt>${icon(ic)}${label}</dt><dd>${count(counts[key])}</dd></div>`).join('')}</dl>`:'<p class="msa-not-recorded">当前接口尚无 MSA 子阶段观测记录。</p>'}<p class="msa-overview-note">${c.status==='paused'?'批次已暂停，等待记录保留。 ':''}当前目标状态用于观察准备瓶颈；下方展示已发布搜索与复用记录。</p></section>`;
   }
   function progress(item,c){
     if(c.engine==='reference')return '';

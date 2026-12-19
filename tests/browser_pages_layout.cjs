@@ -65,6 +65,17 @@ try{
  assert.equal(await page.locator('.storage-intro').count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
  checks.push('no banner above the storage controls');
+ // 5. No decorative English eyebrows: small Latin-only labels (all caps, or
+ // letter-spaced) outside tables. Chinese headings carry the meaning.
+ const latin=[];
+ for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
+  await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);
+  await page.waitForTimeout(300);
+  const found=await page.evaluate(()=>[...document.querySelectorAll('main *, aside *, nav *')].filter(e=>e.children.length===0&&!e.closest('table,dialog,script,style')).map(e=>({t:(e.textContent||'').trim(),fs:parseFloat(getComputedStyle(e).fontSize),ls:parseFloat(getComputedStyle(e).letterSpacing)||0,c:String(e.className).slice(0,30)})).filter(x=>x.t&&x.t.length<=40&&x.fs<=9.5&&!/[\u3400-\u9fff]/.test(x.t)&&/[A-Za-z]{3,}/.test(x.t)&&(x.ls>=1||(x.t===x.t.toUpperCase()&&/[A-Z]{5,}/.test(x.t)))).map(x=>x.c+' :: '+x.t));
+  for(const f of new Set(found))latin.push(view+': '+f);
+ }
+ assert.deepEqual(latin,[],'English eyebrows:\n'+latin.join('\n'));
+ checks.push('no English eyebrow labels across 9 views');
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));

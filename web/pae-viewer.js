@@ -55,7 +55,7 @@
   function renderAvailability(item){
     const info=item?.resultAvailability;if(info?.status!=='legacy-large-result')return '';
     const url=localUrl(info.downloadUrl||item.resultJsonUrl),size=finite(info.bytes)?`${(info.bytes/1024/1024).toFixed(1)} MiB`:'';
-    return `<section class="panel pae-legacy-result"><span class="eyebrow">PUBLISHED RESULT</span><h3>结果已交付 · 旧版大型结果文件</h3><p>${text(info.message||'该结果采用旧版内联矩阵格式，详情不自动载入完整文件。')}</p>${size?`<p class="pae-legacy-size">原始结果文件 ${size}</p>`:''}${url?`<a class="button button-secondary" href="${text(url.pathname+url.search)}" download>下载原始结果 JSON ↗</a>`:''}<p>下载保留原始结果；此处没有重新运行预测。</p></section>`;
+    return `<section class="panel pae-legacy-result"><h3>结果已交付 · 旧版大型结果文件</h3><p>${text(info.message||'该结果采用旧版内联矩阵格式，详情不自动载入完整文件。')}</p>${size?`<p class="pae-legacy-size">原始结果文件 ${size}</p>`:''}${url?`<a class="button button-secondary" href="${text(url.pathname+url.search)}" download>下载原始结果 JSON ↗</a>`:''}<p>下载保留原始结果；此处没有重新运行预测。</p></section>`;
   }
   function render(result){
     const s=spec(result),intro=`<div class="panel-heading"><h3>${icon('grid')}相对位置误差</h3><span class="subtle">PAE · Å</span></div><div class="analysis-title-note">原始行列顺序 · 不作对称化</div>`;
