@@ -287,6 +287,14 @@
     const order = (x, y) => x.first.chain < y.first.chain || (x.first.chain === y.first.chain && (+x.first.resi < +y.first.resi || (x.first.resi === y.first.resi && +x.second.resi < +y.second.resi))) ? -1 : 1;
     return rows.sort(order).slice(0, MAX_ROWS);
   }
+  // A dashed line between two points, the chemistry convention for a non-covalent interaction: dashes of DASH
+  // and gaps of GAP, whole periods only.
+  const DASH = 0.45, GAP = 0.25;
+  function dashes(a, b) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), count = Math.floor((length + 1e-9) / (DASH + GAP)), step = length > 0 ? 1 / length : 0, out = [];
+    for (let i = 0; i < count; i++) out.push([0, DASH].map(t => {const f = (i * (DASH + GAP) + t) * step; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];}));
+    return out;
+  }
   // Non-bonded contacts, as HBPLUS and LIGPLOT define them for PDBsum: heavy-atom
   // pairs at most CONTACT_MAX apart where at least one atom is a carbon or a
   // sulphur, between two chains, counted per residue pair on a spatial grid.
@@ -318,5 +326,5 @@
     return [...groups.values()].map(group => ({...group, firstAtoms: [...new Set(group.atoms[0])].sort(), secondAtoms: [...new Set(group.atoms[1])].sort(), atoms: undefined, distance: +group.distance.toFixed(2)}))
       .sort((x, y) => y.total - x.total || residueOrder(x.first) < residueOrder(y.first) ? -1 : residueOrder(x.first) > residueOrder(y.first) ? 1 : residueOrder(x.second) < residueOrder(y.second) ? -1 : 1).slice(0, CONTACT_PAIRS);
   }
-  return {SALT_CUTOFF, POLAR_CUTOFF, H_DISTANCE, H_ANGLE, DIST_SLOP, ANGLE_SLOP, MAX_ROWS, SS_MAX, CONTACT_MAX, CONTACT_PAIRS, PAIR_TYPES, byChainPair, byResiduePair, residuePairKey, disulfides, nonBondedPairs, parseHeavyAtoms, hydrogen, find, compute, computeNucleic, NUCLEIC, MODIFIED, NUCLEOTIDES};
+  return {SALT_CUTOFF, POLAR_CUTOFF, H_DISTANCE, H_ANGLE, DIST_SLOP, ANGLE_SLOP, MAX_ROWS, SS_MAX, CONTACT_MAX, CONTACT_PAIRS, PAIR_TYPES, byChainPair, byResiduePair, residuePairKey, disulfides, dashes, DASH, GAP, nonBondedPairs, parseHeavyAtoms, hydrogen, find, compute, computeNucleic, NUCLEIC, MODIFIED, NUCLEOTIDES};
 });

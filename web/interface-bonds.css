@@ -9,6 +9,7 @@
 .ib-stats div{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .ib-stats dt{font-size:11px;color:var(--muted)}
 .ib-stats dd{margin:2px 0 0;font-size:11px;color:var(--muted)}
+.ib-filter{margin-left:8px;padding:0;font-size:11px}
 .ib-stats b{font-size:16px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .ib-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .ib-caption{font-size:11px;color:var(--muted)}

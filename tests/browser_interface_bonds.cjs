@@ -214,6 +214,9 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  assert.equal(lines[1].split('\t').slice(8).join(' '),'1 0 0 0 0 0 0 0 0 4');
  const pairsJson=JSON.parse((await grab(page,'#interface-bonds-json')).body).residue_pairs;
  assert.deepEqual(pairsJson.map(p=>[p.first.reschain,p.first.resnr,p.second.reschain,p.second.resnr,p.total,p.counts.non_bonded_contact]),[['A',2,'B',1,5,4],['A',3,'B',1,3,2],['A',1,'B',1,1,undefined]]);
+ // the text report closes with the residue pairs, the residue-level detail of a PDBsum interface page
+ const pairsText=await grab(page,'#interface-bonds-text');
+ assert.match(pairsText.body,/\r?\n\r?\nresidue pairs: 3 \(most contacts first, at most 50 listed\)\r?\nresidue pair +contacts +types +min dist \(A\)\r?\nGLU A2 - ARG B1 +5 +salt_bridge 1, non_bonded_contact 4 +2\.00\r?\nSER A3 - HIS B1 +3 +polar_contact 1, non_bonded_contact 2 +2\.40\r?\nLYS A1 - ASP B1 +1 +salt_bridge 1 +3\.80$/);
  await page.locator('#interface-bonds-card').screenshot({path:path.join(artifacts,'interface-bonds-residue-pairs.png')});
  checks.push('interactions per residue pair in a folded table: count, types and shortest distance, one click highlights that pair'); }
  // 2t. A disulfide between two chains is a row of the interface table, with its distance and the CB-SG-SG'-CB' torsion; disulfides inside one chain and pairs beyond 2.5 A are not.
@@ -223,6 +226,7 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  assert.match(await rows(page).nth(0).locator('.ib-geo').getAttribute('title'),/二硫键：SG–SG 2\.03 Å，χ3 = -?90°/);
  await rows(page).nth(0).click();await page.waitForFunction(()=>state.interfaceBondLines===1,null,{timeout:8000});
  assert.deepEqual((await highlighted(page)).sticks.sort(),['A:1','B:1']);
+ assert.equal(await page.evaluate(()=>state.interfaceBondDashCount),0,'a disulfide is one solid line');
  await page.click('#interface-bonds-clear');await page.waitForFunction(()=>state.interfaceBondLines===0,null,{timeout:8000});
  const ssJson=JSON.parse((await (async()=>{const [file]=await Promise.all([page.waitForEvent('download'),page.click('#interface-bonds-json')]);const stream=await file.createReadStream();let body='';for await (const chunk of stream) body+=chunk;return body;})()));
  assert.deepEqual(ssJson.interactions.map(i=>[i.type,i.chi3,i.dist,i.first.atom,i.second.atom]),[['disulfide_bond',-90,2.03,'SG','SG']]);
@@ -274,6 +278,34 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  await page.click('#interface-bonds-clear');await page.waitForFunction(()=>state.interfaceBondLines===0,null,{timeout:8000});
  checks.push('row, keyboard and buttons highlight bonds in the 3D viewer and clear again');
 
+ // 3f. One interaction type at a time: the stat tile's button filters the atom-level table, as Arpeggio and the Protein Contacts Atlas switch types on and off; a second click shows every row again.
+ { await mount(page,'ib-a');if(await page.locator('#interface-bonds-run').count())await run(page);else await page.waitForSelector('#interface-bonds-matrix',{timeout:8000});
+ const shown=()=>page.locator('#interface-bonds-matrix tbody tr[data-bond]:visible');
+ const toggle=page.locator('[data-filter="polar"]');
+ assert.deepEqual(await page.locator('.ib-filter').evaluateAll(buttons=>buttons.map(b=>b.dataset.filter)),['salt','polar'],'a button on each stat tile the structure has');
+ assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+ await toggle.click();
+ assert.equal(await shown().count(),1);assert.match(await shown().first().innerText(),/SER A3 ↔ HIS B1/);
+ assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+ assert.match(await page.locator('#interface-bonds-filter-note').innerText(),/只显示：极性接触，1 行/);
+ await page.locator('[data-filter="salt"]').click();
+ assert.deepEqual(await shown().evaluateAll(async trs=>trs.map(tr=>[...tr.children].map(td=>td.innerText.trim()).join(' '))),['盐桥 LYS A1 ↔ ASP B1 NZ–OD1 3.80 —','盐桥 GLU A2 ↔ ARG B1 OE1–NH1 3.00 —']);
+ assert.equal(await page.locator('#interface-bonds-filter-note').innerText(),'只显示：盐桥，2 行');
+ // "show all" follows the filter: what the table lists is what the viewer highlights
+ assert.equal(await text(page.locator('#interface-bonds-all')),'显示全部（2 行）');
+ await page.click('#interface-bonds-all');await page.waitForFunction(()=>state.interfaceBondLines===2,null,{timeout:8000});
+ assert.deepEqual((await highlighted(page)).sticks.sort(),['A:1','A:2','B:1']);
+ assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+ await page.locator('[data-filter="salt"]').click();
+ assert.equal(await shown().count(),3);
+ assert.equal(await text(page.locator('#interface-bonds-all')),'显示全部');
+ await page.waitForFunction(()=>state.interfaceBondLines===3,null,{timeout:8000}); // still showing all, now every row
+ await page.click('#interface-bonds-clear');await page.waitForFunction(()=>state.interfaceBondLines===0,null,{timeout:8000});
+ // a non-covalent contact is a dashed line in 3D, a disulfide a solid one: the type is not told by colour alone
+ await shown().first().click();await page.waitForFunction(()=>state.interfaceBondLines===1,null,{timeout:8000});
+ assert.equal(await page.evaluate(()=>state.interfaceBondDashCount),5,'a 3.80 A contact is five dashes');
+ assert.match(await page.locator('#interface-bonds-card .ib-note').last().innerText(),/虚线/);
+ checks.push('one interaction type at a time: the stat tile buttons filter the atom-level table and toggle back'); }
  // 4. Accessibility and layout: scopes, contrast of type chips, no page overflow.
  const a11y=await page.evaluate(()=>{
   const lum=c=>{const [r,g,b]=c.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2;});return 0.2126*r+0.7152*g+0.0722*b;};
@@ -326,6 +358,8 @@ const same=(a,b)=>Math.abs(a-b)<=1e-6;
  assert.deepEqual(out.pairs,[['ALA A1','ALA B1',1,3.8]]);
  assert.deepEqual(out.rule,['CYSLYS'],'only pairs with a carbon or a sulphur count: N-N alone is not a contact, never inside one chain');
  assert.deepEqual(out.capped,[1000,1000],'the residue-pair list of non-bonded contacts is capped');
+ const seg=await page.evaluate(()=>{const api=window.FoldspaceInterfaceBonds,a=[0,0,0],b=[3.8,0,0];return [api.dashes(a,b).length,api.dashes(a,b).map(([s,e])=>[+s[0].toFixed(2),+e[0].toFixed(2)]),api.dashes([0,0,0],[0,6,0]).length,api.dashes([0,0,0],[0,0.2,0]).length,api.DASH,api.GAP];});
+ assert.deepEqual(seg,[5,[[0,0.45],[0.7,1.15],[1.4,1.85],[2.1,2.55],[2.8,3.25]],8,0,0.45,0.25]);
  checks.push('pure: non-bonded pairs follow the carbon-or-sulphur rule and stay cross-chain and capped'); }
  // 9. Pure API anchors.
  const pure=await page.evaluate(({dnaPdb,fullPdb,aromPdb,cases,ssPdb})=>{

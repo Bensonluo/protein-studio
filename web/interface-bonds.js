@@ -29,7 +29,8 @@
     return `${GEOMETRY[geo.grade].hint}：D–H···A 角 ${geo.angle.toFixed(1)}°，H···A ${geo.hDistance.toFixed(2)} Å`;
   };
   const active = {url:null, mode:null, index:null, group:null}; // current highlight: every row, one row, or the rows of one chain pair or residue pair
-  let residuesOpen = false; // the folded residue-pair table keeps its state when the card is rendered again
+  let filter = {url: null, type: null}; // the one interaction type the atom-level table is reduced to, as Arpeggio switches types on and off
+let residuesOpen = false; // the folded residue-pair table keeps its state when the card is rendered again
   // The two groups a row belongs to: its pair of chains and its pair of residues.
   const groupKeys = row => ['pair:' + [...new Set([row.first.chain, row.second.chain])].sort().join('|'), 'res:' + window.FoldspaceInterfaceBonds.byResiduePair({rows: [row]})[0].key];
   const lineAtoms = []; // [start, end] of every highlight line drawn
@@ -79,7 +80,7 @@
     return `<div class="panel-heading"><h3>${icon('chain')}界面盐桥、极性与芳香性接触</h3><span class="subtle">跨链${withPairs ? ' + 碱基配对' : ''} · 重原子判据</span></div>`;
   }
   function noteHtml(extra = '') {
-    return `<p class="ib-note">盐桥：带电 N（Lys、Arg）与带电 O（Asp、Glu）距离 ≤ 4.0 Å（Barlow & Thornton 1983）。极性接触：供体与受体重原子距离 ≤ 3.5 Å。预测结构未加氢。主链酰胺的极性接触按氢键几何分级（ChimeraX hbonds 的精确判据与放宽容差 distSlop 0.4 Å、angleSlop 20°）：满足 = H···A ≤ 2.5 Å 且 D–H···A 角 ≥ 120°；宽松 = 仅在放宽判据内满足。侧链羟基等氢原子位置不固定的接触只按距离判断。只统计不同链之间、标准氨基酸之间的原子对。芳香性接触（判据取自 PLIP，Arpeggio 把它们用于蛋白质–蛋白质界面）同样只算不同链之间：Phe、Tyr、His、Trp 的环，环心距 < 5.5 Å、法线夹角 < 30°（平行）或与垂直相差 < 30°（T 形）、错位 < 2.0 Å 时记为 π 堆积；Lys、Arg、His 侧链带电氮的中心在环心距 < 6.0 Å、错位 < 2.0 Å 之内时记为阳离子–π，与该环堆积的 His 只记堆积。高亮线连到两个环心（或电荷中心）。结构里有核酸链时，同一张表还列出蛋白质–核酸接触：Lys、Arg 的带电氮与磷酸基的氧（O1P/O2P）距离 ≤ 4.0 Å 记为磷酸盐桥；其它蛋白质供体（Ser、Thr、Tyr 的羟基，Asn、Gln、His、Trp 的侧链，主链酰胺氮）与磷酸基的氧距离 ≤ 3.5 Å 记为磷酸氢键，已成盐桥的残基对不重复列出；蛋白质的供体或受体与碱基的供体或受体（A、G、C、U/T 的 Watson–Crick 边和 Hoogsteen 边上的 N、O）距离 ≤ 3.5 Å 记为碱基接触，只按距离判断。只算连成链的核苷酸，孤立的核苷酸按配体处理。二硫键：不同链上两个 Cys 的 SG 距离 ≤ ${window.FoldspaceInterfaceBonds.SS_MAX} Å，并给出 CB–SG–SG′–CB′ 扭转角 χ3。非键接触：至少一端是 C 或 S 的重原子对距离 ≤ ${window.FoldspaceInterfaceBonds.CONTACT_MAX} Å（HBPLUS、LIGPLOT），非键接触只在残基对表里汇总，不逐原子列出。${extra}</p>`;
+    return `<p class="ib-note">盐桥：带电 N（Lys、Arg）与带电 O（Asp、Glu）距离 ≤ 4.0 Å（Barlow & Thornton 1983）。极性接触：供体与受体重原子距离 ≤ 3.5 Å。预测结构未加氢。主链酰胺的极性接触按氢键几何分级（ChimeraX hbonds 的精确判据与放宽容差 distSlop 0.4 Å、angleSlop 20°）：满足 = H···A ≤ 2.5 Å 且 D–H···A 角 ≥ 120°；宽松 = 仅在放宽判据内满足。侧链羟基等氢原子位置不固定的接触只按距离判断。只统计不同链之间、标准氨基酸之间的原子对。芳香性接触（判据取自 PLIP，Arpeggio 把它们用于蛋白质–蛋白质界面）同样只算不同链之间：Phe、Tyr、His、Trp 的环，环心距 < 5.5 Å、法线夹角 < 30°（平行）或与垂直相差 < 30°（T 形）、错位 < 2.0 Å 时记为 π 堆积；Lys、Arg、His 侧链带电氮的中心在环心距 < 6.0 Å、错位 < 2.0 Å 之内时记为阳离子–π，与该环堆积的 His 只记堆积。高亮线连到两个环心（或电荷中心）。结构里有核酸链时，同一张表还列出蛋白质–核酸接触：Lys、Arg 的带电氮与磷酸基的氧（O1P/O2P）距离 ≤ 4.0 Å 记为磷酸盐桥；其它蛋白质供体（Ser、Thr、Tyr 的羟基，Asn、Gln、His、Trp 的侧链，主链酰胺氮）与磷酸基的氧距离 ≤ 3.5 Å 记为磷酸氢键，已成盐桥的残基对不重复列出；蛋白质的供体或受体与碱基的供体或受体（A、G、C、U/T 的 Watson–Crick 边和 Hoogsteen 边上的 N、O）距离 ≤ 3.5 Å 记为碱基接触，只按距离判断。只算连成链的核苷酸，孤立的核苷酸按配体处理。二硫键：不同链上两个 Cys 的 SG 距离 ≤ ${window.FoldspaceInterfaceBonds.SS_MAX} Å，并给出 CB–SG–SG′–CB′ 扭转角 χ3。非键接触：至少一端是 C 或 S 的重原子对距离 ≤ ${window.FoldspaceInterfaceBonds.CONTACT_MAX} Å（HBPLUS、LIGPLOT），非键接触只在残基对表里汇总，不逐原子列出。3D 高亮线：虚线表示非共价相互作用，实线表示二硫键。${extra}</p>`;
   }
   function rowHtml(row, index) {
     const style = STYLE[row.type];
@@ -93,7 +94,7 @@
       return only ? `<p class="ib-note">在这组链之间没有逐原子列出的相互作用；下面的残基对表只汇总非键接触。</p>${only}` : '<p class="ib-note">在这组链之间没有发现盐桥、极性接触、芳香性接触、二硫键、非键接触或碱基配对。</p>';
     }
     const shown = result.rows.length + aromatic.length + disulfide.length + nucleic.length + pairs.length, caption = total > shown ? `仅列出前 ${shown} 个（共 ${total} 个）` : '';
-    return `<div class="ib-tools"><button type="button" class="text-button" id="interface-bonds-all" aria-pressed="${active.mode === 'all' && active.url === currentUrl()}">显示全部</button><button type="button" class="text-button" id="interface-bonds-clear">清除高亮</button><button type="button" class="text-button" id="interface-bonds-json">下载 JSON</button><button type="button" class="text-button" id="interface-bonds-text">下载文本报告</button><button type="button" class="text-button" id="interface-bonds-tsv">下载残基对表</button><span class="ib-caption">${caption || '点击一行在 3D 视图中高亮'}</span></div>${pairsHtml(result)}<div class="ib-wrap"><table id="interface-bonds-matrix" aria-label="链间盐桥、极性接触、π 堆积、阳离子–π、二硫键与碱基配对氢键"><thead><tr><th scope="col">类型</th><th scope="col">残基对</th><th scope="col">原子</th><th scope="col">距离 (Å)</th><th scope="col">氢键几何</th></tr></thead><tbody>${result.rows.map(rowHtml).join('')}${aromatic.map((row, i) => rowHtml(row, result.rows.length + i)).join('')}${disulfide.map((row, i) => rowHtml(row, result.rows.length + aromatic.length + i)).join('')}${nucleic.map((row, i) => rowHtml(row, result.rows.length + aromatic.length + disulfide.length + i)).join('')}${pairs.map((row, i) => rowHtml(row, result.rows.length + aromatic.length + disulfide.length + nucleic.length + i)).join('')}</tbody></table></div>${residuePairsHtml(result)}`;
+    return `<div class="ib-tools"><button type="button" class="text-button" id="interface-bonds-all" aria-pressed="${active.mode === 'all' && active.url === currentUrl()}">${allLabel(filter.type ? allRows({result}).filter(row => row.type === filter.type).length : null)}</button><button type="button" class="text-button" id="interface-bonds-clear">清除高亮</button><button type="button" class="text-button" id="interface-bonds-json">下载 JSON</button><button type="button" class="text-button" id="interface-bonds-text">下载文本报告</button><button type="button" class="text-button" id="interface-bonds-tsv">下载残基对表</button><span id="interface-bonds-filter-note" class="ib-caption"></span><span class="ib-caption">${caption || '点击一行在 3D 视图中高亮'}</span></div>${pairsHtml(result)}<div class="ib-wrap"><table id="interface-bonds-matrix" aria-label="链间盐桥、极性接触、π 堆积、阳离子–π、二硫键与碱基配对氢键"><thead><tr><th scope="col">类型</th><th scope="col">残基对</th><th scope="col">原子</th><th scope="col">距离 (Å)</th><th scope="col">氢键几何</th></tr></thead><tbody>${result.rows.map(rowHtml).join('')}${aromatic.map((row, i) => rowHtml(row, result.rows.length + i)).join('')}${disulfide.map((row, i) => rowHtml(row, result.rows.length + aromatic.length + i)).join('')}${nucleic.map((row, i) => rowHtml(row, result.rows.length + aromatic.length + disulfide.length + i)).join('')}${pairs.map((row, i) => rowHtml(row, result.rows.length + aromatic.length + disulfide.length + nucleic.length + i)).join('')}</tbody></table></div>${residuePairsHtml(result)}`;
   }
   // One row per pair of chains: the counts of the types present and the residues involved on either side.
   function pairsHtml(result) {
@@ -119,7 +120,7 @@
     if (entry.status === 'busy') return `<section class="panel interface-bonds-card" id="interface-bonds-card">${heading()}<p class="ib-note" role="status">正在读取并分析结构…</p><button type="button" class="text-button" id="interface-bonds-run" disabled>计算中…</button></section>`;
     if (entry.status === 'error') return `<section class="panel interface-bonds-card" id="interface-bonds-card">${heading()}<p class="ib-error" id="interface-bonds-error" role="alert">${escapeHTML(entry.message)}</p><button type="button" class="text-button" id="interface-bonds-run">重试</button></section>`;
     const {result} = entry;
-    return `<section class="panel interface-bonds-card" id="interface-bonds-card">${heading()}<div class="ib-stats"><dl><div data-stat="salt"><dt>盐桥</dt><dd><b>${result.salt}</b></dd></div><div data-stat="polar"><dt>极性接触</dt><dd><b>${result.polar}</b></dd></div><div data-stat="precise"><dt>几何满足</dt><dd><b>${result.precise}</b></dd></div>${result.nucleic?.rows.length ? `<div data-stat="phosphate"><dt>磷酸盐桥</dt><dd><b>${result.nucleic.phosphate}</b></dd></div><div data-stat="phosphate-h"><dt>磷酸氢键</dt><dd><b>${result.nucleic.phosphateH}</b></dd></div><div data-stat="base"><dt>碱基接触</dt><dd><b>${result.nucleic.base}</b></dd></div>` : ''}${result.aromatic?.stacking ? `<div data-stat="pi-stack"><dt>π 堆积</dt><dd><b>${result.aromatic.stacking}</b></dd></div>` : ''}${result.aromatic?.cationPi ? `<div data-stat="cation-pi"><dt>阳离子–π</dt><dd><b>${result.aromatic.cationPi}</b></dd></div>` : ''}${result.disulfide?.length ? `<div data-stat="ssbond"><dt>二硫键</dt><dd><b>${result.disulfide.length}</b></dd></div>` : ''}${result.pairs?.length ? `<div data-stat="base-pair"><dt>配对氢键</dt><dd><b>${result.pairs.length}</b></dd></div>` : ''}</dl><p class="ib-note ib-geo-sum">主链酰胺接触中：几何满足 ${result.precise} 个 · 宽松 ${result.relaxed} 个 · 不满足 ${result.poor} 个 · 无法判断 ${result.unknown} 个。所有接触都列出，分级不改变计数。</p></div>${tableHtml(result)}${noteHtml()}</section>`;
+    return `<section class="panel interface-bonds-card" id="interface-bonds-card">${heading()}<div class="ib-stats"><dl><div data-stat="salt"><dt>盐桥</dt><dd><b>${result.salt}</b><button type="button" class="ib-filter" data-filter="salt" aria-pressed="false" aria-label="只显示盐桥">只看</button></dd></div><div data-stat="polar"><dt>极性接触</dt><dd><b>${result.polar}</b><button type="button" class="ib-filter" data-filter="polar" aria-pressed="false" aria-label="只显示极性接触">只看</button></dd></div><div data-stat="precise"><dt>几何满足</dt><dd><b>${result.precise}</b></dd></div>${result.nucleic?.rows.length ? `<div data-stat="phosphate"><dt>磷酸盐桥</dt><dd><b>${result.nucleic.phosphate}</b></dd></div><div data-stat="phosphate-h"><dt>磷酸氢键</dt><dd><b>${result.nucleic.phosphateH}</b></dd></div><div data-stat="base"><dt>碱基接触</dt><dd><b>${result.nucleic.base}</b></dd></div>` : ''}${result.aromatic?.stacking ? `<div data-stat="pi-stack"><dt>π 堆积</dt><dd><b>${result.aromatic.stacking}</b><button type="button" class="ib-filter" data-filter="pi-stack" aria-pressed="false" aria-label="只显示π 堆积">只看</button></dd></div>` : ''}${result.aromatic?.cationPi ? `<div data-stat="cation-pi"><dt>阳离子–π</dt><dd><b>${result.aromatic.cationPi}</b><button type="button" class="ib-filter" data-filter="cation-pi" aria-pressed="false" aria-label="只显示阳离子–π">只看</button></dd></div>` : ''}${result.disulfide?.length ? `<div data-stat="ssbond"><dt>二硫键</dt><dd><b>${result.disulfide.length}</b><button type="button" class="ib-filter" data-filter="ssbond" aria-pressed="false" aria-label="只显示二硫键">只看</button></dd></div>` : ''}${result.pairs?.length ? `<div data-stat="base-pair"><dt>配对氢键</dt><dd><b>${result.pairs.length}</b></dd></div>` : ''}</dl><p class="ib-note ib-geo-sum">主链酰胺接触中：几何满足 ${result.precise} 个 · 宽松 ${result.relaxed} 个 · 不满足 ${result.poor} 个 · 无法判断 ${result.unknown} 个。所有接触都列出，分级不改变计数。</p></div>${tableHtml(result)}${noteHtml()}</section>`;
   }
 
   // Highlight lines are imperative shapes: cleared and redrawn whenever the
@@ -127,13 +128,16 @@
   function clearHighlight(viewer) {
     viewer.removeAllShapes();
     state.interfaceBondLines = 0;
+    state.interfaceBondDashCount = 0;
     lineAtoms.length = 0;
   }
   function drawRow(viewer, row) {
     const color = STYLE[row.type].color;
     [row.first, row.second].forEach(atom => viewer.setStyle({model:0, chain:atom.chain, resi:atom.resi}, {...state.baseStyle, stick:{radius:.18, color}, sphere:{scale:.22, color}}));
     lineAtoms.push([row.first, row.second, color]);
-    viewer.addCylinder({start:{x:row.first.xyz[0], y:row.first.xyz[1], z:row.first.xyz[2]}, end:{x:row.second.xyz[0], y:row.second.xyz[1], z:row.second.xyz[2]}, radius:.1, color});
+    const point = xyz => ({x:xyz[0], y:xyz[1], z:xyz[2]}), cylinder = (start, end) => viewer.addCylinder({start, end, radius:.1, color}); // a disulfide is a solid line, every non-covalent contact a dashed one
+    if (row.type === 'ssbond') cylinder(point(row.first.xyz), point(row.second.xyz));
+    else window.FoldspaceInterfaceBonds.dashes(row.first.xyz, row.second.xyz).forEach(([start, end]) => {cylinder(point(start), point(end)); state.interfaceBondDashCount = (state.interfaceBondDashCount || 0) + 1;});
     state.interfaceBondLines = (state.interfaceBondLines || 0) + 1;
   }
   const allRows = entry => [...entry.result.rows, ...(entry.result.aromatic?.rows || []), ...(entry.result.disulfide || []), ...(entry.result.nucleic?.rows || []), ...(entry.result.pairs || [])];
@@ -165,12 +169,21 @@
     return {format: 'Foldspace interface interactions', version: 1, structure: name, listed: interactions.length,
       truncated: result.truncated + (result.nucleic?.truncated || 0), types, counts: Object.fromEntries(types.map(type => [type, interactions.filter(item => item.type === type).length])), interactions, residue_pairs: residuePairsOf(result)};
   }
+  const TEXT_PAIRS = 50; // residue pairs listed in the text report, the full table is the TSV download
   function textReport(report) {
     const pad = value => `${String(value).padEnd(9)} `, residue = side => `${side.restype} ${side.reschain}${side.resnr}`.padEnd(12);
     const line = item => `${item.type.padEnd(22)}${residue(item.first)}${residue(item.second)}${pad(`${item.first.atom}-${item.second.atom}`)}${pad(item.dist.toFixed(2))}` +
       (item.chi3 !== undefined ? pad(item.chi3 === null ? '' : `χ3 ${Math.round(item.chi3)}°`) : item.stack ? `${pad(item.stack)}${pad(`angle ${item.angle}°`)}${pad(`offset ${item.offset.toFixed(2)}`)}` : item.offset !== undefined ? pad(`offset ${item.offset.toFixed(2)}`) : item.geometry ? `${pad(`angle ${item.geometry.angle}°`)}${pad(`H···A ${item.geometry.h_distance.toFixed(2)}`)}${pad(item.geometry.grade)}` : '').trimEnd();
+    const pairs = report.residue_pairs || [], pairLines = pairs.length ? [`residue pairs: ${pairs.length} (most contacts first, at most ${TEXT_PAIRS} listed)`, ...textPairLines(pairs.slice(0, TEXT_PAIRS)), ...(pairs.length > TEXT_PAIRS ? [`... ${pairs.length - TEXT_PAIRS} more`] : [])] : [];
     return [`Foldspace interface interactions`, `structure: ${report.structure}`, `listed: ${report.listed}${report.truncated ? ` (not listed: ${report.truncated})` : ''}`, '',
-      ...report.types.flatMap(type => [`${type}: ${report.counts[type]}`, ...report.interactions.filter(item => item.type === type).map(line), '']), ''].join('\r\n');
+      ...report.types.flatMap(type => [`${type}: ${report.counts[type]}`, ...report.interactions.filter(item => item.type === type).map(line), '']), '',
+      ...pairLines].join('\r\n');
+  }
+  function textPairLines(pairs) {
+    const types = pair => Object.entries(pair.counts).map(([type, count]) => `${type} ${count}`).join(', '), width = Math.max(34, ...pairs.map(pair => types(pair).length + 2));
+    const columns = [pair => `${pair.first.resname} ${pair.first.reschain}${pair.first.resnr} - ${pair.second.resname} ${pair.second.reschain}${pair.second.resnr}`, pair => pair.total, types, pair => pair.min_distance.toFixed(2)], spans = [22, 9, width, 0]; // the same widths for the heading and the lines
+    const row = cells => cells.map((cell, i) => String(cell).padEnd(spans[i]) + (spans[i] ? ' ' : '')).join('');
+    return [row(['residue pair', 'contacts', 'types', 'min dist (A)']), ...pairs.map(pair => row(columns.map(column => column(pair))))];
   }
   const download = kind => {
     const entry = cache.get(currentUrl());
@@ -181,7 +194,7 @@
     downloadBlob(new Blob([textReport(reportOf(name, entry.result))], {type: 'text/plain;charset=utf-8'}), `${name}-interactions.txt`);
   };
   function rowsFor(entry) {
-    if (active.mode === 'all') return allRows(entry);
+    if (active.mode === 'all') return filter.type ? allRows(entry).filter(row => row.type === filter.type) : allRows(entry); // "show all" follows the type filter
     if (active.mode === 'group') return allRows(entry).filter(row => groupKeys(row).includes(active.group));
     return active.index === null ? [] : [allRows(entry)[active.index]].filter(Boolean);
   }
@@ -191,6 +204,7 @@
     const viewer = state.viewer, entry = cache.get(currentUrl());
     if (!viewer || entry?.status !== 'done') return;
     state.interfaceBondLines = 0;
+    state.interfaceBondDashCount = 0;
     if (active.url !== currentUrl() || active.mode === null) return;
     rowsFor(entry).forEach(row => drawRow(viewer, row));
     if (active.mode === 'group' && !rowsFor(entry).length) drawContacts(viewer, entry); // a residue pair known only by its non-bonded contacts
@@ -208,7 +222,20 @@
     const viewer = state.viewer;
     if (viewer) { applyViewerStyle(); } // restyles the structure, then re-applies the highlight
   }
+  const allLabel = shown => shown === null ? '显示全部' : `显示全部（${shown} 行）`;
+  // Reduces the atom-level table to one interaction type; called after every render, so the choice survives.
+  function applyFilter() {
+    const card = document.querySelector('#interface-bonds-card'), entry = cache.get(currentUrl()), rows = entry?.status === 'done' ? allRows(entry) : [];
+    if (filter.type && (filter.url !== currentUrl() || !rows.some(row => row.type === filter.type))) filter = {url: null, type: null}; // another structure, or a type it does not have
+    let shown = 0;
+    card?.querySelectorAll('#interface-bonds-matrix tbody tr[data-bond]').forEach(tr => {tr.hidden = Boolean(filter.type) && rows[+tr.dataset.bond].type !== filter.type; if (!tr.hidden) shown++;});
+    card?.querySelectorAll('.ib-filter').forEach(button => button.setAttribute('aria-pressed', String(filter.type === button.dataset.filter)));
+    const note = card?.querySelector('#interface-bonds-filter-note'), all = card?.querySelector('#interface-bonds-all');
+    if (note) note.textContent = filter.type ? `只显示：${STYLE[filter.type].label}，${shown} 行` : '';
+    if (all) all.textContent = allLabel(filter.type ? shown : null);
+  }
   function syncRows() {
+    applyFilter();
     const card = document.querySelector('#interface-bonds-card');
     card?.querySelectorAll('#interface-bonds-matrix tbody tr[data-bond]').forEach(tr => {
       const entry = cache.get(currentUrl()), current = new Set(entry?.status === 'done' ? rowsFor(entry) : []);
@@ -227,6 +254,14 @@
   }
   function bind() {
     document.querySelector('#interface-bonds-run')?.addEventListener('click', run);
+    document.addEventListener('click', event => { // the card is rendered again after every run: one listener on the document
+      const button = event.target.closest?.('#interface-bonds-card .ib-filter');
+      if (!button) return;
+      const type = button.dataset.filter, url = currentUrl();
+      filter = filter.url === url && filter.type === type ? {url: null, type: null} : {url, type};
+      applyFilter();
+      if (active.mode === 'all') redraw(); // what the table lists is what the viewer highlights
+    });
     document.querySelectorAll('#interface-bonds-pairs [data-pair], #interface-bonds-residues [data-group]').forEach(button => {
       const key = button.dataset.pair || button.dataset.group;
       button.addEventListener('click', () => { const off = active.mode === 'group' && active.group === key; active.group = key; setActive(off ? null : 'group', null); syncRows(); });
@@ -248,5 +283,5 @@
   }
   // The overview card computes every interface analysis at once and hands the results to this card.
   const seed = (url, result) => cache.set(url, {status: 'done', result});
-  window.InterfaceBonds = {render, bind, redraw, seed, reportOf, textReport, residuePairsOf, residuePairsTsv};
+  window.InterfaceBonds = {render, bind, redraw, seed, applyFilter, reportOf, textReport, residuePairsOf, residuePairsTsv};
 })();
