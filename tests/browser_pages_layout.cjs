@@ -1,0 +1,59 @@
+/* Wide blocks on the secondary pages must take the full width of their
+   layout. On 批次管线 the target table sat in the column beside the import
+   form (about 815 px of a 1140 px layout) with empty space to its left, and
+   a banner above the page repeated the page's own description. UI contract
+   fixtures only. */
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('node:fs/promises'),http=require('node:http'),path=require('node:path');
+const projectRoot=path.resolve(__dirname,'..'),artifacts=path.join(projectRoot,'artifacts');
+let server,browser;const checks=[],errors=[];
+const read=name=>fs.readFileSync(path.join(projectRoot,'fixtures',name),'utf8');
+const jobs=[{id:'pl-job',name:'pl-job',engine:'reference',status:'completed',updatedAt:1,chains:[{id:'A',sequence:'AAAA'}],result:{structureUrl:'/api/jobs/pl-job/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[]}}];
+const files={'pl-job/structure':read('1CRN.pdb')};
+function payload(url){
+ if(url.pathname==='/api/health')return {status:'ok'};if(url.pathname==='/api/system')return {engines:[]};
+ if(url.pathname==='/api/jobs')return jobs;
+ if(jobs[0].id===url.pathname.split('/')[3])return jobs[0];
+ const campaign={id:'pl-campaign',name:'布局契约夹具',engine:'reference',status:'completed',totalItems:2,counts:{delivered:2},settings:{seeds:[1],numSamples:1,numRecycles:3}};
+ if(url.pathname==='/api/campaigns')return [campaign];
+ if(url.pathname.startsWith('/api/campaigns/'))return {data:[],items:[],events:[]};
+ if(url.pathname==='/api/databases')return [];
+ if(url.pathname==='/api/pipeline/config')return {capabilities:[],predictionMode:'workers'};
+ if(url.pathname==='/api/cluster')return {nodes:[],batches:[],transfers:[],events:[]};
+ throw new Error('Unexpected fixture endpoint '+url.pathname);
+}
+ fs.mkdirSync(artifacts,{recursive:true});server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');const target=path.resolve(projectRoot,'web',u.pathname==='/'?'index.html':u.pathname.slice(1));if(!target.startsWith(path.join(projectRoot,'web')+path.sep)){res.writeHead(403).end();return;}const data=await fsp.readFile(target);res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css'})[path.extname(target)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404).end();}});
+(async()=>{
+try{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1450,height:1100}});page.on('pageerror',error=>errors.push(error.message));
+ await page.route('**/api/**',async route=>{const url=new URL(route.request().url());const key=url.pathname.replace('/api/jobs/','');
+  if(files[key]!==undefined)return route.fulfill({contentType:'text/plain',body:files[key]});
+  return route.fulfill({contentType:'application/json',body:JSON.stringify(payload(url))});
+ });
+ await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===1);
+ await page.evaluate(()=>{state.view='campaigns';renderMain();});
+ await page.waitForSelector('.batch-items',{timeout:15000});
+ // 1. The target table spans the layout; the monitor stays in the right column.
+ // 1. The target table spans the layout; the monitor stacks in the right column.
+ const boxes=await page.evaluate(()=>{const r=s=>{const b=document.querySelector(s).getBoundingClientRect();return {left:Math.round(b.left),width:Math.round(b.width),top:Math.round(b.top),bottom:Math.round(b.bottom)};};
+  const side=[...document.querySelectorAll('.batch-side > *')].map(e=>{const b=e.getBoundingClientRect();return {cls:e.className,top:Math.round(b.top),bottom:Math.round(b.bottom),left:Math.round(b.left)};});
+  return {layout:r('.batch-layout'),form:r('.batch-ingest'),items:r('.batch-items'),side,sideBox:r('.batch-side')};});
+ assert.equal(boxes.items.width,boxes.layout.width,'items '+JSON.stringify(boxes.items)+' layout '+JSON.stringify(boxes.layout));
+ assert.equal(boxes.sideBox.left,boxes.form.left+boxes.form.width+20);
+ assert.ok(boxes.items.top>=boxes.sideBox.bottom-1&&boxes.items.top>=boxes.form.bottom-1);
+ // The panels beside the form must not be pushed below it by the row the form occupies.
+ assert.equal(boxes.side[0].cls,'toolbar batch-selector');
+ assert.ok(boxes.side[1].top-boxes.side[0].bottom<=40,'gap '+JSON.stringify(boxes.side));
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+ checks.push('the target table spans the batch layout ('+boxes.items.width+' px) below the monitor');
+ // 2. No banner repeats the page description above the content.
+ assert.equal(await page.locator('.batch-intro').count(),0);
+ checks.push('no banner above the batch pipeline content');
+ await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));
+ }catch(error){console.error(error);console.log(JSON.stringify({checks:checks.length,pageErrors:errors}));process.exitCode=1;}
+ finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
+})();

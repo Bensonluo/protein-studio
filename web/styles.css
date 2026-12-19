@@ -123,3 +123,10 @@
 .ib-method>summary{font-size:11px;color:var(--teal);cursor:pointer;user-select:none;width:fit-content}
 .ib-method>summary:hover{text-decoration:underline}
 .ib-method[open]>summary{margin-bottom:4px}
+
+/* 批次管线: the import form holds the left column; the monitor's panels stack in
+   the right one and the target table spans both. */
+.batch-monitor{display:contents}
+.batch-side{grid-column:2;min-width:0}
+.batch-items{grid-column:1/-1;min-width:0}
+@media (max-width:800px){.batch-side,.batch-items{grid-column:1}}
