@@ -144,10 +144,10 @@ def _configured_command(engine):
 
 def list_engines() -> list:
     descriptions = {
-        'reference': 'Replay bundled public structures; never predict a new sequence.',
-        'alphafold2': 'Run an administrator-configured AlphaFold 2 installation with its own weights and databases.',
-        'alphafold3': 'Run an administrator-configured AlphaFold 3 installation; access and weight terms are configured separately.',
-        'colabfold': 'Run ColabFold locally; auto-detected CLI uses single-sequence mode. Full MSA requires administrator configuration.',
+        'reference': '回放随项目提供的公开结构，不预测新序列。',
+        'alphafold2': '调用管理员配置的 AlphaFold 2 安装，使用其独立的权重与数据库。',
+        'alphafold3': '调用管理员配置的 AlphaFold 3 安装；访问权限与权重条款单独配置。',
+        'colabfold': '在本机运行 ColabFold；自动检测到的命令行使用单序列模式，完整 MSA 需要管理员配置。',
     }
     names = {'reference': 'Public structure replay', 'alphafold2': 'AlphaFold 2',
              'alphafold3': 'AlphaFold 3', 'colabfold': 'ColabFold'}
