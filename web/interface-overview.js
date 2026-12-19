@@ -35,6 +35,9 @@
     const basePairs = window.FoldspaceBasePairs?.compute(nucleicAtoms) || null; // base pairs between the nucleotides, after DSSR
     const area = window.FoldspaceInterfaceArea.compute(atoms.concat(nucleicAtoms), {nucleic:true}), clash = window.FoldspaceClash.compute(atoms.concat(nucleicAtoms), {nucleic:true}); // nucleotides join the clash search, as in ChimeraX
     const {chainSasa} = area;
+    bonds.aromatic = window.FoldspaceLigand?.proteinAromatic(atoms) || {rows: []}; // pi stacking and cation-pi between chains, for the detail card's list
+    bonds.disulfide = api.disulfides(atoms); // and the disulfide bonds between chains
+    bonds.contacts = api.nonBondedPairs(atoms); // and the non-bonded contacts, counted per residue pair
     bonds.pairs = basePairs ? window.FoldspaceBasePairs.hydrogenBonds(basePairs.rows) : []; // the detail card lists them bond by bond
     const stacks = basePairs ? window.FoldspaceBasePairs.computeStacks(nucleicAtoms, basePairs.rows) : null; // stacked nucleotides, after 3DNA and DSSR
     const helices = stacks ? window.FoldspaceBasePairs.computeHelices(nucleicAtoms, basePairs.rows, stacks.near) : null; // stems and helices of stacked base pairs, after DSSR
@@ -45,7 +48,7 @@
     let fit = null;
     try { fit = window.FoldspaceChainFit?.compute(atoms) || null; } catch { fit = null; }
     const overview = window.FoldspaceInterfaceOverview;
-    const summary = {...overview.summarize({area, bonds, clash, chainSasa, basePairs: basePairs?.rows}), nucleic: overview.nucleicByPair(bonds.nucleic), basePairs: basePairs?.byPair || [], basePairList: basePairs?.rows || [], stacks: stacks?.byPair || [], stackList: stacks?.rows || [], helices: helices?.rows || [], triplets: triplets?.rows || []};
+    const summary = {...overview.summarize({area, bonds, clash, chainSasa, basePairs: basePairs?.rows}), nucleic: overview.nucleicByPair(bonds.nucleic), basePairs: basePairs?.byPair || [], basePairList: basePairs?.rows || [], stacks: stacks?.byPair || [], stackList: stacks?.rows || [], helices: helices?.rows || [], triplets: triplets?.rows || [], structure: basePairs ? window.FoldspaceBasePairs.dotBracket(nucleicAtoms, basePairs.rows) : null};
     return {bonds, area, clash, shape, fit, summary};
   }
   async function run() {
@@ -104,7 +107,7 @@
   function nucleicHtml(pairs) {
     if (!pairs?.length) return '';
     const body = pairs.map(pair => `<tr><th scope="row">${escapeHTML(pair.first)} ↔ ${escapeHTML(pair.second)}</th><td>${pair.phosphate}</td><td>${pair.phosphateH}</td><td>${pair.base}</td><td>${pair.total}</td></tr>`).join('');
-    return `<p class="ib-note io-subnote">蛋白质–核酸接触（按链对计数）：磷酸盐桥（Lys/Arg–磷酸，≤ 4.0 Å）、磷酸氢键、碱基供体/受体接触（≤ 3.5 Å）。核酸链上的核苷酸也计入上表的面积和界面残基数（单个核苷酸算配体，不计入）；逐条接触（包括碱基配对的氢键）和高亮见「界面盐桥与极性接触」。</p><div class="ib-wrap"><table id="interface-overview-nucleic" aria-label="蛋白质–核酸接触"><thead><tr><th scope="col">链对</th><th scope="col">磷酸盐桥</th><th scope="col">磷酸氢键</th><th scope="col">碱基接触</th><th scope="col">合计</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<p class="ib-note io-subnote">蛋白质–核酸接触（按链对计数）：磷酸盐桥（Lys/Arg–磷酸，≤ 4.0 Å）、磷酸氢键、碱基供体/受体接触（≤ 3.5 Å）。核酸链上的核苷酸也计入上表的面积和界面残基数（单个核苷酸算配体，不计入）；逐条接触（包括碱基配对的氢键）和高亮见「界面盐桥、极性与芳香性接触」。</p><div class="ib-wrap"><table id="interface-overview-nucleic" aria-label="蛋白质–核酸接触"><thead><tr><th scope="col">链对</th><th scope="col">磷酸盐桥</th><th scope="col">磷酸氢键</th><th scope="col">碱基接触</th><th scope="col">合计</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
   // Base pairs of the nucleotides, per chain pair; at most eight pairs of a chain pair are listed. data-pair is the row's index in summary.basePairList.
   function pairsHtml(groups) {
@@ -142,6 +145,15 @@
     const body = rows.map((row, index) => `<tr><th scope="row"><ul><li data-triplet="${index}" tabindex="0" title="在 3D 视图中高亮这三个核苷酸">${row.bases.map(base => `${base.letter} ${escapeHTML(base.chain)}${base.resi}`).join(' – ')}</li></ul></th><td>${row.pairs}</td></tr>`).join('');
     return `<p class="ib-note io-subnote">碱基三联体（判据取自 DSSR）：一个核苷酸同时与另外两个配对，而这两个碱基彼此共面、相距在一对碱基的范围之内；三个碱基由其中两对或三对配对连在一起。点击一个三联体，在 3D 视图中高亮这三个核苷酸。</p><div class="ib-wrap"><table id="interface-overview-triplets" aria-label="碱基三联体"><thead><tr><th scope="col">核苷酸</th><th scope="col">配对数</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
+  // With no interface between chains the nucleic tables, the secondary structure included, still count: a single chain pairs and stacks with itself.
+  // Secondary structure in dot-bracket notation: the sequence and the structure, one line each, as the .dbn file of DSSR that a click downloads.
+  function structureHtml(job, dbn) {
+    if (!dbn?.pairs) return '';
+    const count = dbn.pairs, name = `${String(job?.id || 'structure').replace(/[^\w.-]+/g, '-')}.dbn`;
+    const knot = dbn.pseudoknots ? ` 有 ${dbn.pseudoknots} 对与另一对交叉，是假结，记作 []、{}、<>（按交叉的阶数）。` : ' 没有假结。';
+    const lost = dbn.dropped ? ` 另有 ${dbn.dropped} 对经典配对的核苷酸已配对或交叉超过三阶，未写入。` : '';
+    return `<p class="ib-note io-subnote">二级结构（点括号记法，与 DSSR 的 .dbn 文件相同）：只取 Watson–Crick 与 G–U 摆动配对，共 ${count} 对；嵌套的配对记作 ()。上面一行是碱基序列（修饰核苷酸小写），下面一行是配对关系，一个点是一个未配对的碱基；链与链之间、一条链上缺少坐标的空缺处用 & 分隔。${knot}${lost}</p><div class="ib-tools"><button type="button" class="text-button" id="interface-overview-structure-download" download="${name}">下载 .dbn</button><span class="ib-caption">FASTA 式三行：标题、序列、结构</span></div><div id="interface-overview-structure" class="io-structure" data-name="${name}"><code>${escapeHTML(dbn.sequence)}</code><code>${escapeHTML(dbn.structure)}</code></div>`;
+  }
   function render(job) {
     if (!eligible(job)) return '';
     const card = body => `<section class="panel interface-overview-card" id="interface-overview-card">${heading()}${body}</section>`;
@@ -150,7 +162,7 @@
     if (entry.status === 'busy') return card('<p class="ib-note" role="status">正在计算界面面积、相互作用与空间冲突…</p><button type="button" class="text-button" id="interface-overview-run" disabled>计算中…</button>');
     if (entry.status === 'error') return card(`<p class="ib-error" id="interface-overview-error" role="alert">${escapeHTML(entry.message)}</p><button type="button" class="text-button" id="interface-overview-run">重试</button>`);
     const {summary} = entry;
-    return card(`<div class="ib-stats"><dl><div data-stat="interfaces"><dt>界面数</dt><dd><b>${summary.interfaces}</b></dd></div><div data-stat="largest"><dt>最大界面面积</dt><dd><b>${fixed(summary.maxArea)} Å²</b></dd></div></dl></div><div class="io-body">${networkHtml(summary)}<div class="io-detail">${tableHtml(summary)}${summary.edges.length ? nucleicHtml(summary.nucleic) : ''}${pairsHtml(summary.basePairs)}${stacksHtml(summary.stacks)}${helicesHtml(summary.helices)}${tripletsHtml(summary.triplets)} // with no interface between chains, the nucleic tables still count: a single chain pairs, stacks and coils with itself</div></div>${noteHtml(summary)}`);
+    return card(`<div class="ib-stats"><dl><div data-stat="interfaces"><dt>界面数</dt><dd><b>${summary.interfaces}</b></dd></div><div data-stat="largest"><dt>最大界面面积</dt><dd><b>${fixed(summary.maxArea)} Å²</b></dd></div></dl></div><div class="io-body">${networkHtml(summary)}<div class="io-detail">${tableHtml(summary)}${summary.edges.length ? nucleicHtml(summary.nucleic) : ''}${pairsHtml(summary.basePairs)}${stacksHtml(summary.stacks)}${helicesHtml(summary.helices)}${tripletsHtml(summary.triplets)}${structureHtml(job, summary.structure)}</div></div>${noteHtml(summary)}`);
   }
 
   // One highlight at a time: a chain pair (its interface residues), a base pair, a base stack (its two nucleotides), a stem or helix (all its nucleotides) or a base triplet (three nucleotides).
@@ -222,6 +234,12 @@
   }
   function bind() {
     document.querySelector('#interface-overview-run')?.addEventListener('click', run);
+    document.addEventListener('click', event => { // the card is re-rendered after every run: one listener on the document
+      const button = event.target.closest?.('#interface-overview-structure-download');
+      if (!button || !window.downloadBlob) return;
+      const lines = [...button.parentElement.nextElementSibling.querySelectorAll('code')].map(code => code.textContent);
+      window.downloadBlob(new Blob([`>${button.parentElement.nextElementSibling.dataset.name.replace(/\.dbn$/, '')} nts=${lines[0].length} [whole]\n${lines[0]}\n${lines[1]}\n`], {type: 'text/plain;charset=utf-8'}), button.download);
+    });
     document.querySelector('#interface-overview-clear')?.addEventListener('click', () => { setActive(null); syncRows(); syncStacks(); });
     document.querySelectorAll('#interface-overview-matrix tbody tr[data-edge]').forEach(tr => {
       tr.addEventListener('click', () => pick(+tr.dataset.edge));

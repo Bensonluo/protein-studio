@@ -112,6 +112,24 @@ const wobblePdb=['G  ','U  '].flatMap((resn,i)=>{const [rn,...rest]=wobble[resn]
   const y26Tri=tripletsOf(y26Atoms,y26.rows);
   assert.deepEqual(y26Tri.rows.map(r=>[r.bases.map(b=>b.letter+b.resi).join('-'),r.pairs]),[['A21-C50-U75',2],['A23-G46-C53',2],['U34-G37-C61',2],['U34-C61-A65',2],['G38-C60-A66',2]]);
   checks.push('base triplets and coaxial stacking: 1EHZ two of the four triplets of DSSR (A9-U12-A23, C13-G22-7MG46), its acceptor and T stems stacked coaxially in one helix');
+  // Secondary structure in dot-bracket notation, after the .dbn file of DSSR (manual v2.9.4, section 3.2.12): Watson-Crick and G-U pairs only, nested pairs in (), crossed pairs (pseudoknots) in [], {} and <>, chains and chain breaks separated by &.
+  const nested=(structure,pairs='()')=>{ const stack=[]; for(const mark of structure){ const open=mark===pairs[0], close=mark===pairs[1]; if(open)stack.push(mark); else if(close&&!stack.pop())return false; } return !stack.length; }, balanced=structure=>['()','[]','{}','<>'].every(pairs=>nested(structure,pairs));
+  { const dbn=(atoms,rows)=>FoldspacePairs.dotBracket(atoms,rows), ehzDbn=dbn(ehzAtoms,ehz.rows);
+  assert.equal(ehzDbn.sequence,'GCGGAUUUAgCUCAGuuGGGAGAGCgCCAGAcUgAAgAPcUGGAGgUCcUGUGtPCGaUCCACAGAAUUCGCACCA','DSSR: the modified nucleotides in lower case');
+  assert.equal(ehzDbn.structure,'(((((((..((((.....[..)))).((((.........)))).....(((((..]....))))))))))))....','DSSR: the G19-C56 pair is a pseudoknot');
+  assert.deepEqual([ehzDbn.pairs,ehzDbn.pseudoknots,ehzDbn.dropped],[21,1,0]);
+  const y26Dbn=dbn(readAll('1Y26'),y26.rows);
+  assert.deepEqual([y26Dbn.sequence.replace(/[^&]/g,'').length,y26Dbn.pairs,y26Dbn.pseudoknots,y26Dbn.dropped],[0,25,3,0]); assert.equal((y26Dbn.structure.match(/[^.&]/g)||[]).length,50);
+  assert.ok(balanced(y26Dbn.structure)&&balanced(ehzDbn.structure),'every bracket closes the opener of its own class of its class, nested within it');
+  const zaaDbn=dbn(zaaAtoms,zaa.rows);
+  assert.deepEqual([zaaDbn.sequence,zaaDbn.structure],['AGCGTGGGCGT&TACGCCCACGC','.((((((((((&.))))))))))'],'a DNA duplex: chain A opens every bracket, chain B closes them');
+  assert.deepEqual(dbn([],[]),{sequence:'',structure:'',pairs:0,pseudoknots:0,dropped:0});
+  const mixed=(length,rows)=>dbn(Array.from({length:length*6},(_,k)=>({name:['N1','C2','N3','C4','C5','C6'][k%6],resn:'C',chain:'A',resi:Math.floor(k/6)+1,xyz:[0,0,0]})),rows);
+  assert.equal(mixed(18,[[1,9],[2,8],[3,7],[4,12],[5,11],[6,10],[13,14]].map(([i,j])=>({type:'wc',first:{chain:'A',resi:i},second:{chain:'A',resi:j}}))).structure,'((([[[)))]]]()....','a nucleotide in two pairs keeps the pair that encloses the others');
+  assert.equal(mixed(12,[[1,4],[2,10],[5,7],[6,12]].map(([i,j])=>({type:'wc',first:{chain:'A',resi:i},second:{chain:'A',resi:j}}))).structure,'([.)({)..].}','three orders of crossing pairs: (), [] and {}');
+  assert.equal(mixed(12,[[1,4],[2,10],[5,7],[8,12]].map(([i,j])=>({type:'other',first:{chain:'A',resi:i},second:{chain:'A',resi:j}}))).pairs,0,'a non-canonical pair is left out');
+  checks.push('secondary structure in dot-bracket: 1EHZ equals the dbn of DSSR (21 pairs, G19-C56 a pseudoknot), a DNA duplex and three orders of pseudoknots');
+}
   checks.push('stems and helices on real structures: 1ZAA one stem of ten pairs (A 2-11 with B 2-11); 1Y26 four stems of 9, 6, 6 and 2 pairs, its two isolated pairs outside every stem; 1EHZ the four tRNA stems of 7, 5, 4 and 4 pairs of DSSR, and two helices that stack non-canonical pairs onto stems');
   checks.push('non-canonical pairs and modified nucleotides: 1EHZ (yeast tRNA) the 20 Watson-Crick pairs of its four stems and 9 non-canonical pairs (U8-A14, G15-C48, G18-P55, T54-m1A58 ...), its modified bases read in full; 1Y26 11 non-canonical pairs; 1ZAA none'); }
 const files={'io-zaa/structure':fs.readFileSync(path.join(root,'fixtures/1ZAA.pdb'),'utf8'),'io-dna/structure':dnaPdb,'io-a/structure':fullPdb,'io-cif/structure':cifOf(residues),'io-empty/structure':'END\n','io-rna/structure':fs.readFileSync(path.join(root,'fixtures/1Y26.pdb'),'utf8'),'io-ehz/structure':fs.readFileSync(path.join(root,'fixtures/1EHZ.pdb'),'utf8'),'io-models/structure':fullPdb,'io-models/samples/1':cifOf(residues)};
@@ -308,6 +326,17 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
     assert.deepEqual((await page.locator('#interface-overview-triplets tbody tr').evaluateAll(trs=>trs.map(tr=>tr.children[0].textContent.replace(/\s+/g,' ').trim()))),['A A9 – U A12 – A A23','C A13 – G A22 – g A46']);
     await page.locator('#interface-overview-helices li[data-helix="0"]').click(); await page.waitForFunction(()=>state.interfaceOverviewResidues===28,null,{timeout:8000});
     await page.locator('#interface-overview-triplets li[data-triplet="1"]').click(); await page.waitForFunction(()=>state.interfaceOverviewResidues===3,null,{timeout:8000});
+    // Secondary structure in dot-bracket notation: the dbn of DSSR, a click downloads the .dbn file.
+    { const lines=await page.locator('#interface-overview-structure code').evaluateAll(nodes=>nodes.map(node=>node.textContent));
+    assert.deepEqual(lines,['GCGGAUUUAgCUCAGuuGGGAGAGCgCCAGAcUgAAgAPcUGGAGgUCcUGUGtPCGaUCCACAGAAUUCGCACCA','(((((((..((((.....[..)))).((((.........)))).....(((((..]....))))))))))))....']);
+    assert.match(await page.locator('#interface-overview-structure').evaluate(node=>node.previousElementSibling.previousElementSibling.textContent),/点括号记法.*共 21 对；.*& 分隔。 有 1 对与另一对交叉，是假结，记作 \[\]、\{\}、<>（按交叉的阶数）。$/);
+    assert.equal(await page.locator('#interface-overview-structure').getAttribute('data-name'),'io-ehz.dbn');
+    assert.doesNotMatch(await page.locator('#interface-overview-card').textContent(),/\/\//,'no code comment is rendered as text');
+    await page.locator('#interface-overview-structure').evaluate(node=>node.scrollIntoView({block:'center'})); await page.locator('#interface-overview-card').screenshot({path:path.join(artifacts,'interface-overview-structure.png')});
+    assert.equal(await page.locator('#interface-overview-structure-download').getAttribute('download'),'io-ehz.dbn');
+    const [download]=await Promise.all([page.waitForEvent('download'),page.click('#interface-overview-structure-download')]);
+    const stream=await download.createReadStream(); let text=''; for await (const chunk of stream) text+=chunk;
+    assert.equal(text,'>io-ehz nts=76 [whole]\n'+lines[0]+'\n'+lines[1]+'\n'); }
     { const lit=await highlighted(page); assert.deepEqual(lit.sticks.sort(),['A:13','A:22','A:46']); assert.equal(await page.locator('#interface-overview-helices li[data-helix="0"]').getAttribute('aria-current'),null,'a triplet and a helix are not highlighted together'); }
     assert.equal(await page.locator('#interface-overview-pairs tbody tr').evaluateAll(trs=>trs[0].children[1].textContent),'20');
     // Leontis–Westhof classes (DSSR on 1EHZ): the canonical pairs and the imino G26–A44 are cWW, U8–A14 and 5MU54–1MA58 reverse Hoogsteen tWH, A9–A23 tHH, G15–C48 tWW, G22–7MG46 trans; 2MG10–G45 and OMC32–A38 are DSSR's cHS and c.W, here one open edge each (the corner atoms).

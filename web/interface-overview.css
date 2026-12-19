@@ -7,6 +7,8 @@
 .io-detail{min-width:0;display:grid;gap:12px} /* the tables and their tools stay in one grid cell below the diagram's row */
 .io-subnote{margin-top:12px}
 #interface-overview-pairs{margin-top:12px}
+.io-structure{margin-top:4px;overflow-x:auto;font-size:12px;line-height:1.5}
+.io-structure code{display:block;white-space:pre;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#1f2a26}
 #interface-overview-pairs ul{margin:0;padding-left:18px}
 #interface-overview-pairs li[data-pair]{white-space:nowrap;cursor:pointer;border-radius:4px}
 #interface-overview-pairs li[data-pair]:hover,#interface-overview-pairs li[data-pair]:focus-visible{background:#f3f6f4;outline:none}

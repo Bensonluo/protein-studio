@@ -18,6 +18,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const HB_CUTOFF = 3.5, SEPARATION = 2.5, ANGLE = 65, DISTANCE = 15, STACK_DISTANCE = 4.5, MIN_AREA = 0.1, MIN_PAIRS = 2, MAX_ROWS = 400, MAX_LISTED = 8;
+  const BRACKETS = ['()', '[]', '{}', '<>']; // the orders of pseudoknots, the innermost first
   const STEP_RESIDUES = 3; // between two stacked pairs, the stretch along each strand is read as part of the helix up to this many nucleotides, else only the paired ones (a coaxial stack jumps from one arm of an RNA to another)
   const BASE_OF = {A:'A', G:'G', I:'I', C:'C', U:'U', DA:'A', DG:'G', DI:'I', DC:'C', DT:'U'};
   // Modified nucleotides and the base they derive from; the same table as MODIFIED of interface-bonds-core.js, which reads their atoms.
@@ -280,6 +281,44 @@
     return {rows: sorted.slice(0, MAX_ROWS), total: sorted.length, truncated: sorted.length > MAX_ROWS};
   }
 
+  // Secondary structure in dot-bracket notation, as the .dbn file of DSSR: Watson-Crick and G-U pairs only; a nucleotide in several pairs keeps the pair
+  // that encloses the others (the first by its ends); a pair takes the first class in which it is nested in, around or apart from every pair, () [] {} <> in
+  // that order, and pairs beyond the third order are left out; chains and breaks between consecutive nucleotides take &.
+  function dotBracket(atoms, rows) {
+    const bases = nucleobases(atoms), chains = new Map();
+    for (const base of bases) { // each chain by its first nucleotide in the file, its nucleotides by residue number
+      if (!chains.has(base.chain)) chains.set(base.chain, []);
+      chains.get(base.chain).push(base);
+    }
+    const sequence = [], structure = [], place = new Map();
+    for (const list of chains.values()) {
+      if (sequence.length) { sequence.push('&'); structure.push('&'); }
+      list.sort((a, b) => +a.resi - +b.resi);
+      list.forEach((base, k) => {
+        if (k && +base.resi - +list[k - 1].resi !== 1) { sequence.push('&'); structure.push('&'); }
+        place.set(base.chain + '\u0000' + base.resi, sequence.length);
+        sequence.push(LETTER[base.resn]); structure.push('.');
+      });
+    }
+    const pairs = [];
+    for (const row of rows || []) {
+      if (row.type !== 'wc' && row.type !== 'wobble') continue;
+      const i = place.get(row.first.chain + '\u0000' + row.first.resi), j = place.get(row.second.chain + '\u0000' + row.second.resi);
+      if (i !== undefined && j !== undefined) pairs.push(i < j ? [i, j] : [j, i]);
+    }
+    pairs.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    const used = new Set(), orders = [], crossed = (p, list) => list.some(([a, b]) => !(p[1] < a || b < p[0] || a < p[0] && p[1] < b || p[0] < a && b < p[1])); // disjoint with, inside or around every pair of the class
+    let dropped = 0;
+    for (const pair of pairs) {
+      if (used.has(pair[0]) || used.has(pair[1])) { dropped++; continue; }
+      let level = orders.findIndex(list => !crossed(pair, list));
+      if (level < 0) { if (orders.length >= BRACKETS.length) { dropped++; continue; } level = orders.length; orders.push([]); }
+      orders[level].push(pair); used.add(pair[0]); used.add(pair[1]);
+      structure[pair[0]] = BRACKETS[level][0]; structure[pair[1]] = BRACKETS[level][1];
+    }
+    return {sequence: sequence.join(''), structure: structure.join(''), pairs: used.size / 2, pseudoknots: orders.slice(1).reduce((sum, list) => sum + list.length, 0), dropped};
+  }
+
   // Pairs of different residues, any two chains or one, in file order.
   function compute(atoms, options) {
     const hbCutoff = options?.hbCutoff ?? HB_CUTOFF, separation = options?.separation ?? SEPARATION, angle = options?.angle ?? ANGLE, distance = options?.distance ?? DISTANCE;
@@ -311,5 +350,5 @@
     const wc = rows.filter(row => row.type === 'wc').length, wobble = rows.filter(row => row.type === 'wobble').length;
     return {rows, byPair, wc, wobble, other: rows.length - wc - wobble, total: rows.length, truncated: all.length - rows.length};
   }
-  return {HB_CUTOFF, SEPARATION, ANGLE, DISTANCE, STACK_DISTANCE, MIN_AREA, MAX_ROWS, MIN_PAIRS, MODIFIED, compute, computeStacks, computeHelices, computeTriplets, hydrogenBonds, lwClass};
+  return {HB_CUTOFF, SEPARATION, ANGLE, DISTANCE, STACK_DISTANCE, MIN_AREA, MAX_ROWS, MIN_PAIRS, MODIFIED, compute, computeStacks, computeHelices, computeTriplets, hydrogenBonds, lwClass, dotBracket};
 });
