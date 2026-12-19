@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('no
 const projectRoot=path.resolve(__dirname,'..'),artifacts=path.join(projectRoot,'artifacts');
 let server,browser;const checks=[],errors=[];
 // Ratchet: lower this number when text colours are darkened; never raise it.
-const LOW_CONTRAST_BASELINE=320;
+const LOW_CONTRAST_BASELINE=273;
 const read=name=>fs.readFileSync(path.join(projectRoot,'fixtures',name),'utf8');
 const jobs=[{id:'pl-job',name:'pl-job',engine:'reference',status:'completed',updatedAt:1,chains:[{id:'A',sequence:'AAAA'}],result:{structureUrl:'/api/jobs/pl-job/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[]}}];
 const files={'pl-job/structure':read('1CRN.pdb')};
@@ -21,7 +21,13 @@ function payload(url){
  if(url.pathname.startsWith('/api/campaigns/'))return {data:[],items:[],events:[]};
  if(url.pathname==='/api/databases')return [];
  if(url.pathname==='/api/pipeline/config')return {capabilities:[],predictionMode:'workers'};
- if(url.pathname==='/api/cluster')return {nodes:[],batches:[],transfers:[],events:[]};
+ // Cluster content is what makes the ledger tables render; without it the legibility
+ // ratchet below never sees this page's text.
+ const clusterNode={id:'pl-node',name:'布局夹具节点',location:'aliyun',status:'offline',engine:'reference',demo:true,loaded:true,draining:false,devices:[],gpuGroups:[[]],modelInitCount:1,modelLoads:0,processedTargets:0,restartCount:0,runtimeVersion:'fixture-v1',settings:{numRecycles:3,numSamples:1},lastHeartbeat:1,maxResidues:5000,mode:'fixture'};
+ const clusterBatch={id:'pl-batch',nodeId:'pl-node',location:'aliyun',status:'finished',total:2,completed:2,remaining:0,createdAt:'2026-10-22T22:51:50Z',gpuGroup:[],members:[]};
+ const clusterTransfer={id:'pl-transfer',nodeId:'pl-node',batchId:'pl-batch',itemId:'pl-item',direction:'upload',bytes:12254,sha256:'ab',status:'accepted',createdAt:'2026-10-22T22:51:51Z'};
+ const clusterEvents=[{id:1,timestamp:'2026-10-22T22:51:51Z',type:'validating',message:'输出包校验通过',itemId:'pl-item',nodeId:'pl-node',batchId:'pl-batch',origin:'worker'},{id:2,timestamp:'2026-10-22T22:51:55Z',type:'delivered',message:'结果包已接收',itemId:'pl-item',nodeId:'pl-node',batchId:'pl-batch',origin:'worker'}];
+ if(url.pathname==='/api/cluster')return {nodes:[clusterNode],batches:[clusterBatch],transfers:[clusterTransfer],events:clusterEvents};
  if(url.pathname==='/api/storage')return {state:{}};
  throw new Error('Unexpected fixture endpoint '+url.pathname);
 }
@@ -110,6 +116,16 @@ try{
  }
  assert.ok(low.length<=LOW_CONTRAST_BASELINE,low.length+' low-contrast nodes (baseline '+LOW_CONTRAST_BASELINE+'):\n'+low.slice(0,25).join('\n'));
  checks.push('low-contrast small text nodes at most '+LOW_CONTRAST_BASELINE+' (now '+low.length+')');
+ {
+  // The ratchet only protects text that actually rendered: prove the cluster ledger is on the page.
+  await page.evaluate(async()=>{state.view='cluster';renderMain();});
+  await page.waitForTimeout(400);
+  const rendered=await page.evaluate(()=>({nodes:document.querySelectorAll('main .cluster-node').length,rows:document.querySelectorAll('main .cluster-table tr').length,events:document.querySelectorAll('main .cluster-events li, main .cluster-events p').length}));
+  assert.ok(rendered.nodes>=1,'cluster fixture renders a node card');
+  assert.ok(rendered.rows>=2,'cluster fixture renders ledger rows, got '+rendered.rows);
+  assert.ok(rendered.events>=1,'cluster fixture renders events, got '+rendered.events);
+  checks.push('cluster fixture renders node card, ledger rows and events');
+ }
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));
