@@ -26,6 +26,9 @@ assert.ok(pairs.length>=9,'views parsed: '+pairs.length);
 assert.deepEqual(pairs.filter(([name,heading])=>name!==heading),[]);
 checks.push('each page heading equals its view name ('+pairs.length+' views)');
 const html=sources.find(([f])=>f==='index.html')[1];
+// The new-task dialog is named after the action, like the button that opens it.
+assert.ok(html.includes('id="job-dialog-title">新建预测任务</h2>'),'job dialog title');
+checks.push('the new-task dialog is titled after the action, 新建预测任务');
 assert.ok(!html.includes('lab-note'));
 assert.match(html,/id="page-title"[^>]*>结构工作台/);
 checks.push('the sidebar note block is gone and the first heading is 结构工作台');
