@@ -59,6 +59,9 @@ try{
  const flow=await page.evaluate(()=>{const w=document.querySelector('.workspace-grid').getBoundingClientRect();const f=document.querySelector('.job-flow');const v=document.querySelector('.left-column').getBoundingClientRect();const a=document.querySelector('.right-column').getBoundingClientRect();const r=f.getBoundingClientRect();return {width:Math.round(r.width),work:Math.round(w.width),top:Math.round(r.top),below:Math.round(Math.max(v.bottom,a.bottom))};});
  assert.ok(flow&&flow.width>=flow.work-1&&flow.top>=flow.below-1,'job flow '+JSON.stringify(flow));
  checks.push('stage progress and result files span the workbench width below the viewer');
+ const lower=await page.evaluate(()=>Math.round(document.querySelector('.lower-grid').getBoundingClientRect().width));
+ assert.ok(lower>=flow.work-1,'recent jobs table '+lower+' px');
+ checks.push('the recent jobs table spans the workbench width');
  checks.push(`${b.length} idle analysis cards sit in ${rows.size} rows (${Math.round(gridBox.height)} px) with no horizontal overflow`);
  await page.screenshot({path:path.join(artifacts,'analysis_layout.png'),fullPage:true});
  // 3. A narrow window keeps the cards in one column without overflow.
