@@ -212,5 +212,111 @@
       precise: grade('precise'), relaxed: grade('relaxed'), poor: grade('poor'), unknown: shown.filter(r => r.type === 'polar' && !r.geometry).length,
       truncated: Math.max(0, rows.length - MAX_ROWS), chains: [...new Set(capable.map(a => a.chain))]};
   }
-  return {SALT_CUTOFF, POLAR_CUTOFF, H_DISTANCE, H_ANGLE, DIST_SLOP, ANGLE_SLOP, MAX_ROWS, parseHeavyAtoms, hydrogen, find, compute, computeNucleic, NUCLEIC, MODIFIED, NUCLEOTIDES};
+  // The interactions grouped by the pair of chains they cross, as PDBsum's
+  // interface diagram counts the interaction types and the residues involved
+  // on either side: one entry per pair, with the count of every type present.
+  const PAIR_TYPES = ['salt', 'polar', 'pi-stack', 'cation-pi', 'ssbond', 'phosphate', 'phosphate-h', 'base', 'base-pair'];
+  function byChainPair(result) {
+    const rows = [...(result?.rows || []), ...((result?.aromatic && result.aromatic.rows) || []), ...(result?.disulfide || []), ...((result?.nucleic && result.nucleic.rows) || []), ...(result?.pairs || [])];
+    const groups = new Map();
+    for (const row of rows) {
+      const chains = [...new Set([row.first.chain, row.second.chain])].sort(), key = chains.join('|');
+      if (!groups.has(key)) groups.set(key, {key, chains, total: 0, counts: {}, residues: chains.map(() => new Set())});
+      const group = groups.get(key);
+      group.total++;
+      group.counts[row.type] = (group.counts[row.type] || 0) + 1;
+      group.residues[group.chains.indexOf(row.first.chain)].add(`${row.first.resn}\u0000${row.first.resi}`);
+      group.residues[group.chains.indexOf(row.second.chain)].add(`${row.second.resn}\u0000${row.second.resi}`);
+    }
+    const types = PAIR_TYPES.filter(type => [...groups.values()].some(group => group.counts[type]));
+    return {types, pairs: [...groups.values()].map(group => ({key: group.key, chains: group.chains, total: group.total, counts: group.counts,
+      residues: Object.fromEntries(group.chains.map((chain, i) => [chain, group.residues[i].size]))}))
+      .sort((x, y) => y.total - x.total || (x.key < y.key ? -1 : 1))};
+  }
+  // The same interactions grouped per residue pair, the residue-level view of
+  // PDBsum's interface detail and of Arpeggio's residue fingerprints: the atom
+  // contacts of one residue pair merge into one entry whatever their order,
+  // with the count per type and the shortest distance.
+  function residueOrder(side) { return `${side.chain}\u0000${String(+side.resi).padStart(8, '0')}\u0000${side.resi}`; }
+  const residuePairKey = (a, b) => {const [first, second] = [a, b].sort((x, y) => residueOrder(x) < residueOrder(y) ? -1 : 1); return `${first.resn} ${first.chain}${first.resi} ↔ ${second.resn} ${second.chain}${second.resi}`;};
+  byResiduePair.contacts = result => ((result || {}).contacts || []).filter(contact => contact.type === 'contact' && contact.total > 0);
+  function byResiduePair(result) {
+    const rows = [...(result?.rows || []), ...((result?.aromatic && result.aromatic.rows) || []), ...(result?.disulfide || []), ...((result?.nucleic && result.nucleic.rows) || []), ...(result?.pairs || [])];
+    const groups = new Map();
+    for (const row of rows) {
+      const [first, second] = [row.first, row.second].sort((x, y) => residueOrder(x) < residueOrder(y) ? -1 : 1), key = `${first.resn} ${first.chain}${first.resi} ↔ ${second.resn} ${second.chain}${second.resi}`;
+      if (!groups.has(key)) groups.set(key, {key, first: {resn: first.resn, chain: first.chain, resi: first.resi}, second: {resn: second.resn, chain: second.chain, resi: second.resi}, total: 0, counts: {}, minDistance: Infinity});
+      const group = groups.get(key);
+      group.total++;
+      group.counts[row.type] = (group.counts[row.type] || 0) + 1;
+      group.minDistance = Math.min(group.minDistance, row.distance);
+    }
+    for (const row of byResiduePair.contacts(result)) { // non-bonded contacts add their atom-pair count, not rows
+      const key = residuePairKey(row.first, row.second);
+      if (!groups.has(key)) groups.set(key, {key, first: row.first, second: row.second, total: 0, counts: {}, minDistance: Infinity});
+      const group = groups.get(key);
+      group.total += row.total;
+      group.counts.contact = (group.counts.contact || 0) + row.total;
+      group.minDistance = Math.min(group.minDistance, row.distance);
+    }
+    const later = (x, y) => residueOrder(x.first) < residueOrder(y.first) ? -1 : residueOrder(x.first) > residueOrder(y.first) ? 1 : residueOrder(x.second) < residueOrder(y.second) ? -1 : 1;
+    return [...groups.values()].sort((x, y) => y.total - x.total || later(x, y))
+      .map(group => ({...group, minDistance: +group.minDistance.toFixed(2)}));
+  }
+  // Disulfide bonds between two chains, the fourth interaction PDBsum lists
+  // for a protein-protein interface: a pair of Cys SG at most SS_MAX apart,
+  // the working rule of the disulfide card, with the CB-SG-SG'-CB' torsion (chi3)
+  // when both CB are present.
+  const SS_MAX = 2.5;
+  function dihedralOf(p, q, r, t) {
+    const b1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], b2 = [r[0] - q[0], r[1] - q[1], r[2] - q[2]], b3 = [t[0] - r[0], t[1] - r[1], t[2] - r[2]];
+    const n1 = [b1[1] * b2[2] - b1[2] * b2[1], b1[2] * b2[0] - b1[0] * b2[2], b1[0] * b2[1] - b1[1] * b2[0]], n2 = [b2[1] * b3[2] - b2[2] * b3[1], b2[2] * b3[0] - b2[0] * b3[2], b2[0] * b3[1] - b2[1] * b3[0]];
+    const m = [n1[1] * b2[2] - n1[2] * b2[1], n1[2] * b2[0] - n1[0] * b2[2], n1[0] * b2[1] - n1[1] * b2[0]];
+    const scale = (Math.hypot(...n1) * Math.hypot(...n2)) || 1, unitB2 = Math.hypot(...b2) || 1;
+    return Math.atan2(m.reduce((sum, v, i) => sum + v * n2[i], 0) / unitB2, n1.reduce((sum, v, i) => sum + v * n2[i], 0)) * 180 / Math.PI;
+  }
+  function disulfides(atoms) {
+    const list = atoms || [], sg = list.filter(atom => atom.resn === 'CYS' && atom.name === 'SG'), rows = [];
+    for (let i = 0; i < sg.length; i++) for (let j = i + 1; j < sg.length; j++) {
+      const [a, b] = [sg[i], sg[j]];
+      if (a.chain === b.chain || distance(a, b) > SS_MAX) continue;
+      const [first, second] = a.chain < b.chain ? [a, b] : [b, a], cb = own => list.find(atom => atom.chain === own.chain && atom.resi === own.resi && atom.name === 'CB');
+      const [p, t] = [cb(first), cb(second)], point = own => ({resn: own.resn, chain: own.chain, resi: own.resi, name: 'SG', xyz: own.xyz});
+      rows.push({type: 'ssbond', first: point(first), second: point(second), atoms: 'SG–SG', distance: distance(a, b), chi3: p && t ? dihedralOf(p.xyz, first.xyz, second.xyz, t.xyz) : null});
+    }
+    const order = (x, y) => x.first.chain < y.first.chain || (x.first.chain === y.first.chain && (+x.first.resi < +y.first.resi || (x.first.resi === y.first.resi && +x.second.resi < +y.second.resi))) ? -1 : 1;
+    return rows.sort(order).slice(0, MAX_ROWS);
+  }
+  // Non-bonded contacts, as HBPLUS and LIGPLOT define them for PDBsum: heavy-atom
+  // pairs at most CONTACT_MAX apart where at least one atom is a carbon or a
+  // sulphur, between two chains, counted per residue pair on a spatial grid.
+  const CONTACT_MAX = 3.9, CONTACT_PAIRS = 1000; // the residue-pair list is capped, the card says so
+  function nonBondedPairs(atoms) {
+    const list = (atoms || []).filter(atom => atom.xyz && atom.xyz.every(Number.isFinite));
+    const cell = Math.max(CONTACT_MAX, 4), keyOf = xyz => Math.floor(xyz[0] / cell) + ',' + Math.floor(xyz[1] / cell) + ',' + Math.floor(xyz[2] / cell), grid = new Map();
+    list.forEach((atom, i) => {const k = keyOf(atom.xyz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);});
+    const groups = new Map();
+    list.forEach((a, i) => {
+      const [x, y, z] = a.xyz.map(v => Math.floor(v / cell));
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        for (const j of grid.get((x + dx) + ',' + (y + dy) + ',' + (z + dz)) || []) {
+          if (j <= i) continue;
+          const b = list[j];
+          if (a.chain === b.chain || (!'CS'.includes(a.name[0]) && !'CS'.includes(b.name[0]))) continue;
+          const d = distance(a, b);
+          if (d > CONTACT_MAX) continue;
+          const [first, second] = residueOrder(a) < residueOrder(b) ? [a, b] : [b, a], key = first.chain + first.resi + '|' + second.chain + second.resi;
+          if (!groups.has(key)) groups.set(key, {type: 'contact', first: {resn: first.resn, chain: first.chain, resi: first.resi}, second: {resn: second.resn, chain: second.chain, resi: second.resi}, total: 0, distance: Infinity, atoms: [[], []]});
+          const group = groups.get(key);
+          group.total++;
+          group.distance = Math.min(group.distance, d);
+          group.atoms[first === a ? 0 : 1].push(a.name);
+          group.atoms[first === a ? 1 : 0].push(b.name);
+        }
+      }
+    });
+    return [...groups.values()].map(group => ({...group, firstAtoms: [...new Set(group.atoms[0])].sort(), secondAtoms: [...new Set(group.atoms[1])].sort(), atoms: undefined, distance: +group.distance.toFixed(2)}))
+      .sort((x, y) => y.total - x.total || residueOrder(x.first) < residueOrder(y.first) ? -1 : residueOrder(x.first) > residueOrder(y.first) ? 1 : residueOrder(x.second) < residueOrder(y.second) ? -1 : 1).slice(0, CONTACT_PAIRS);
+  }
+  return {SALT_CUTOFF, POLAR_CUTOFF, H_DISTANCE, H_ANGLE, DIST_SLOP, ANGLE_SLOP, MAX_ROWS, SS_MAX, CONTACT_MAX, CONTACT_PAIRS, PAIR_TYPES, byChainPair, byResiduePair, residuePairKey, disulfides, nonBondedPairs, parseHeavyAtoms, hydrogen, find, compute, computeNucleic, NUCLEIC, MODIFIED, NUCLEOTIDES};
 });

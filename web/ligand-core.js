@@ -287,6 +287,50 @@
     return out;
   }
 
+  // Aromatic contacts between protein chains: the two ring interactions of
+  // Arpeggio (Jubb et al. 2017) with the limits of PLIP, pi stacking of two
+  // rings (parallel or T-shaped) and a cation (the Lys, Arg or His side
+  // chain) over a ring. One row per residue pair, cross-chain only, a His
+  // that stacks with a ring counted as stacking only. Each side of a row is
+  // its residue with xyz at the ring centre or the centre of the charged
+  // nitrogens, the point the highlight line is drawn to.
+  const MAX_AROMATIC_RESIDUES = 20000;
+  function proteinAromatic(atoms) {
+    const residues = new Map();
+    for (const atom of atoms || []) {
+      if (!AMINO.has(atom.resn)) continue;
+      const key = `${atom.chain}|${atom.resi}`;
+      if (!residues.has(key)) residues.set(key, []);
+      residues.get(key).push(atom);
+    }
+    if (residues.size > MAX_AROMATIC_RESIDUES) return {rows: [], stacking: 0, cationPi: 0};
+    const rings = [], cations = [];
+    for (const list of residues.values()) {
+      const owner = {resn: list[0].resn, chain: list[0].chain, resi: list[0].resi};
+      (AROMATIC[owner.resn] || []).forEach(names => { const ring = residueRing(list, names); if (ring) rings.push({...owner, ring}); });
+      const own = list.filter(atom => (POSITIVE[owner.resn] || []).includes(atom.name));
+      if (own.length) cations.push({...owner, name: own[0].name, centre: describeRing(own).centre});
+    }
+    const geometryOf = (a, b) => stackOf(a.ring, b.ring), stacksOn = (a, b) => a !== b && geometryOf(a, b).pass;
+    const seen = new Set(), stacks = [];
+    for (const a of rings) for (const b of rings) { // the second ring later in the file than the first
+      if (a.chain === b.chain || !stacksOn(a, b)) continue;
+      const id = [a, b].map(side => `${side.chain}|${side.resi}`).sort().join('|');
+      if (!seen.has(id)) { seen.add(id); stacks.push({a, b, ...geometryOf(a, b)}); }
+    }
+    const point = (side, name, xyz) => ({resn: side.resn, chain: side.chain, resi: side.resi, name, xyz});
+    const stacked = stacks.sort((x, y) => (x.type === 'P' ? 0 : 1) - (y.type === 'P' ? 0 : 1)) // parallel first
+      .map(item => ({type: 'pi-stack', stack: item.type, first: point(item.a, 'ring', item.a.ring.centre), second: point(item.b, 'ring', item.b.ring.centre), atoms: '环–环', distance: item.distance, angle: item.angle, offset: item.offset}));
+    // PLIP: a His over a ring its own ring stacks with is stacking only.
+    const hisStacksOn = (cation, ring) => rings.some(other => other.resn === 'HIS' && other.chain === cation.chain && other.resi === cation.resi && stacksOn(other, ring));
+    const offsetFrom = (xyz, ring) => { const v = sub(xyz, ring.ring.centre); return norm(v.map((x, i) => x - dot(v, ring.ring.normal) * ring.ring.normal[i])); };
+    const cation = cations.flatMap(cation => rings.filter(ring => {
+      const distance = norm(sub(cation.centre, ring.ring.centre));
+      return ring.chain !== cation.chain && !hisStacksOn(cation, ring) && distance > HYDROPHOBIC_MIN && distance < CATION_DISTANCE && offsetFrom(cation.centre, ring) < PISTACK_OFFSET;
+    }).map(ring => ({type: 'cation-pi', first: point(cation, cation.name, cation.centre), second: point(ring, 'ring', ring.ring.centre), atoms: `${cation.name}–环`, distance: norm(sub(cation.centre, ring.ring.centre)), offset: offsetFrom(cation.centre, ring)})));
+    return {rows: stacked.concat(cation), stacking: stacked.length, cationPi: cation.length};
+  }
+
   // Two atoms close enough to be bonded: covalent radii plus the slack.
   const bonded = (a, b) => a !== b && distance(a, b) <= (COVALENT[elementOf(a)] ?? 1.5) + (COVALENT[elementOf(b)] ?? 1.5) + BOND_SLOP;
 
@@ -605,5 +649,5 @@
     rows.sort((x, y) => y.residues - x.residues || (x.chain < y.chain || (x.chain === y.chain && x.resi < y.resi) ? -1 : 1));
     return {rows, total: ligands.length, truncated: ligands.length > MAX_LIGANDS, cutoff, proteinAtoms: protein.length, nucleic: {residues: nucleic.keys.size, chains: nucleic.chains, atoms: nucleic.atoms.length}, capped: atoms.length > MAX_ATOMS};
   }
-  return {parseAtoms, compute, elementOf, elementFromName, burial, polarContacts, hydrophobicCarbons, hydrophobicContacts, refineHydrophobic, ligandRings, piStacking, cationPi, ligandCharges, saltBridges, halogenBonds, covalentLinks, nucleicPolymer, COVALENT_MAX, metalComplex, ligandBonds, POSITIVE, NEGATIVE, CATION, CUTOFF, POLAR_CUTOFF, HYDROPHOBIC_CUTOFF, MAX_LIGANDS, PROBE, MAX_BURIAL_ATOMS};
+  return {parseAtoms, compute, elementOf, elementFromName, burial, polarContacts, hydrophobicCarbons, hydrophobicContacts, refineHydrophobic, ligandRings, piStacking, cationPi, ligandCharges, saltBridges, halogenBonds, covalentLinks, nucleicPolymer, proteinAromatic, COVALENT_MAX, metalComplex, ligandBonds, POSITIVE, NEGATIVE, CATION, CUTOFF, POLAR_CUTOFF, HYDROPHOBIC_CUTOFF, MAX_LIGANDS, PROBE, MAX_BURIAL_ATOMS};
 });
