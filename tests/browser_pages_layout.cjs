@@ -7,6 +7,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('node:fs/promises'),http=require('node:http'),path=require('node:path');
 const projectRoot=path.resolve(__dirname,'..'),artifacts=path.join(projectRoot,'artifacts');
 let server,browser;const checks=[],errors=[];
+// Ratchet: lower this number when text colours are darkened; never raise it.
+const LOW_CONTRAST_BASELINE=320;
 const read=name=>fs.readFileSync(path.join(projectRoot,'fixtures',name),'utf8');
 const jobs=[{id:'pl-job',name:'pl-job',engine:'reference',status:'completed',updatedAt:1,chains:[{id:'A',sequence:'AAAA'}],result:{structureUrl:'/api/jobs/pl-job/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[]}}];
 const files={'pl-job/structure':read('1CRN.pdb')};
@@ -84,6 +86,30 @@ try{
  assert.ok(contrast(idle)>=3,'idle '+JSON.stringify(idle)+' '+contrast(idle).toFixed(1));
  assert.ok(contrast(active)>=3,'active '+JSON.stringify(active)+' '+contrast(active).toFixed(1));
  checks.push('task-count badge contrast on idle ('+contrast(idle).toFixed(1)+':1) and active ('+contrast(active).toFixed(1)+':1) nav items');
+ // 7. Legibility ratchet: small text (<=12.5px) on a solid light background
+ // must reach WCAG AA 4.5:1. The count of failing nodes may not grow.
+ const low=[];
+ for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
+  await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(300);
+  const found=await page.evaluate(view=>{
+   const lum=([r,g,b])=>[r,g,b].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+   const lum1=h=>{const m=h.match(/[\d.]+/g).map(Number).slice(0,3);return lum(m);};
+   const out=[];
+   for(const e of document.querySelectorAll('main *, aside *, header *, footer *')){
+    if(e.children.length||!(e.textContent||'').trim()||!e.getBoundingClientRect().width)continue;
+    const cs=getComputedStyle(e);if(cs.visibility==='hidden'||+cs.opacity===0||parseFloat(cs.fontSize)>12.5)continue;
+    const alpha=c=>{const m=c.match(/[\d.]+/g).map(Number);return m[3]??1;};
+    let a=e,bg=null;while(a){const c=getComputedStyle(a);if(c.backgroundImage!=='none'){bg=null;break;}if(alpha(c.backgroundColor)>.99){bg=c.backgroundColor;break;}if(alpha(c.backgroundColor)>.05){bg=null;break;}a=a.parentElement;}
+    if(!bg)continue;
+    const L1=lum1(cs.color),L2=lum1(bg);if(L2<.35)continue; // dark surfaces are audited separately
+    const ratio=(Math.max(L1,L2)+.05)/(Math.min(L1,L2)+.05);
+    if(ratio<4.5)out.push(view+' '+String(e.className).slice(0,30)+' '+cs.color+' on '+bg+' '+ratio.toFixed(1)+' '+(e.textContent||'').trim().slice(0,16));
+   }
+   return out;},view);
+  low.push(...found);
+ }
+ assert.ok(low.length<=LOW_CONTRAST_BASELINE,low.length+' low-contrast nodes (baseline '+LOW_CONTRAST_BASELINE+'):\n'+low.slice(0,25).join('\n'));
+ checks.push('low-contrast small text nodes at most '+LOW_CONTRAST_BASELINE+' (now '+low.length+')');
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));
