@@ -10,6 +10,10 @@ let server,browser;const checks=[],errors=[];
 const read=name=>fs.readFileSync(path.join(projectRoot,'fixtures',name),'utf8');
 const jobs=[{id:'al-crn',name:'al-crn',engine:'reference',status:'completed',updatedAt:1,chains:[{id:'A',sequence:'AAAA'}],result:{structureUrl:'/api/jobs/al-crn/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[]}}];
 const files={'al-crn/structure':read('1CRN.pdb')};
+// Two chains of six residues whose atoms are 1.5 A apart: many clashes, a long table.
+const twoChains=[...'AB'].flatMap(c=>['LYS','GLU','SER','ARG','HIS','ASP'].flatMap((r,k)=>['N','CA','C'].map((n,i)=>`ATOM  ${String(k*3+i+1).padStart(5)}  ${n.padEnd(3)} ${r} ${c}${String(k+1).padStart(4)}    ${(i*1.5).toFixed(3).padStart(8)}${(k*2).toFixed(3).padStart(8)}${(i*0.75).toFixed(3).padStart(8)}  1.00 30.00           C  `))).join('\n')+'\nTER\nEND\n';
+const twoJob={...jobs[0],id:'al-two',name:'al-two',chains:[{id:'A',sequence:'KKKKKK'},{id:'B',sequence:'EEEEEE'}],result:{...jobs[0].result,structureUrl:'/api/jobs/al-two/structure'}};
+files['al-two/structure']=twoChains;
 function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};if(url.pathname==='/api/system')return {engines:[]};
  if(url.pathname==='/api/jobs')return jobs;
@@ -57,10 +61,32 @@ try{
  // 4. A card that has been run spans the full width of the grid.
  await page.click('#ssbond-run');await settled(page);
  const ss=(await boxes(page)).find(x=>x.id==='ssbond-card');
- assert.equal(ss.width,Math.round(gridBox.width),'run card width '+ss.width+' vs grid '+gridBox.width);
+ assert.ok(Math.abs(ss.width-(gridBox.width-16)/2)<=1,'run card width '+ss.width+' vs half of grid '+gridBox.width);
  assert.match(await page.locator('#ssbond-card').textContent(),/SG/);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
- checks.push('the run card spans the grid width; 900 px window stays in one column');
+ checks.push('a run card takes half the grid width; 900 px window stays in one column');
+ // 5. One button runs every idle card in turn; it hides once nothing is left to run.
+ await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('#ssbond-card',{timeout:15000});
+ const runAll=page.locator('#analysis-run-all');
+ assert.equal(await runAll.isVisible(),true);
+ await runAll.click();
+ await page.waitForFunction(()=>{const b=document.getElementById('analysis-run-all');return b&&!b.getClientRects().length;},null,{timeout:60000});
+ const after=(await boxes(page)),gridWidth=await page.evaluate(()=>Math.round(document.getElementById('analysis-grid').getBoundingClientRect().width));
+ assert.ok(after.length>=9);
+ assert.ok(after.every(x=>x.width===ss.width),'run cards differ in width: '+JSON.stringify(after.map(x=>[x.id,x.width])));
+ assert.ok(after.every(x=>x.height>90),'a card still idle: '+JSON.stringify(after.filter(x=>x.height<=90).map(x=>x.id)));
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+ checks.push('运行全部分析 runs the '+after.length+' cards in turn and then hides');
+ // 6. A long table scrolls inside its card instead of stretching the page.
+ await page.evaluate(j=>{state.selectedId=j.id;state.modelIndex=0;state.job=j;state.view='studio';renderMain();},twoJob);
+ await page.waitForSelector('#analysis-run-all',{timeout:15000});await page.click('#analysis-run-all');
+ await page.waitForFunction(()=>{const b=document.getElementById('analysis-run-all');return b&&!b.getClientRects().length;},null,{timeout:90000});
+ const tall=(await boxes(page)).map(x=>[x.id,x.height]);
+ assert.ok(tall.length===13,'cards '+JSON.stringify(tall.map(x=>x[0])));
+ assert.ok(tall.every(([,h])=>h<=800),'tall cards '+JSON.stringify(tall.filter(([,h])=>h>800)));
+ const wrap=page.locator('#clash-card .ib-wrap');
+ assert.ok(await wrap.evaluate(e=>e.scrollHeight>e.clientHeight+40),'clash table is not scrollable');
+ checks.push('13 cards run; the longest table ('+(await wrap.evaluate(e=>e.scrollHeight))+' px) scrolls inside its card; tallest card '+Math.max(...tall.map(x=>x[1]))+' px');
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.filter(c=>c).length,pageErrors:errors,pureAnchors:0}));
  }catch(error){console.error(error);console.log(JSON.stringify({checks:checks.length,pageErrors:errors}));process.exitCode=1;}
