@@ -75,7 +75,7 @@ function renderMain() {
   if(state.view!=='cluster'&&window.stopClusterRefresh)window.stopClusterRefresh();
   if(state.view!=='storage'&&window.stopStorageRefresh)window.stopStorageRefresh();
   const [title, heading, subtitle]=views[state.view];
-  $('#breadcrumb-current').textContent=title;$('#page-title').innerHTML=escapeHTML(heading.slice(0,-1))+'<span class="heading-dot">。</span>';$('#page-subtitle').textContent=subtitle;
+  $('#breadcrumb-current').textContent=title;$('#page-title').innerHTML=escapeHTML(heading.slice(0,-1))+'<span class="heading-dot">。</span>';$('#page-subtitle').textContent=subtitle;const pageEyebrow=document.querySelector('.page-heading .eyebrow');if(pageEyebrow)pageEyebrow.hidden=state.view!=='studio';
   $('#new-job-button').innerHTML=icon('plus')+(['campaigns','cluster'].includes(state.view)?'新建批次':'新建预测');
   document.querySelectorAll('.nav-item').forEach(el=>{const active=el.dataset.view===state.view;el.classList.toggle('active',active);if(active)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
   if (state.viewer) {try{state.viewer.spin(false);state.viewer.clear();}catch{}state.viewer=null;}

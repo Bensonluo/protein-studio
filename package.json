@@ -46,6 +46,7 @@
     "test:cavity": "node tests/browser_cavity.cjs",
     "test:ssbond": "node tests/browser_ssbond.cjs",
     "test:analysis-layout": "node tests/browser_analysis_layout.cjs",
+    "test:plain-copy": "node tests/browser_plain_copy.cjs",
     "test:domains": "node tests/browser_domains.cjs",
     "test:rama": "node tests/browser_rama.cjs",
     "test:hbond_geometry": "node tests/browser_hbond_geometry.cjs",
