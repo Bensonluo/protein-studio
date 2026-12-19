@@ -51,6 +51,10 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
  assert.ok(rows.size<=Math.ceil(b.length/3)+1,`${b.length} idle cards occupy ${rows.size} rows`);
  assert.ok(gridBox.height<b.length*60,`grid height ${gridBox.height} for ${b.length} cards`);
+ // The analysis area spans the whole workbench, not only the column under the viewer.
+ const span=await page.evaluate(()=>[document.getElementById('analysis-grid'),document.querySelector('.workspace-grid')].map(e=>e.getBoundingClientRect().width));
+ assert.ok(span[0]>=span[1]-1,`analysis grid ${span[0]} px inside a ${span[1]} px workbench`);
+ checks.push('the analysis area spans the full workbench width ('+Math.round(span[0])+' px)');
  checks.push(`${b.length} idle analysis cards sit in ${rows.size} rows (${Math.round(gridBox.height)} px) with no horizontal overflow`);
  await page.screenshot({path:path.join(artifacts,'analysis_layout.png'),fullPage:true});
  // 3. A narrow window keeps the cards in one column without overflow.
@@ -73,7 +77,10 @@ try{
  await page.waitForFunction(()=>{const b=document.getElementById('analysis-run-all');return b&&!b.getClientRects().length;},null,{timeout:60000});
  const after=(await boxes(page)),gridWidth=await page.evaluate(()=>Math.round(document.getElementById('analysis-grid').getBoundingClientRect().width));
  assert.ok(after.length>=9);
- assert.ok(after.every(x=>x.width===ss.width),'run cards differ in width: '+JSON.stringify(after.map(x=>[x.id,x.width])));
+ // The Ramachandran card (three plots, two tables) takes the full width and closes the grid.
+ const rama=after.find(x=>x.id==='rama-card');
+ assert.ok(rama&&rama.width===gridWidth&&rama.top>=Math.max(...after.filter(x=>x!==rama).map(x=>x.top)),'rama card '+JSON.stringify(rama));
+ assert.ok(after.filter(x=>x!==rama).every(x=>x.width===ss.width),'run cards differ in width: '+JSON.stringify(after.map(x=>[x.id,x.width])));
  assert.ok(after.every(x=>x.height>90),'a card still idle: '+JSON.stringify(after.filter(x=>x.height<=90).map(x=>x.id)));
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
  checks.push('运行全部分析 runs the '+after.length+' cards in turn and then hides');
@@ -83,7 +90,15 @@ try{
  await page.waitForFunction(()=>{const b=document.getElementById('analysis-run-all');return b&&!b.getClientRects().length;},null,{timeout:90000});
  const tall=(await boxes(page)).map(x=>[x.id,x.height]);
  assert.ok(tall.length===13,'cards '+JSON.stringify(tall.map(x=>x[0])));
- assert.ok(tall.every(([,h])=>h<=800),'tall cards '+JSON.stringify(tall.filter(([,h])=>h>800)));
+ assert.ok(tall.every(([id,h])=>h<=(id==='rama-card'?1200:800)),'tall cards '+JSON.stringify(tall.filter(([id,h])=>h>(id==='rama-card'?1200:800))));
+ // 7. Long method notes are folded behind 方法说明 and open on click.
+ const longNotes=await page.evaluate(()=>[...document.querySelectorAll('#analysis-grid .ib-note')].filter(n=>n.textContent.trim().length>=100));
+ assert.ok(longNotes.length>=4,'long notes '+longNotes.length);
+ assert.ok(await page.evaluate(()=>[...document.querySelectorAll('#analysis-grid .ib-note')].filter(n=>n.textContent.trim().length>=100).every(n=>n.parentElement.matches('details.ib-method'))),'a long note is left open');
+ const first=page.locator('#analysis-grid details.ib-method').first();
+ assert.equal(await first.getAttribute('open'),null);
+ await first.locator('summary').click();assert.notEqual(await first.getAttribute('open'),null);
+ checks.push(longNotes.length+' long method notes folded behind 方法说明, opening on click');
  const wrap=page.locator('#clash-card .ib-wrap');
  assert.ok(await wrap.evaluate(e=>e.scrollHeight>e.clientHeight+40),'clash table is not scrollable');
  checks.push('13 cards run; the longest table ('+(await wrap.evaluate(e=>e.scrollHeight))+' px) scrolls inside its card; tallest card '+Math.max(...tall.map(x=>x[1]))+' px');

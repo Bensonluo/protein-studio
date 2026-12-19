@@ -7,6 +7,7 @@
 
 .artifact-list{padding:8px 19px 15px;display:grid;gap:4px}.artifact-link{display:flex;align-items:center;gap:8px;font-size:9px;color:#7b9171;border-radius:5px;padding:7px}.artifact-link:hover{background:#f3f7ec}.artifact-link>svg{width:12px;height:12px;flex-shrink:0}.artifact-link>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.artifact-link small{margin-left:auto;font-size:8px;color:#a3b098;white-space:nowrap}.artifact-link>svg:last-child{margin-left:5px}.analysis-panel{min-width:0}@media(max-width:760px){.right-column{grid-template-columns:repeat(2,minmax(0,1fr))}.pae-canvas{min-width:0;max-width:100%}.pae-wrap{grid-template-columns:10px minmax(0,1fr)}.confidence-bands small{font-size:7px}.confidence-chart{overflow:hidden}}
 .left-column,.right-column,.workspace-grid>.panel{min-width:0}/* Analysis cards: one cell each until they are run, full width afterwards. */
+.analysis-block{grid-column:1/-1}
 .analysis-head{display:flex;justify-content:space-between;align-items:center;margin:2px 2px 12px}
 .analysis-head h2{margin:0;font-size:15px}
 .analysis-block[data-run-all="done"] #analysis-run-all,.analysis-block:not(:has(#analysis-grid button[id$="-run"]:not(:disabled))) #analysis-run-all{display:none}
@@ -15,6 +16,9 @@
 .analysis-grid>.panel:not(:has(button[id$="-run"]:not(:disabled))){grid-column:span 2}
 /* The overview card carries a diagram beside its tables and keeps the full width. */
 .analysis-grid>.interface-overview-card:not(:has(button[id$="-run"]:not(:disabled))){grid-column:1/-1}
+/* The Ramachandran card carries three plots and two tables; run, it takes its own row at the end. */
+.analysis-grid>.rama-card:not(:has(> button[id$="-run"]:not(:disabled))){grid-column:1/-1;order:9}
+.analysis-grid{grid-auto-flow:dense}
 .analysis-grid>.panel:has(> button[id$="-run"]:not(:disabled))>.ib-note{display:none}
 .analysis-grid>.panel:has(> button[id$="-run"]:not(:disabled)) .panel-heading .subtle{display:none}
 .analysis-grid>.panel>.ib-tools{padding:0 21px}
@@ -111,3 +115,8 @@
 .source-slot{min-width:0}
 .source-slot[hidden]{display:none}
 @media (min-width:1001px) and (max-width:1250px){.source-section .source-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.ib-method{margin-top:6px}
+.ib-method>summary{font-size:11px;color:var(--teal);cursor:pointer;user-select:none;width:fit-content}
+.ib-method>summary:hover{text-decoration:underline}
+.ib-method[open]>summary{margin-bottom:4px}
