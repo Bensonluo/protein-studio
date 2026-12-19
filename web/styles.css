@@ -130,3 +130,7 @@
 .batch-side{grid-column:2;min-width:0}
 .batch-items{grid-column:1/-1;min-width:0}
 @media (max-width:800px){.batch-side,.batch-items{grid-column:1}}
+
+/* The task count sits on a dark chip; on the active (light green) item the
+   item text turns dark, so the chip inverts to stay readable. */
+.nav-item.active .nav-count{background:#203c31;color:var(--green)}

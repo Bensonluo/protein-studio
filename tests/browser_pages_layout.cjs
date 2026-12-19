@@ -76,6 +76,14 @@ try{
  }
  assert.deepEqual(latin,[],'English eyebrows:\n'+latin.join('\n'));
  checks.push('no English eyebrow labels across 9 views');
+ // 6. The task-count badge stays readable when its item is the active page.
+ const lum=c=>c.match(/\d+(\.\d+)?/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+ const badge=async view=>{await page.evaluate(v=>{state.view=v;renderMain();},view);await page.waitForTimeout(200);return page.evaluate(()=>{const n=document.querySelector('#nav-job-count'),cs=getComputedStyle(n);return {fg:cs.color,bg:cs.backgroundColor};});};
+ const contrast=({fg,bg})=>{const [a,b]=[lum(fg),lum(bg)].sort((x,y)=>y-x);return (a+.05)/(b+.05);};
+ const idle=await badge('studio'),active=await badge('jobs');
+ assert.ok(contrast(idle)>=3,'idle '+JSON.stringify(idle)+' '+contrast(idle).toFixed(1));
+ assert.ok(contrast(active)>=3,'active '+JSON.stringify(active)+' '+contrast(active).toFixed(1));
+ checks.push('task-count badge contrast on idle ('+contrast(idle).toFixed(1)+':1) and active ('+contrast(active).toFixed(1)+':1) nav items');
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));
