@@ -51,6 +51,13 @@ try{
  // 2. No banner repeats the page description above the content.
  assert.equal(await page.locator('.batch-intro').count(),0);
  checks.push('no banner above the batch pipeline content');
+ await page.evaluate(()=>{state.view='databases';renderMain();});
+ await page.waitForSelector('.database-explainer',{timeout:15000});
+ // 3. The database page starts with its three-step explainer, no banner above it.
+ assert.equal(await page.locator('.batch-intro').count(),0);
+ assert.equal(await page.locator('.database-explainer > div').count(),3);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+ checks.push('no banner above the database explainer');
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));
