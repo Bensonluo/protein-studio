@@ -3,7 +3,15 @@
 .architecture-node .number{display:flex;justify-content:space-between;align-items:center}.architecture-node .number svg{width:19px;height:19px;opacity:.7}.viewer-tabline .text-button{display:inline-flex;align-items:center;gap:5px;font-size:9px}.viewer-tabline .text-button svg{width:12px;height:12px}#export-job{display:inline-flex;align-items:center;gap:5px}#export-job svg{width:12px;height:12px}
 
 .artifact-list{padding:8px 19px 15px;display:grid;gap:4px}.artifact-link{display:flex;align-items:center;gap:8px;font-size:9px;color:#7b9171;border-radius:5px;padding:7px}.artifact-link:hover{background:#f3f7ec}.artifact-link>svg{width:12px;height:12px;flex-shrink:0}.artifact-link>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.artifact-link small{margin-left:auto;font-size:8px;color:#a3b098;white-space:nowrap}.artifact-link>svg:last-child{margin-left:5px}.analysis-panel{min-width:0}@media(max-width:760px){.right-column{grid-template-columns:repeat(2,minmax(0,1fr))}.pae-canvas{min-width:0;max-width:100%}.pae-wrap{grid-template-columns:10px minmax(0,1fr)}.confidence-bands small{font-size:7px}.confidence-chart{overflow:hidden}}
-.left-column,.right-column,.workspace-grid>.panel{min-width:0}.table-scroll{max-width:100%}.viewer-container{width:100%}
+.left-column,.right-column,.workspace-grid>.panel{min-width:0}/* Analysis cards: one cell each until they are run, full width afterwards. */
+.analysis-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
+.analysis-grid>.panel{min-width:0;margin:0}
+.analysis-grid>.panel:not(:has(button[id$="-run"]:not(:disabled))){grid-column:1/-1}
+.analysis-grid>.panel:has(> button[id$="-run"]:not(:disabled))>.ib-note{display:none}
+.analysis-grid>.panel:has(> button[id$="-run"]:not(:disabled)) .panel-heading .subtle{display:none}
+.analysis-grid>.panel>.ib-tools{padding:0 21px}
+@media (max-width:1250px){.analysis-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.analysis-grid{grid-template-columns:minmax(0,1fr)}}.table-scroll{max-width:100%}.viewer-container{width:100%}
 @media(max-width:1000px){.brand>span:last-child,.workspace-label,.nav-label,.nav-shortcut,.nav-count,.sidebar-bottom{display:none}.nav-item{font-size:0;gap:0}.nav-item>span[data-icon]{display:block;margin:0}.sidebar nav{margin-top:35px}.sidebar{bottom:0}}
 @media(max-width:760px){.viewer-toolbar{flex-wrap:wrap}.viewer-instructions{font-size:7px}.viewer-chip{font-size:6px}.viewer-topline{left:12px;right:12px}.viewer-badge{font-size:7px}.summary-value small{font-size:8px}.viewer-container{height:330px}.page-heading p{line-height:1.8}.model-badge{font-size:7px}.job-detail-bar .status-pill{font-size:7px}.job-detail-bar strong{font-size:9px}.sequence-index{letter-spacing:0;font-size:7px}.pae-wrap{padding:12px 8px}.confidence-bands{flex-wrap:wrap}.architecture-node{min-width:0}}
 

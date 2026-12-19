@@ -65,7 +65,7 @@ const dihedral=(p,q,r,t)=>{const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.re
  assert.equal(await page.locator('#ssbond-card').count(),1);
  assert.equal(await page.locator('#ssbond-list tr[data-ssbond]').count(),0);
  const order=await page.evaluate(()=>['rama-card','ssbond-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[0]<order[1],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[0]<=order[1],`card order ${order}`);
  checks.push('card shown for completed structures, idle until requested, placed after the backbone card');
 
  // 3. Crambin: three bonds, the row text carries the deposited distance.

@@ -61,7 +61,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  assert.equal(await page.locator('#ligand-cutoff').inputValue(),'4.0');
  assert.match(await text(page.locator('#ligand-card h3')),/配体与结合残基/);
  const order=await page.evaluate(()=>['chain-fit-card','ligand-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[1]>order[0],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[1]>=order[0],`card order ${order}`);
  await mount(page,'lg-single');
  assert.equal(await page.locator('#ligand-card').count(),1,'single-chain structures can carry ligands too');
  checks.push('card shown for completed structures, idle until requested, range control at 4.0');

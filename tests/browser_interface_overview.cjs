@@ -168,7 +168,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  assert.equal(await page.locator('#interface-overview-matrix').count(),0);
  assert.match(await text(page.locator('#interface-overview-card')),/界面总览/);
  const order=await page.evaluate(()=>['interface-overview-card','interface-bonds-card','interface-area-card','clash-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order.every((top,i)=>i===0||top>order[i-1]),`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order.every((top,i)=>i===0||top>=order[i-1]),`card order ${order}`);
  await mount(page,'io-single');
  assert.equal(await page.locator('#interface-overview-card').count(),0);
  checks.push('card shown only for multi-chain structures, idle until requested, placed before the detail cards');

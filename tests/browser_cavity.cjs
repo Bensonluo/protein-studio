@@ -56,7 +56,7 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  assert.equal(await page.locator('#cavity-list tr[data-cavity]').count(),0);
  assert.match(await text(page.locator('#cavity-card h3')),/封闭空腔/);
  const order=await page.evaluate(()=>['contact-card','cavity-card','rama-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[0]<order[1]&&order[1]<order[2],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[0]<=order[1]&&order[1]<=order[2],`card order ${order}`);
  checks.push('card shown for completed structures, idle until requested, placed after the contact-map card');
 
  // 2. Sealed shell: one cavity near the analytic 1643 A3.

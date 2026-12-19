@@ -58,7 +58,7 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  assert.equal(await page.locator('#contact-map').count(),0);
  assert.match(await text(page.locator('#contact-card h3')),/接触图/);
  const order=await page.evaluate(()=>['sasa-card','contact-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[1]>order[0],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[1]>=order[0],`card order ${order}`);
  checks.push('card shown for completed structures, idle until requested, placed after the solvent-accessibility card');
 
  // 2. CASP definition: CB (CA for glycine) below 8 A, sequence separation 6-11 short, 12-23 medium, 24+ long.

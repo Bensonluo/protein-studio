@@ -63,7 +63,7 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
  assert.equal(await page.locator('#helix-matrix').count(),0);
  assert.match(await text(page.locator('#helix-card h3')),/二级结构/);
  const order=await page.evaluate(()=>['ligand-card','helix-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[1]>order[0],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[1]>=order[0],`card order ${order}`);
  checks.push('card shown for completed structures, idle until requested, placed after the ligands card');
 
  // 2. Segments with type, chain, range and length; extended chain yields no row.

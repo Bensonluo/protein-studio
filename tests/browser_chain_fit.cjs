@@ -54,7 +54,7 @@ async function run(page){await page.click('#chain-fit-run');await page.waitForFu
  assert.equal(await page.locator('#chain-fit-matrix').count(),0);
  assert.match(await text(page.locator('#chain-fit-card h3')),/同序列链叠合/);
  const order=await page.evaluate(()=>['chain-shape-card','chain-fit-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[1]>order[0],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[1]>=order[0],`card order ${order}`);
  await mount(page,'cf-single');
  assert.equal(await page.locator('#chain-fit-card').count(),0);
  checks.push('card shown only for multi-chain structures, idle until requested, placed after the size card');

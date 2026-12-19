@@ -57,7 +57,7 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  assert.equal(await page.locator('#sasa-matrix').count(),0);
  assert.match(await text(page.locator('#sasa-card h3')),/溶剂可及性/);
  const order=await page.evaluate(()=>['helix-card','sasa-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[1]>order[0],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[1]>=order[0],`card order ${order}`);
  checks.push('card shown for completed structures, idle until requested, placed after the secondary-structure card');
 
  // 2. Per chain: residues, mean relative accessibility, residues under the threshold.

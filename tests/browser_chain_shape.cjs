@@ -52,7 +52,7 @@ const cell=async(locator,digits)=>Number((await text(locator)).slice(0,-digits-3
  assert.equal(await page.locator('#chain-shape-matrix').count(),0);
  assert.match(await text(page.locator('#chain-shape-card h3')),/链尺寸与形状/);
  const order=await page.evaluate(()=>['clash-card','chain-shape-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[1]>order[0],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[1]>=order[0],`card order ${order}`);
  checks.push('card shown for completed structures, idle until requested, placed after the clash card');
 
  // 2. One row per chain plus a whole-complex row, with the closed-form values.

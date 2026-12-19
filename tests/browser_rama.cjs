@@ -53,7 +53,7 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  assert.equal(await page.locator('#rama-plot').count(),0);
  assert.match(await text(page.locator('#rama-card h3')),/主链构象/);
  const order=await page.evaluate(()=>['contact-card','rama-card'].map(id=>document.getElementById(id)?.getBoundingClientRect().top));
- assert.ok(order.every(Number.isFinite)&&order[1]>order[0],`card order ${order}`);
+ assert.ok(order.every(Number.isFinite)&&order[1]>=order[0],`card order ${order}`);
  checks.push('card shown for completed structures, idle until requested, placed after the contact-map card');
 
  // 2. A residue with phi = psi = 0 is one outlier among one analysed residue.
