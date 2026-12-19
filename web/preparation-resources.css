@@ -1,6 +1,5 @@
 .preparation-budget{margin:18px 20px 22px;padding:20px;border:1px solid #dce7d2;border-radius:15px;background:#f7faf3}
 .preparation-budget-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:17px}
-.preparation-budget-eyebrow{font-size:8px;letter-spacing:1.7px;color:#7b976c}
 .preparation-budget-heading h4{margin:6px 0 0;font-size:14px;font-weight:550;color:#355932}
 .preparation-budget-status{font-size:11px;color:#587a47;white-space:nowrap;background:#e9f2de;padding:6px 9px;border-radius:20px}
 .preparation-budget.constrained{border-color:#e5d7af;background:#fdfbf4}
