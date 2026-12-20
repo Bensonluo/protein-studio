@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('no
 const projectRoot=path.resolve(__dirname,'..'),artifacts=path.join(projectRoot,'artifacts');
 let server,browser;const checks=[],errors=[];
 // Ratchet: lower this number when text colours are darkened; never raise it.
-const LOW_CONTRAST_BASELINE=273;
+const LOW_CONTRAST_BASELINE=0;
 const read=name=>fs.readFileSync(path.join(projectRoot,'fixtures',name),'utf8');
 const jobs=[{id:'pl-job',name:'pl-job',engine:'reference',status:'completed',updatedAt:1,chains:[{id:'A',sequence:'AAAA'}],result:{structureUrl:'/api/jobs/pl-job/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues:[]}}];
 const files={'pl-job/structure':read('1CRN.pdb')};
@@ -94,28 +94,29 @@ try{
  checks.push('task-count badge contrast on idle ('+contrast(idle).toFixed(1)+':1) and active ('+contrast(active).toFixed(1)+':1) nav items');
  // 7. Legibility ratchet: small text (<=12.5px) on a solid light background
  // must reach WCAG AA 4.5:1. The count of failing nodes may not grow.
- const low=[];
+ const low=[],dark=[];
  for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
   await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(300);
   const found=await page.evaluate(view=>{
    const lum=([r,g,b])=>[r,g,b].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
    const lum1=h=>{const m=h.match(/[\d.]+/g).map(Number).slice(0,3);return lum(m);};
-   const out=[];
+   const out={light:[],dark:[]};
    for(const e of document.querySelectorAll('main *, aside *, header *, footer *')){
     if(e.children.length||!(e.textContent||'').trim()||!e.getBoundingClientRect().width)continue;
     const cs=getComputedStyle(e);if(cs.visibility==='hidden'||+cs.opacity===0||parseFloat(cs.fontSize)>12.5)continue;
     const alpha=c=>{const m=c.match(/[\d.]+/g).map(Number);return m[3]??1;};
-    let a=e,bg=null;while(a){const c=getComputedStyle(a);if(c.backgroundImage!=='none'){bg=null;break;}if(alpha(c.backgroundColor)>.99){bg=c.backgroundColor;break;}if(alpha(c.backgroundColor)>.05){bg=null;break;}a=a.parentElement;}
+    let a=e,bg=null;while(a){const c=getComputedStyle(a);if(alpha(c.backgroundColor)>.99){bg=c.backgroundColor;break;}if(c.backgroundImage!=='none'&&alpha(c.backgroundColor)>.5){bg=c.backgroundColor;break;}if(alpha(c.backgroundColor)>.05){bg=null;break;}a=a.parentElement;}
     if(!bg)continue;
-    const L1=lum1(cs.color),L2=lum1(bg);if(L2<.35)continue; // dark surfaces are audited separately
+    const L1=lum1(cs.color),L2=lum1(bg);
     const ratio=(Math.max(L1,L2)+.05)/(Math.min(L1,L2)+.05);
-    if(ratio<4.5)out.push(view+' '+String(e.className).slice(0,30)+' '+cs.color+' on '+bg+' '+ratio.toFixed(1)+' '+(e.textContent||'').trim().slice(0,16));
+    if(ratio<4.5)out[L2<.35?'dark':'light'].push(view+' '+String(e.className).slice(0,30)+' '+cs.color+' on '+bg+' '+ratio.toFixed(1)+' '+(e.textContent||'').trim().slice(0,16));
    }
    return out;},view);
-  low.push(...found);
+  low.push(...found.light);dark.push(...found.dark);
  }
- assert.ok(low.length<=LOW_CONTRAST_BASELINE,low.length+' low-contrast nodes (baseline '+LOW_CONTRAST_BASELINE+'):\n'+low.slice(0,25).join('\n'));
- checks.push('low-contrast small text nodes at most '+LOW_CONTRAST_BASELINE+' (now '+low.length+')');
+ assert.ok(low.length<=LOW_CONTRAST_BASELINE,low.length+' low-contrast nodes on light surfaces (baseline '+LOW_CONTRAST_BASELINE+'):\n'+low.slice(0,25).join('\n'));
+ assert.ok(dark.length<=0,dark.length+' low-contrast nodes on dark surfaces (baseline 0):\n'+dark.slice(0,25).join('\n'));
+ checks.push('low-contrast small text nodes: light at most '+LOW_CONTRAST_BASELINE+' (now '+low.length+'), dark at most 0 (now '+dark.length+')');
  {
   // The ratchet only protects text that actually rendered: prove the cluster ledger is on the page.
   await page.evaluate(async()=>{state.view='cluster';renderMain();});
@@ -125,6 +126,130 @@ try{
   assert.ok(rendered.rows>=2,'cluster fixture renders ledger rows, got '+rendered.rows);
   assert.ok(rendered.events>=1,'cluster fixture renders events, got '+rendered.events);
   checks.push('cluster fixture renders node card, ledger rows and events');
+ }
+ // 8. Type floor: no rendered text below 10px on any view (Material 3 Label
+ // Small is 11px; 10px is the data-dense floor). Guards the 7-9px micro type.
+ const tiny=[];
+ for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
+  await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(250);
+  const found=await page.evaluate(view=>{
+   const out=[];
+   for(const e of document.querySelectorAll('main *, aside *, header *, footer *')){
+    if(e.children.length||!(e.textContent||'').trim()||!e.getBoundingClientRect().width||e.closest('svg'))continue;
+    const cs=getComputedStyle(e);if(cs.visibility==='hidden'||+cs.opacity===0)continue;
+    const fs=parseFloat(cs.fontSize);if(fs>=10)continue;
+    out.push(view+' '+fs.toFixed(1)+'px '+String(e.className).slice(0,30)+' '+e.tagName+' '+(e.textContent||'').trim().slice(0,16));
+   }
+   return out;},view);
+  tiny.push(...found);
+ }
+ assert.deepEqual(tiny,[],'text below 10px:\n'+tiny.join('\n'));
+ checks.push('no rendered text below 10px across 9 views');
+ // 8b. Control labels: buttons, links, field labels and disclosure summaries
+ // read at 11px (Material 3 Label Small floor). Table headers, cells and
+ // monospace data keep the 10px data-dense floor from check 8.
+ const smallControl=[];
+ for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
+  await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(250);
+  const found=await page.evaluate(view=>{
+   const out=[];
+   for(const e of document.querySelectorAll('button,a,label,summary,legend')){
+    if(e.closest('svg'))continue;if(!(e.textContent||'').trim()||!e.getBoundingClientRect().width)continue;
+    const cs=getComputedStyle(e);if(cs.visibility==='hidden'||+cs.opacity===0)continue;
+    const fs=parseFloat(cs.fontSize);if(fs>=11)continue;
+    out.push(view+' '+fs.toFixed(1)+'px '+e.tagName+'.'+String(e.className).slice(0,30)+' '+(e.textContent||'').trim().slice(0,16));
+   }
+   return out;},view);
+  smallControl.push(...found);
+ }
+ assert.deepEqual(smallControl,[],'control labels below 11px:\n'+smallControl.join('\n'));
+ checks.push('control labels render at 11px or more across 9 views');
+ // 9. Keyboard focus ring: every Tab stop on a light or dark surface shows a
+ // ring of at least 3:1 against the surface the ring is drawn on (WCAG 1.4.11).
+ // A ring painted on the wrapping field by :focus-within counts for its input.
+ const clum=cs=>cs.match(/\d+(\.\d+)?/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+ const ringFail=[],ringSeen=new Set();
+ for(const view of ['studio','cluster','campaigns','storage','databases']){
+  await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(300);
+  await page.evaluate(()=>document.body.focus());
+  for(let i=0;i<160;i++){
+   await page.keyboard.press('Tab');
+   const r=await page.evaluate(()=>{
+    const e=document.activeElement;if(!e||e===document.body)return null;
+    const alpha=c=>{const m=c.match(/[\d.]+/g).map(Number);return m[3]??1;};
+    const bgOf=el=>{let a=el;while(a){const c=getComputedStyle(a);if(alpha(c.backgroundColor)>.99)return c.backgroundColor;if(c.backgroundImage!=='none'&&alpha(c.backgroundColor)>.5)return c.backgroundColor;a=a.parentElement;}return 'rgb(255, 255, 255)';};
+    const cs=getComputedStyle(e);const off=parseFloat(cs.outlineOffset)||0;
+    let ring={style:cs.outlineStyle,width:cs.outlineWidth,color:cs.outlineColor,bg:off>0?bgOf(e.parentElement||e):bgOf(e)};
+    if(ring.style==='none'||parseFloat(ring.width)<2){const p=e.parentElement?getComputedStyle(e.parentElement):null;if(p&&p.outlineStyle!=='none'&&parseFloat(p.outlineWidth)>=2)ring={style:p.outlineStyle,width:p.outlineWidth,color:p.outlineColor,bg:bgOf(e.parentElement.parentElement||e.parentElement)};}
+    return {key:e.tagName+'.'+String(e.className).slice(0,30)+'#'+e.id,ring};
+   });
+   if(!r||ringSeen.has(r.key))continue;ringSeen.add(r.key);
+   const ring=r.ring;
+   if(ring.style==='none'||parseFloat(ring.width)<2){ringFail.push(r.key+' no focus ring');continue;}
+   const a=clum(ring.color),b=clum(ring.bg);const ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+   if(ratio<3)ringFail.push(r.key+' ring '+ring.color+' on '+ring.bg+' '+ratio.toFixed(1)+':1');
+  }
+ }
+ assert.ok(ringSeen.size>=30,'focus sweep visited '+ringSeen.size+' stops');
+ assert.deepEqual(ringFail,[],'focus rings below 3:1:\n'+ringFail.join('\n'));
+ checks.push('Tab stops with a >=3:1 focus ring across 5 views ('+ringSeen.size+' stops visited)');
+ // 10. Skip link (WCAG 2.4.1): first Tab stop, visible only when focused,
+ // Enter moves focus into <main> without changing the route.
+ await page.reload();await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===1);await page.waitForTimeout(200);
+ const firstFocusable=await page.evaluate(()=>{const f=document.querySelector('body a[href],body button,body input,body select,body textarea,body [tabindex]:not([tabindex="-1"])');return f?f.className:null;});
+ assert.equal(firstFocusable,'skip-link','first focusable element is the skip link');
+ const offscreen=await page.evaluate(()=>{const r=document.querySelector('.skip-link').getBoundingClientRect();return r.bottom<=0||r.top>=innerHeight;});
+ assert.ok(offscreen,'skip link is off-screen before focus');
+ await page.keyboard.press('Tab');await page.waitForTimeout(250);
+ const focusedSkip=await page.evaluate(()=>{const e=document.activeElement;const r=e.getBoundingClientRect();return {cls:e.className,visible:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth};});
+ assert.equal(focusedSkip.cls,'skip-link','first Tab lands on the skip link');
+ assert.ok(focusedSkip.visible,'skip link is visible when focused');
+ await page.keyboard.press('Enter');
+ await page.waitForTimeout(150);
+ const afterSkip=await page.evaluate(()=>({id:document.activeElement.id,hash:location.hash,view:state.view}));
+ assert.equal(afterSkip.id,'content','Enter moves focus to main');
+ assert.equal(afterSkip.view,'studio','route unchanged: '+JSON.stringify(afterSkip));
+ await page.keyboard.press('Tab');
+ const insideMain=await page.evaluate(()=>document.querySelector('#content').contains(document.activeElement));
+ assert.ok(insideMain,'next Tab lands inside main');
+ checks.push('skip link is first Tab stop, visible on focus, and moves focus into main');
+ // 11. Reduced motion: with prefers-reduced-motion the cluster flow animation
+ // and transitions collapse to near-zero instead of running forever.
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.evaluate(()=>{state.view='cluster';renderMain();});await page.waitForTimeout(300);
+ const motion=await page.evaluate(()=>{
+  const out=[];
+  for(const e of document.querySelectorAll('main *, aside *')){const cs=getComputedStyle(e);if(cs.animationName!=='none'&&parseFloat(cs.animationDuration)>0.01)out.push('animation '+cs.animationName+' '+cs.animationDuration);if(cs.transitionDuration.split(',').some(v=>parseFloat(v)>0.01))out.push('transition '+cs.transitionDuration);}
+  return out;
+ });
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ assert.deepEqual(motion,[],'motion still running under reduced motion:\n'+motion.slice(0,10).join('\n'));
+ checks.push('reduced motion stops animations and transitions');
+ // 12. Target size (WCAG 2.5.8): every visible control outside running text
+ // is at least 24x24, or passes the spacing exception (a 24px circle centred
+ // on it does not touch another target). Native checkboxes wrapped in a
+ // <label> count as the label's hit area and are skipped.
+ {
+  const targetFail=[],targetCount=[];
+  for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
+   await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(300);
+   const res=await page.evaluate(()=>{
+    const tg=[...document.querySelectorAll('button,a[href],input,select,textarea,summary,[role=button]')].filter(e=>{const r=e.getBoundingClientRect();const cs=getComputedStyle(e);return r.width>0&&cs.visibility!=='hidden'&&cs.display!=='none';}).map(e=>{const r=e.getBoundingClientRect();return {e,r,cx:r.x+r.width/2,cy:r.y+r.height/2,w:r.width,h:r.height};});
+    const eff=tg.filter(t=>{if(t.e.tagName==='INPUT'&&['checkbox','radio'].includes(t.e.type)&&t.e.closest('label'))return false;if(t.e.tagName==='A'&&getComputedStyle(t.e).display==='inline'&&t.e.closest('p,li,td,dd,span'))return false;return true;});
+    const out=[];let seen=0;
+    for(const t of eff){
+     if(t.w>=24&&t.h>=24)continue;seen++;
+     let bad=false;
+     for(const o of eff){if(o===t||o.e.contains(t.e)||t.e.contains(o.e))continue;
+      const px=Math.max(o.r.x,Math.min(t.cx,o.r.x+o.r.width)),py=Math.max(o.r.y,Math.min(t.cy,o.r.y+o.r.height));
+      if(Math.hypot(px-t.cx,py-t.cy)<12||((o.w<24||o.h<24)&&Math.hypot(o.cx-t.cx,o.cy-t.cy)<24)){bad=true;break;}}
+     if(bad)out.push(t.e.tagName+'.'+String(t.e.className).slice(0,26)+' "'+(t.e.textContent||'').trim().slice(0,12)+'" '+Math.round(t.w)+'x'+Math.round(t.h));
+    }
+    return {out,seen};});
+   targetCount.push(view+':'+res.seen);targetFail.push(...res.out.map(t=>view+' '+t));
+   }
+  assert.deepEqual(targetFail,[],'targets under 24px that break the spacing exception:\n'+targetFail.join('\n'));
+  checks.push('controls meet WCAG 2.5.8 24px size or spacing exception ('+targetCount.join(' ')+')');
  }
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);

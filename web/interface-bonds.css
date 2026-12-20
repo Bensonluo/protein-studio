@@ -23,7 +23,7 @@
 .ib-geo[data-grade="relaxed"]{background:#fdf1dc;color:#7a4c05}
 .ib-geo[data-grade="poor"]{background:#fbe4e4;color:#8f2424}
 #interface-bonds-matrix tbody tr[data-bond]{cursor:pointer}
-#interface-bonds-matrix tbody tr[data-bond]:hover,#interface-bonds-matrix tbody tr[data-bond]:focus-visible{background:#f3f6f4;outline:none}
+#interface-bonds-matrix tbody tr[data-bond]:hover{background:#f3f6f4}#interface-bonds-matrix tbody tr[data-bond]:focus-visible{background:#f3f6f4;outline:2px solid var(--focus);outline-offset:-2px}
 #interface-bonds-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
 .ib-type{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px}
 .ib-salt{background-color:#fdeee4;color:#8a3a0c}

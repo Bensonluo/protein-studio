@@ -6,7 +6,7 @@
 #interface-area-matrix th,#interface-area-matrix td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 #interface-area-matrix thead th{font-weight:500;color:var(--muted);white-space:nowrap}
 #interface-area-matrix tbody tr[data-pair]{cursor:pointer}
-#interface-area-matrix tbody tr[data-pair]:hover,#interface-area-matrix tbody tr[data-pair]:focus-visible{background:#f3f6f4;outline:none}
+#interface-area-matrix tbody tr[data-pair]:hover{background:#f3f6f4}#interface-area-matrix tbody tr[data-pair]:focus-visible{background:#f3f6f4;outline:2px solid var(--focus);outline-offset:-2px}
 #interface-area-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
 .ia-chain{display:inline-block;padding:1px 7px;border:1px solid var(--hue);border-radius:6px;color:var(--ink)}
 .ia-link{margin:0 4px;color:var(--muted)}

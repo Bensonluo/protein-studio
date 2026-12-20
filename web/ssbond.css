@@ -7,5 +7,5 @@
 #ssbond-list th{font-weight:400;color:var(--muted);text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
 #ssbond-list td{padding:7px 14px 7px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 #ssbond-list tr[data-ssbond]{cursor:pointer}
-#ssbond-list tr[data-ssbond]:focus-visible,#ssbond-list tr[data-ssbond]:hover{outline:2px solid var(--line);outline-offset:-2px}
+#ssbond-list tr[data-ssbond]:focus-visible,#ssbond-list tr[data-ssbond]:hover{outline:2px solid var(--focus);outline-offset:-2px}
 #ssbond-list tr[data-ssbond][aria-pressed="true"] th{color:#e8590c;font-weight:600}

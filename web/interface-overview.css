@@ -11,7 +11,7 @@
 .io-structure code{display:block;white-space:pre;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#1f2a26}
 #interface-overview-pairs ul{margin:0;padding-left:18px}
 #interface-overview-pairs li[data-pair]{white-space:nowrap;cursor:pointer;border-radius:4px}
-#interface-overview-pairs li[data-pair]:hover,#interface-overview-pairs li[data-pair]:focus-visible{background:#f3f6f4;outline:none}
+#interface-overview-pairs li[data-pair]:hover{background:#f3f6f4}#interface-overview-pairs li[data-pair]:focus-visible{background:#f3f6f4;outline:2px solid var(--focus);outline-offset:-2px}
 #interface-overview-pairs .io-lw-counts{margin-top:4px;color:var(--muted);white-space:normal}
 #interface-overview-pairs li[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
 .io-network{width:220px;height:220px;background:#fff;border:1px solid var(--line);border-radius:10px}
@@ -23,6 +23,6 @@
 #interface-overview-matrix th:first-child{text-align:left}
 #interface-overview-matrix thead th{font-weight:500;color:var(--muted)}
 #interface-overview-matrix tbody tr[data-edge]{cursor:pointer}
-#interface-overview-matrix tbody tr[data-edge]:hover,#interface-overview-matrix tbody tr[data-edge]:focus-visible{background:#f3f6f4;outline:none}
+#interface-overview-matrix tbody tr[data-edge]:hover{background:#f3f6f4}#interface-overview-matrix tbody tr[data-edge]:focus-visible{background:#f3f6f4;outline:2px solid var(--focus);outline-offset:-2px}
 #interface-overview-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}
 @media (max-width:900px){.io-body{grid-template-columns:minmax(0,1fr)}}

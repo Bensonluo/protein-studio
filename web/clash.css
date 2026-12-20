@@ -7,5 +7,5 @@
 #clash-matrix thead th{font-weight:500;color:var(--muted)}
 #clash-matrix td:last-child,#clash-matrix th:last-child,#clash-matrix td:nth-child(3),#clash-matrix th:nth-child(3){text-align:right}
 #clash-matrix tbody tr[data-clash]{cursor:pointer}
-#clash-matrix tbody tr[data-clash]:hover,#clash-matrix tbody tr[data-clash]:focus-visible{background:#f3f6f4;outline:none}
+#clash-matrix tbody tr[data-clash]:hover{background:#f3f6f4}#clash-matrix tbody tr[data-clash]:focus-visible{background:#f3f6f4;outline:2px solid var(--focus);outline-offset:-2px}
 #clash-matrix tbody tr[aria-current="true"]{background:#eaf3ef;box-shadow:inset 3px 0 0 var(--teal)}

@@ -9,5 +9,5 @@
 #cavity-list td{padding:7px 14px 7px 0;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
 #cavity-list td:last-child{white-space:normal;min-width:260px}
 #cavity-list tr[data-cavity]{cursor:pointer}
-#cavity-list tr[data-cavity]:focus-visible,#cavity-list tr[data-cavity]:hover{outline:2px solid var(--line);outline-offset:-2px}
+#cavity-list tr[data-cavity]:focus-visible,#cavity-list tr[data-cavity]:hover{outline:2px solid var(--focus);outline-offset:-2px}
 #cavity-list tr[data-cavity][aria-pressed="true"] td:first-child{color:#e8590c;font-weight:600}

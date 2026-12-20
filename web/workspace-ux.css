@@ -1,6 +1,6 @@
 /* Keep actions readable in the compact sidebar and make recovery visible. */
 :where(button,a,input,select,textarea,summary):focus-visible {
-  outline: 2px solid #46886a;
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
 #page-title:focus { outline: none; }
