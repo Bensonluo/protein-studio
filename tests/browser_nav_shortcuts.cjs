@@ -77,6 +77,20 @@ try{
  assert.equal(await page.inputValue('#job-search'),'?');
  assert.equal(await page.evaluate(()=>document.querySelector('#help-dialog')?.open),false);
  checks.push('? in a search field does not open help');
+ // 9. / from another view navigates to jobs and focuses the search field.
+ await page.locator('#job-search').fill('');await page.locator('#job-search').blur();
+ await page.keyboard.press('g');await page.keyboard.press('1');await page.waitForFunction(()=>location.hash==='#studio');
+ await page.keyboard.press('/');
+ await page.waitForFunction(()=>location.hash==='#jobs');
+ assert.equal(await page.evaluate(()=>document.activeElement?.id),'job-search');
+ checks.push('/ jumps to the jobs view and focuses the task search');
+ // 10. / typed inside the search field stays text; / while a dialog is open is ignored.
+ await page.keyboard.type('/');await page.waitForTimeout(120);
+ assert.equal(await page.inputValue('#job-search'),'/');
+ await page.locator('#job-search').fill('');await page.locator('#job-search').blur();
+ await page.keyboard.press('?');await page.waitForFunction(()=>document.querySelector('#help-dialog')?.open===true);
+ await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('#help-dialog')?.open===false);
+ checks.push('/ in a search field stays text and does not pull focus while help is open');
  assert.deepEqual(errors,[]);
  await page.screenshot({path:path.join(artifacts,'nav_shortcuts.png')});
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));

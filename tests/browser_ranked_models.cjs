@@ -146,12 +146,12 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.equal(await queuedCell.locator('.campaign-score-band').count(),0);
   checks.push('Jobs table confidence column bands pLDDT (AF DB) and ipTM (EBI), muted dash for unscored jobs');
   assert.equal(await page.locator('tbody tr[data-job-id]').first().getAttribute('data-job-id'),'job-r');
-  await page.locator('[data-jobs-sort]').click();
+  await page.locator('[data-jobs-sort="confidence"]').click();
   await page.waitForFunction(()=>document.querySelector('tbody tr[data-job-id]')?.getAttribute('data-job-id')==='job-m',null,{timeout:5000});
   assert.match(await page.locator('#jobs-sort-confidence').textContent(),/置信度 ↓/);
   assert.equal(await page.locator('thead th[aria-sort="descending"]').count(),1);
   assert.deepEqual(await page.locator('tbody tr[data-job-id]').evaluateAll(rows=>rows.map(r=>r.getAttribute('data-job-id'))),['job-m','job-r','job-t','job-q']);
-  await page.locator('[data-jobs-sort]').click();
+  await page.locator('[data-jobs-sort="confidence"]').click();
   await page.waitForFunction(()=>document.querySelector('tbody tr[data-job-id]')?.getAttribute('data-job-id')==='job-r',null,{timeout:5000});
   checks.push('Confidence column header sorts completed jobs by mean pLDDT descending (BLAST-style), toggling back restores recency');
   await page.locator('[data-job-id="job-r"] .row-action').click();

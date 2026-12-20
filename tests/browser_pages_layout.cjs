@@ -296,6 +296,68 @@ try{
   assert.deepEqual(res,[],'viewer semantics gaps:\n'+res.join('\n'));
   checks.push('3D viewport has a text alternative; viewer toggles expose aria-pressed');
  }
+ // 15. Document title tracks the active view and selected job (WCAG 2.4.2
+ // Page Titled for client-side views): every view sets a unique, descriptive
+ // document.title, the studio title names the selected job, and the trailing
+ // heading dot is decorative and hidden from screen readers.
+ {
+  const titles=[],titleFail=[];
+  for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
+   await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(200);
+   const res=await page.evaluate(()=>({title:document.title,viewTitle:views[state.view][0],jobName:state.job?.name||'',dot:document.querySelector('#page-title .heading-dot')?.getAttribute('aria-hidden')}));
+   titles.push(res.title);
+   if(!res.title.startsWith(res.viewTitle+' · '))titleFail.push(view+' title does not start with view name: '+res.title);
+   if(!res.title.endsWith('Foldspace'))titleFail.push(view+' title does not end with Foldspace: '+res.title);
+   if(view==='studio'&&res.jobName&&!res.title.includes(res.jobName.replace(/\s+/g,' ').trim().slice(0,36)))titleFail.push('studio title omits selected job name: '+res.title);
+   if(res.dot!=='true')titleFail.push(view+' heading dot not aria-hidden');
+  }
+  if(new Set(titles).size!==9)titleFail.push('views do not have unique titles: '+titles.join(' | '));
+  assert.deepEqual(titleFail,[],'document title gaps:\n'+titleFail.join('\n'));
+  checks.push('document title tracks every view and the selected job ('+titles.length+' unique)');
+ }
+ // 16. Heading outline (WCAG 1.3.1 / 2.4.6): the effective accessible heading
+ // level (aria-level when present, native tag level otherwise) never jumps by
+ // more than one in document order, starts at level 1, and any aria-level is a
+ // real override of the native level rather than redundant markup.
+ {
+  const outlineFail=[],outlineCount=[];
+  for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
+   await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(250);
+   const res=await page.evaluate(view=>{
+    const out=[];let prev=0,count=0,overrides=0;
+    for(const h of document.querySelectorAll('h1,h2,h3,h4,h5,h6')){
+     if(h.closest('dialog:not([open])'))continue;
+     count++;
+     const native=Number(h.tagName[1]);
+     const aria=h.getAttribute('aria-level');
+     const level=aria?Number(aria):native;
+     if(aria){overrides++;if(!Number.isInteger(level)||level<1||level>=native)out.push(view+' redundant/invalid aria-level='+aria+' on h'+native);}
+     if(level>prev+1)out.push(view+' heading jump '+prev+' -> '+level+' "'+(h.textContent||'').trim().slice(0,14)+'"');
+     prev=level;
+    }
+    return {out,count,overrides};},view);
+   outlineCount.push(view+':'+res.count+'/'+res.overrides);outlineFail.push(...res.out);
+  }
+  assert.deepEqual(outlineFail,[],'heading outline gaps:\n'+outlineFail.join('\n'));
+  checks.push('heading outline never skips levels; aria-level overrides repair section headings ('+outlineCount.join(' ')+')');
+ }
+ // 17. Toggle state on the cluster location filter (WCAG 4.1.2): each button
+ // in the location group exposes aria-pressed matching its active state, and
+ // pressing another location moves the pressed state with it.
+ {
+  await page.evaluate(()=>{state.view='cluster';renderMain();});await page.waitForTimeout(700);
+  const initial=await page.evaluate(()=>[...document.querySelectorAll('[data-cluster-location]')].map(b=>({loc:b.dataset.clusterLocation,active:b.classList.contains('active'),pressed:b.getAttribute('aria-pressed')})));
+  const locFail=[];
+  if(initial.length<3)locFail.push('cluster location group missing ('+initial.length+' buttons)');
+  for(const b of initial){if(b.pressed!==String(b.active))locFail.push(b.loc+' aria-pressed='+b.pressed+' but active='+b.active);}
+  const target=initial.find(b=>!b.active)?.loc||'local';
+  await page.locator(`[data-cluster-location="${target}"]`).click();await page.waitForTimeout(400);
+  const after=await page.evaluate(()=>[...document.querySelectorAll('[data-cluster-location]')].map(b=>({loc:b.dataset.clusterLocation,active:b.classList.contains('active'),pressed:b.getAttribute('aria-pressed')})));
+  for(const b of after){if(b.pressed!==String(b.active))locFail.push('after click '+b.loc+' aria-pressed='+b.pressed+' but active='+b.active);}
+  if(after.find(b=>b.loc===target)?.pressed!=='true')locFail.push('clicked location '+target+' not pressed');
+  assert.deepEqual(locFail,[],'cluster filter toggle state gaps:\n'+locFail.join('\n'));
+  checks.push('cluster location filter exposes aria-pressed and updates it on selection');
+ }
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));

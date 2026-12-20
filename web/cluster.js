@@ -144,8 +144,8 @@
   window.bindClusterEvents = function bindClusterEvents() {
     window.stopClusterRefresh();const page=root();if(!page)return;window.FoldspaceClusterVisuals?.bind(page);
     page.querySelectorAll('[data-cluster-location]').forEach(button=>{
-      button.classList.toggle('active',button.dataset.clusterLocation===ui.filter);
-      button.onclick=()=>{ui.filter=button.dataset.clusterLocation;page.querySelectorAll('[data-cluster-location]').forEach(b=>b.classList.toggle('active',b.dataset.clusterLocation===ui.filter));paint();};
+      const on=button.dataset.clusterLocation===ui.filter;button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));
+      button.onclick=()=>{ui.filter=button.dataset.clusterLocation;page.querySelectorAll('[data-cluster-location]').forEach(b=>{const pressed=b.dataset.clusterLocation===ui.filter;b.classList.toggle('active',pressed);b.setAttribute('aria-pressed',String(pressed));});paint();};
     });
     page.querySelector('#cluster-search').oninput=event=>{ui.query=event.target.value;paint();};
     page.querySelector('#cluster-auto').onchange=event=>{ui.auto=event.target.checked;};
