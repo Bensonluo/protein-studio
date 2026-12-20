@@ -52,14 +52,23 @@ try{
  await page.locator('#job-search').fill('alpha');await page.waitForTimeout(150);
  assert.equal(await rowCount(),1);
  assert.equal(await statusText(),'筛选结果：1 个任务');
- checks.push('search narrows the table and announces 筛选结果：1 个任务');
+ assert.equal(await page.locator('#export-jobs-csv').isEnabled(),true);
+ // Surrounding spaces are ignored, matching the trim used by the highlighter.
+ await page.locator('#job-search').fill('  Alpha  ');await page.waitForTimeout(150);
+ assert.equal(await rowCount(),1);
+ assert.deepEqual(await page.locator('#jobs-table-container mark.search-hit').allTextContents(),['Alpha']);
+ await page.locator('#job-search').fill('alpha');await page.waitForTimeout(150);
+ checks.push('search narrows the table, trims surrounding spaces, and announces 筛选结果：1 个任务');
  // 3. A query with no match shows the empty message and clear action.
  await page.locator('#job-search').fill('zzz');await page.waitForTimeout(150);
  assert.equal(await rowCount(),0);
  assert.match(await page.locator('#jobs-table-container').textContent(),/没有符合当前搜索与筛选条件的任务/);
  assert.equal(await page.locator('[data-clear-job-filters]').count(),1);
  assert.equal(await statusText(),'筛选结果：0 个任务');
- checks.push('zero matches show a plain message, a clear action, and announce 0 results');
+ assert.equal(await page.locator('#export-jobs-csv').isDisabled(),true);
+ assert.equal(await page.locator('#export-jobs').isDisabled(),true);
+ assert.equal(await page.locator('#export-jobs-csv').getAttribute('title'),'暂无可导出的任务');
+ checks.push('zero matches show a plain message, a clear action, announce 0 results, and disable both exports');
  // 4. Clearing resets search, filter, rows, status and returns focus to search.
  await page.locator('#job-filter').selectOption('failed');await page.waitForTimeout(120);
  assert.equal(await rowCount(),0);
@@ -70,6 +79,8 @@ try{
  assert.equal(await statusText(),'任务列表：2 个任务');
  assert.equal(await page.evaluate(()=>document.activeElement?.id),'job-search');
  assert.equal(await page.locator('[data-clear-job-filters]').count(),0);
+ assert.equal(await page.locator('#export-jobs-csv').isEnabled(),true);
+ assert.equal(await page.locator('#export-jobs').isEnabled(),true);
  checks.push('clear resets search and status filter, restores both rows, and focuses search');
  // 5. A status filter alone can also reach the recovery state.
  await page.locator('#job-filter').selectOption('completed');await page.waitForTimeout(150);

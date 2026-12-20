@@ -147,6 +147,10 @@ const highlighted=page=>page.evaluate(()=>({sticks:state.viewer.getModelList()[0
   assert.deepEqual(csv[23].split(','),['A','23','ILE','H']);
  }
  checks.push('export: per-residue DSSP-letter CSV for ubiquitin (helix, 3-10 and strand letters, loops as -)');
+ // Shared CSV helper guards crafted identifiers against spreadsheet formulas and quotes CSV syntax, keeping numbers exact.
+ const csvEsc=await page.evaluate(()=>FoldspaceCSV.join([['chain','resi','resn','ss'],['=A','1','ALA','H'],['B,1','2','GLY','E'],['C"x','3','SER','H'],[1.5,-2,3,4]]));
+ assert.equal(csvEsc,'chain,resi,resn,ss\r\n"\'=A",1,ALA,H\r\n"B,1",2,GLY,E\r\n"C""x",3,SER,H\r\n1.5,-2,3,4');
+ checks.push('CSV helper neutralises formula-trigger text cells, RFC 4180 quotes commas/quotes, and keeps numbers exact');
  // PyMOL util.cbss: cartoon colored by secondary-structure type; loops keep the base scheme.
  await page.click('#helix-paint');
  await page.waitForFunction(()=>state.helixPainted===38,null,{timeout:8000});

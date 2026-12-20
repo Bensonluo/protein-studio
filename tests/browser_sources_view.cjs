@@ -73,11 +73,38 @@ try{
  assert.equal(await page.locator('#source-search').inputValue(),'licen'); // the query survives the re-render
  checks.push('project button and keyword box filter together ('+hits+' cards for "licen" in all groups)');
 
+ // 3b. Every visible card is an actual match (slots follow DOM group order, not file order),
+ // and sections without matches collapse instead of leaving empty headings behind.
+ const shownTitles=await page.evaluate(()=>[...document.querySelectorAll('.source-slot:not([hidden]) .source-card h3')].map(e=>e.textContent).sort());
+ const expectedTitles=view.filterSources(sources,{group:'',query:'licen'}).map(i=>i.title).sort();
+ assert.deepEqual(shownTitles,expectedTitles);
+ const shownSections=await page.evaluate(()=>[...document.querySelectorAll('.source-section:not([hidden])')].map(s=>({group:s.dataset.group,count:Number(s.querySelector('h3 span').textContent),cards:s.querySelectorAll('.source-slot:not([hidden])').length})));
+ assert.equal(shownSections.reduce((n,s)=>n+s.cards,0),hits);
+ assert.ok(shownSections.every(s=>s.count===s.cards&&s.cards>0),JSON.stringify(shownSections));
+ checks.push('visible cards match the query by identity and empty sections collapse while searching');
+
  // 4. No match and a narrow window.
  await page.fill('#source-search','zzzz-no-such-source');
  assert.equal(await page.locator('.source-card:visible').count(),0);
  assert.match(await page.locator('#sources-list').textContent(),/没有匹配的来源/);
  await page.fill('#source-search','');
+ // 3c. Keyboard focus stays on the pressed project chip after the re-render,
+ // and the visible count is announced through a polite status region.
+ const statusText=()=>page.locator('#sources-filter-status').textContent();
+ assert.equal(await page.locator('#sources-filter-status').getAttribute('role'),'status');
+ assert.equal(await page.locator('#sources-filter-status').getAttribute('aria-live'),'polite');
+ assert.equal(await statusText(),'显示 '+sources.length+' 条来源');
+ await page.locator('.source-group[data-group="AlphaFold 2"]').focus();
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>document.activeElement?.matches('.source-group[data-group="AlphaFold 2"]'));
+ assert.deepEqual(await shownGroups(page),['AlphaFold 2']);
+ assert.equal(await statusText(),'显示 '+view.filterSources(sources,{group:'AlphaFold 2',query:''}).length+' 条来源');
+ await page.fill('#source-search','cli');
+ assert.equal(await statusText(),'显示 '+view.filterSources(sources,{group:'AlphaFold 2',query:'cli'}).length+' 条来源');
+ await page.fill('#source-search','');
+ await page.click('.source-group[data-group=""]');
+ assert.equal(await statusText(),'显示 '+sources.length+' 条来源');
+ checks.push('keyboard focus stays on the selected project chip and a polite status region announces the visible count');
  const columnCount=()=>page.evaluate(()=>new Set([...document.querySelectorAll('.source-section[data-group="AlphaFold 3"] .source-card')].map(e=>Math.round(e.getBoundingClientRect().left))).size);
  await page.setViewportSize({width:1100,height:1000});assert.equal(await columnCount(),2);
  await page.setViewportSize({width:900,height:1000});

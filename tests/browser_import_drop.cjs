@@ -57,7 +57,8 @@ try{
  await page.waitForFunction(()=>document.querySelector('#import-dialog').open);
  assert.equal(await page.locator('#import-filename').textContent(),'dropped-model.pdb');
  assert.equal(await page.evaluate(()=>document.querySelector('#drop-overlay').classList.contains('is-active')),false);
- checks.push('dropping a structure file opens the import dialog with that file and hides the overlay');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'import-source');
+ checks.push('dropping a structure file opens the import dialog with that file, focuses the source select, and hides the overlay');
  // 4. An unsupported file type is rejected with an error toast instead of opening the dialog.
  await page.evaluate(()=>document.querySelector('#import-dialog').close());
  await dispatchDrag(page,'drop',[{name:'notes.txt',content:'hello'}]);
@@ -79,6 +80,9 @@ try{
  assert.equal(await page.evaluate(()=>document.querySelector('#import-dialog').open),false);
  await page.evaluate(()=>document.querySelector('#job-dialog').close());
  checks.push('drops are ignored while the new-job dialog is open');
+ // 7. The help dialog documents drag-and-drop import.
+ assert.ok(await page.evaluate(()=>document.querySelector('#help-dialog').textContent.includes('拖到页面')));
+ checks.push('the help dialog documents drag-and-drop structure import');
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
  }catch(error){console.error(error);console.log(JSON.stringify({checks:checks.length,pageErrors:errors}));process.exitCode=1;}

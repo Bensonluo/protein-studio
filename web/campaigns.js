@@ -247,7 +247,7 @@ function dismissCampaignCancellation(){batchOperation.confirmation=null;renderCa
 function renderCampaignMonitor(){
   const c=batchState.campaign,counts=c?.counts||{},config=batchState.config;
   const selector=`<div class="toolbar batch-selector"><select id="campaign-select" aria-label="选择预测批次"><option value="" ${batchState.campaigns.length?'disabled':''}>${batchState.loaded?'暂无批次，请先导入':'正在读取批次…'}</option>${batchState.campaigns.map(item=>`<option value="${escapeHTML(item.id)}" ${item.id===batchState.selectedId?'selected':''}>${escapeHTML(item.name)} · ${formatCount(item.totalItems)} 项</option>`).join('')}</select><button class="button button-secondary" id="refresh-campaign">${icon('rotate')}刷新</button></div><p class="campaign-refresh-state" role="status" hidden>正在更新目标列表…</p>${batchState.error?`<div class="campaign-refresh-error" role="alert">${escapeHTML(batchState.error)}${c?.id&&c.id!==batchState.selectedId?`<p>仍显示上次读取的「${escapeHTML(c.name)}」。所选批次读取成功后可继续操作。</p>`:''}</div>`:''}`;
-  if(!c)return selector+renderCampaignOverview()+`<section class="panel batch-empty">${icon('workflow')}<h3>等待一份批次清单</h3><p>导入文件后，各阶段的积压、执行和完成数量会在这里实时更新。</p></section>`;
+  if(!c)return selector+renderCampaignOverview()+`<section class="panel batch-empty">${icon('workflow')}<h3>等待一份批次清单</h3><p>导入文件后，各阶段的积压、执行和完成数量会在这里实时更新。</p><button type="button" class="button button-primary" data-campaign-pick-file>选择批次文件</button></section>`;
   const total=c.totalItems||0,done=counts.completed||0,failed=counts.failed||0,cancelled=counts.cancelled||0;
   const backlog=pipelineStages.slice(0,-1).reduce((n,[stage])=>n+Number(counts[stage]||0),0);
   const percent=total?done/total*100:0;
@@ -457,6 +457,13 @@ function bindCampaignViewEvents(){
   if(batchState.importing)lockCampaignInputForm(true);
 }
 function bindCampaignMonitorEvents(){
+  $('[data-campaign-pick-file]')?.addEventListener('click',()=>{
+    const input=$('#campaign-file');
+    if(!input||input.disabled)return;
+    input.scrollIntoView({block:'center'});
+    input.focus({preventScroll:true});
+    input.click();
+  });
   $('#campaign-cluster-link')?.addEventListener('click',()=>navigate('cluster'));
   $('#refresh-campaign')?.addEventListener('click',()=>refreshCampaignData(true));
   $('#campaign-select')?.addEventListener('change',async e=>{batchState.selectedId=e.target.value;batchState.offset=0;batchOperation.confirmation=null;localStorage.setItem('foldspace.campaign',batchState.selectedId);await refreshCampaignData();});
@@ -487,17 +494,25 @@ async function* fileLines(file){
   const reader=file.stream().getReader(),decoder=new TextDecoder();let pending='';
   try{for(;;){const {done,value}=await reader.read();pending+=decoder.decode(value||new Uint8Array(),{stream:!done});let pos;while((pos=pending.indexOf('\n'))>=0){yield pending.slice(0,pos).replace(/\r$/,'');pending=pending.slice(pos+1);}if(pending.length>2*1024*1024)throw new Error('单行超过 2 MiB，请按行拆分序列');if(done)break;}if(pending)yield pending.replace(/\r$/,'');}finally{await reader.cancel();reader.releaseLock();}
 }
+const CAMPAIGN_STANDARD_AA='ACDEFGHIKLMNPQRSTVWY';
+function campaignSequenceMessage(label,sequence){
+  const bad=[];for(const ch of sequence)if(!CAMPAIGN_STANDARD_AA.includes(ch)&&!bad.includes(ch))bad.push(ch);
+  if(!bad.length)return null;
+  const list=bad.slice(0,8).map(c=>c===' '?'空格':c).join('、')+(bad.length>8?' 等':'');
+  return `${label} 仅接受标准 20 种氨基酸（${CAMPAIGN_STANDARD_AA}），发现不支持字符：${list}`;
+}
 async function stableTargetId(index,name){const bytes=new TextEncoder().encode(`${index}\0${name}`),digest=await crypto.subtle.digest('SHA-256',bytes);return 't-'+[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,24);}
 async function* campaignFileItems(file){
   let index=0;
-  if(/\.(jsonl|ndjson)$/i.test(file.name)){for await(const line of fileLines(file)){if(!line.trim())continue;index++;let item;try{item=JSON.parse(line);}catch{throw new Error(`JSONL 第 ${index} 项不是有效 JSON`);}if(!item||typeof item!=='object'||Array.isArray(item)||!Array.isArray(item.chains))throw new Error(`JSONL 第 ${index} 项需要 chains 数组`);yield {...item,targetId:item.targetId||await stableTargetId(index,item.name||`target_${index}`)};}if(!index)throw new Error('文件没有有效目标');return;}
+  if(/\.(jsonl|ndjson)$/i.test(file.name)){for await(const line of fileLines(file)){if(!line.trim())continue;index++;let item;try{item=JSON.parse(line);}catch{throw new Error(`JSONL 第 ${index} 项不是有效 JSON`);}if(!item||typeof item!=='object'||Array.isArray(item)||!Array.isArray(item.chains))throw new Error(`JSONL 第 ${index} 项需要 chains 数组`);if(!item.chains.length)throw new Error(`JSONL 第 ${index} 项需要 chains 数组（至少 1 条链）`);if(item.chains.length>26)throw new Error(`JSONL 第 ${index} 项最多 26 条链，当前为 ${item.chains.length} 条`);const chains=[];for(const [ci,chain] of item.chains.entries()){if(!chain||typeof chain!=='object'||Array.isArray(chain)||typeof chain.sequence!=='string')throw new Error(`JSONL 第 ${index} 项的第 ${ci+1} 条链需要 sequence 字符串`);const normalized=chain.sequence.replace(/\s+/g,'').toUpperCase();if(!normalized)throw new Error(`JSONL 第 ${index} 项的第 ${ci+1} 条链缺少序列`);const bad=campaignSequenceMessage(`JSONL 第 ${index} 项${chain.id?`的链 ${chain.id}`:''}`,normalized);if(bad)throw new Error(bad);chains.push({...chain,sequence:normalized});}yield {...item,chains,targetId:item.targetId||await stableTargetId(index,item.name||`target_${index}`)};}if(!index)throw new Error('文件没有有效目标');return;}
   let name=null,sequence='';
+  const finish=async()=>{index++;if(!sequence)throw new Error(`FASTA ${name} 缺少序列`);const bad=campaignSequenceMessage(`FASTA ${name}`,sequence);if(bad)throw new Error(bad);return {targetId:await stableTargetId(index,name),name:name.slice(0,120),chains:[{id:'A',sequence}]};};
   for await(const line of fileLines(file)){
     if(!line.trim())continue;
-    if(line.startsWith('>')){if(name!==null){index++;if(!sequence)throw new Error(`FASTA ${name} 缺少序列`);yield {targetId:await stableTargetId(index,name),name:name.slice(0,120),chains:[{id:'A',sequence}]};}name=line.slice(1).trim();if(!name)throw new Error('FASTA 标题不能为空');sequence='';}
+    if(line.startsWith('>')){if(name!==null)yield await finish();name=line.slice(1).trim();if(!name)throw new Error('FASTA 标题不能为空');sequence='';}
     else{if(name===null)throw new Error('FASTA 必须以 >标题 开始');sequence+=line.replace(/\s+/g,'').toUpperCase();if(sequence.length>100000)throw new Error(`FASTA ${name} 超过 100000 残基`);}
   }
-  if(name!==null){index++;if(!sequence)throw new Error(`FASTA ${name} 缺少序列`);yield {targetId:await stableTargetId(index,name),name:name.slice(0,120),chains:[{id:'A',sequence}]};}
+  if(name!==null)yield await finish();
   if(!index)throw new Error('文件没有有效目标');
 }
 
@@ -506,7 +521,7 @@ async function* campaignFileItems(file){
 // through aria-describedby, focus moves to that field (or the summary when no
 // field owns the failure), and editing the field clears the invalid state.
 function clearCampaignFormError(){
-  for(const id of ['campaign-name','campaign-seeds','campaign-database','campaign-file','campaign-select']){
+  for(const id of ['campaign-name','campaign-seeds','campaign-samples','campaign-database','campaign-file','campaign-select']){
     const field=$('#'+id);if(!field)continue;
     field.removeAttribute('aria-invalid');
     const base=field.dataset.baseDescribedby||'';if(base)field.setAttribute('aria-describedby',base);else field.removeAttribute('aria-describedby');
@@ -517,7 +532,7 @@ function showCampaignFormError(message){
   const error=$('#campaign-form-error');if(!error)return;
   const apply=()=>{error.textContent=message;};
   if(error.textContent===message){error.textContent='';requestAnimationFrame(apply);}else apply();
-  const fieldId=/种子/.test(message)?'campaign-seeds':/数据库/.test(message)?'campaign-database':/批次名称/.test(message)?'campaign-name':/批次/.test(message)?'campaign-select':/FASTA|JSONL|文件|标题|残基|目标/.test(message)?'campaign-file':null;
+  const fieldId=/采样/.test(message)?'campaign-samples':/种子/.test(message)?'campaign-seeds':/数据库/.test(message)?'campaign-database':/批次名称/.test(message)?'campaign-name':/批次/.test(message)?'campaign-select':/FASTA|JSONL|文件|标题|残基|目标/.test(message)?'campaign-file':null;
   const field=fieldId?$('#'+fieldId):null;
   if(field){
     if(!('baseDescribedby' in field.dataset))field.dataset.baseDescribedby=field.getAttribute('aria-describedby')||'';
@@ -540,11 +555,16 @@ async function submitCampaignFile(event){
     if(!form.name.trim())throw new Error('请填写批次名称');
     if(!file)throw new Error('请选择要导入的 FASTA / JSONL 文件');
     const snapshot=await campaignInputSnapshot(form.mode,form.fixedText);
+    if(batchInput.preview?.error)throw new Error(batchInput.preview.error);
     if(snapshot.mode==='fixed-target'&&(append?form.campaign?.engine:form.engine)==='reference')throw new Error('固定靶标组合需要配置真实预测引擎；公开参考回放不能计算新组合');
     if(snapshot.mode==='fixed-target'&&/\.(jsonl|ndjson)$/i.test(file.name))throw new Error('固定靶标筛选只接受候选 FASTA；已有多链 JSONL 请使用独立目标模式');
     if(append){const c=form.campaign;if(!c||c.sealed||c.status==='cancelled')throw new Error('请选择一个未封存、未取消的批次继续导入');checkCampaignInputContext(c.id,snapshot.context);id=c.id;}
     else{
       const seeds=form.seeds.split(/[,\s]+/).filter(Boolean).map(Number);if(!seeds.length||seeds.some(n=>!Number.isSafeInteger(n)||n<0))throw new Error('种子需要是非负整数');
+      if(seeds.length>20)throw new Error(`随机种子最多 20 个，当前为 ${seeds.length} 个，请减少后重试`);
+      if(new Set(seeds).size!==seeds.length)throw new Error('随机种子不能重复，请删除重复值');
+      const maxSamples=form.engine==='colabfold'?5:20;
+      if(!Number.isInteger(form.samples)||form.samples<1||form.samples>maxSamples)throw new Error(`每种子采样数需为 1–${maxSamples} 的整数`);
       const {engine,databaseProfile}=form;if(engine!=='reference'&&!databaseProfile)throw new Error('真实预测需要选择预检通过的数据库配置');
       const campaign=await api('/api/campaigns',{method:'POST',body:JSON.stringify({name:form.name.trim(),engine,placement:form.placement,databaseProfile:databaseProfile||'reference',settings:{seeds,numSamples:form.samples,numRecycles:engine==='alphafold3'?10:3,example:'ubiquitin-afdb'},executionProfile:{},status:'paused'})});id=campaign.id;batchState.campaign=campaign;
     }

@@ -240,7 +240,8 @@ function renderStudio() {
   const detail=`<div class="job-detail-bar"><div><strong>${name}</strong>${statusPill(job.status)}<span class="model-badge" style="margin-left:8px">${escapeHTML(engineNames[job.engine]||job.engine)}</span></div><div class="task-actions">${job.status==='running'||job.status==='queued'?`<button class="text-button" data-cancel="${job.id}">取消任务</button>`:''}${job.status==='failed'||job.status==='cancelled'?`<button class="text-button" data-retry="${job.id}">重新运行</button>`:''}<button class="text-button" id="copy-job-link" title="复制指向当前任务的链接（#job/<任务 ID>），打开后直接定位到该结构">复制链接</button><button class="text-button" id="export-job">导出任务 ${icon('download')}</button></div></div>`;
   if(job.resultAvailability?.status==='legacy-large-result')return summary+detail+window.renderResultAvailability(job);
   const viewerPanel=`<div class="panel viewer-panel"><div class="panel-heading"><h2>${icon('molecule')}三维结构<span class="structure-name">${name}</span></h2><div class="viewer-tabline">${renderViewerTabline(job)}</div></div><div class="viewer-container ${state.light?'light-viewer':''}" id="viewer-container"><div class="viewer-grid"></div><div id="molecule-viewer" class="viewer-canvas" role="img" aria-label="三维结构视图：${name}，${length} 个残基，${chains} 条链。可在下方残基序列列表中用键盘选择残基。"></div><div class="viewer-loading" id="viewer-loading">${job.status==='completed'?'<div class="loader"></div><span>构建三维视图</span>':`<div class="${job.status==='running'?'loader':''}"></div><span>${escapeHTML(job.error||statusLabels[job.status]||'等待计算结果')}</span>`}</div><div class="viewer-topline"><span class="viewer-badge"><i></i>${job.engine==='reference'?'公开参考结构':job.engine==='import'?'导入结构':'预测结构'}</span><span class="viewer-chip">${length} 个残基 · ${chains} 条链</span></div><div class="viewer-actions"><button class="viewer-action ${state.spinning?'active':''}" id="rotate-view" title="自动旋转" aria-label="自动旋转" aria-pressed="${state.spinning}">${icon('rotate')}</button><button class="viewer-action" id="reset-view" title="重置视角" aria-label="重置视角">${icon('target')}</button><button class="viewer-action" id="light-view" title="切换背景" aria-label="切换背景">${icon('sun')}</button><button class="viewer-action" id="snapshot-view" title="导出图片" aria-label="导出三维图片">${icon('camera')}</button><button class="viewer-action" id="fullscreen-view" title="全屏查看" aria-label="全屏查看">${icon('expand')}</button></div><div class="viewer-overlay-bottom"><svg class="axis" viewBox="0 0 40 40" aria-hidden="true"><path d="M13 27V6M13 27h23M13 27 3 36" stroke-width="1" stroke="#8aa6a7"/><text x="10" y="5" font-size="6" fill="#a2c4b1">Y</text><text x="35" y="25" font-size="6" fill="#adc391">X</text><text x="1" y="39" font-size="6" fill="#7fa1b9">Z</text></svg><span class="viewer-instructions">拖动旋转 · 滚轮缩放 · 点击残基</span></div></div><div class="viewer-toolbar"><div class="segmented" role="group" aria-label="分子显示方式"><button data-style="cartoon" class="${state.style==='cartoon'?'active':''}" aria-pressed="${state.style==='cartoon'}">Cartoon</button><button data-style="stick" class="${state.style==='stick'?'active':''}" aria-pressed="${state.style==='stick'}">Ball & stick</button><button data-style="surface" class="${state.style==='surface'?'active':''}" aria-pressed="${state.style==='surface'}">Surface</button></div><select class="color-select" id="color-mode" aria-label="结构着色"><option value="confidence" ${state.color==='confidence'?'selected':''}>${confidence.length?'按 pLDDT 着色':'按链着色'}</option><option value="spectrum" ${state.color==='spectrum'?'selected':''}>N → C 光谱</option><option value="chain" ${state.color==='chain'||(state.color==='interface'&&!ifaceData)||(state.color==='lir'&&!lirData)?'selected':''}>按链着色</option>${ifaceData?`<option value="interface" ${state.color==='interface'?'selected':''} title="界面着色（LIVIA Gray non-LIR 惯例）：非界面残基灰化、界面残基保持链色，界面即视觉焦点；ChimeraX interfaces 亦以浅灰剪影呈现非接触部分。仅依据后端已计算的高置信接触区间，前端不自行推距离；仅主模型可用，其余情况按链着色">界面着色</option>`:''}${lirData?`<option value="lir" ${state.color==='lir'?'selected':''} title="LIR/cLIR 着色（LIVIA gradient 惯例）：LIR 残基=链色浅色调、cLIR 接触残基=链色深色调、其余非 LIR 残基灰化——一图读出「可信界面在哪、其中真正接触在哪」（AFM-LIS/LIVIA，Kim &amp; Perrimon 2026；cLIS 接触以 Cα≤8 Å 代 Cβ 口径）。仅依据主模型 interfaceScores 的后端区间，前端不自行推距离；其余情况按链着色">LIR/cLIR 着色</option>`:''}</select><button class="text-button lowconf-toggle" id="lowconf-toggle" title="低置信区域显示（AF DB FAQ / PDBe-KB / PyMOL 惯例）：pLDDT<50 常为无结构带状、不应解读；PDBe-KB 查看器默认 <70 低不透明度；PyMOL 惯例隐藏 b<50。仅 Cartoon / Ball & stick 生效">低置信显示：${state.lowConf===1?'淡化 <70':state.lowConf===2?'隐藏 <50':'关'}</button>${ifaceData?`<button class="text-button" id="iface-toggle" title="界面接触残基高亮（PyMOL show sticks, byres … within N of 惯例：界面残基以强调色棍状显示）：高亮后端已计算的 PAE&lt;10 Å 且 Cα&lt;15 Å 高置信接触参与残基，前端不另行猜测距离。仅主模型、Cartoon / Ball & stick 生效">界面残基：${state.iface?'高亮':'关'}</button>`:''}${linesData?`<button class="text-button" id="contactlines-toggle" title="界面接触线（ChimeraX alphafold contacts 惯例：跨链 Cα&lt;8 Å 残基对之间画线，按该对较低方向 PAE 着色，0/5/10/15/20 Å 五档蓝→黄）：距离不过滤 PAE，PAE 着色传达置信；PAE 缺失的对不上色、不画；上限 2048 对。仅主模型、Cartoon / Ball & stick 生效">接触线：${state.contactLines?'显示':'关'}</button>`:''}${lirData?`<span class="lir-display-params" id="lir-display-params" style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#7a8a7f" title="LIR 显示精修（LIVIA display options）：补隙 ≤N 桥接 LIR 段间 ≤N 个非 LIR 残基的断口（连续显示）；最短段 ≥N 剔除长度不足的孤立 LIR 碎片、段内 cLIR 一并剔除。仅影响 3D LIR/cLIR 着色与序列条双色条，分数与 CSV 区间保持原始口径"><label>补隙 ≤<input type="number" id="lir-fill-gaps" min="0" max="50" step="1" value="${clampLirParam(state.lirFillGaps,0,50,10)}" style="width:3.2em"></label><label>最短段 ≥<input type="number" id="lir-min-seg" min="1" max="50" step="1" value="${clampLirParam(state.lirMinSeg,1,50,3)}" style="width:3.2em"></label><button class="text-button" id="lir-apply">应用</button>${cutoffsReady?`<label title="PAE 截断（LIVIA Cutoffs 惯例，默认 12 Å）：小于该值的跨链 PAE 格计入 LIS 族与 LIR">截断 PAE &lt;<input type="number" id="lir-pae-cutoff" min="1" max="30" step="0.5" value="${state.lirCutoffPae}" style="width:3.2em"> Å</label><label title="接触距离（默认 Cα≤8 Å，LIVIA 原文 Cβ≤8 Å）：cLIS/cLIR 仅计入 Cα 距离不大于该值的格">接触 Cα ≤<input type="number" id="lir-contact-cutoff" min="1" max="20" step="0.5" value="${state.lirCutoffContact}" style="width:3.2em"> Å</label><button class="text-button" id="${state.lirCutoffActive?'lir-cutoff-reset':'lir-cutoff-apply'}" title="截断口径复算（LIVIA Cutoffs 惯例）：按内联 PAE 矩阵 + 结构 Cα 在前端以与后端相同公式复算 LIS 族指标与 LIR/cLIR 显示集（有向格置信 1−v/截断、双向均值、接触格限距）；仅影响 3D 着色/序列条/脚本导出与重算读数，存储分数与 CSV 保持 12/8 原始口径；需结构 Cα 与残基一一对齐，失败则保持默认口径">${state.lirCutoffActive?`恢复默认口径`:'按口径重算'}</button>`:''}<button class="text-button" id="lir-cxc" title="导出 ChimeraX 可视化脚本（LIVIA .cxc 惯例）：非 LIR 残基灰 #B0B0B0、LIR 链色浅色调、cLIR 链色深色调，与三维 LIR/cLIR 着色同色；残基号为 1 起结构序号；结构与脚本放同目录或改 open 行；补隙/最短段参数同样生效">.cxc ↧</button><button class="text-button" id="lir-pml" title="导出 PyMOL 可视化脚本（LIVIA .pml 惯例）：set_color 浮点色 + chain/resi 选区，非 LIR 全灰、LIR 浅色、cLIR 深色；残基号为 1 起结构序号；结构与脚本放同目录或改 load 行；补隙/最短段参数同样生效">.pml ↧</button><select id="lir-export-mode" aria-label="脚本导出范围" title="导出范围（LIVIA full/partial 变体）：全结构=脚本指向完整结构文件并显示全部 cartoon；仅 LIR=脚本指向裁剪结构（-lir 文件名）、只显示 LIR 段，需同时下载裁剪结构文件；补隙/最短段参数同样生效"><option value="full" ${state.lirExportMode!=='partial'?'selected':''}>全结构</option><option value="partial" ${state.lirExportMode==='partial'?'selected':''}>仅 LIR</option></select>${state.lirExportMode==='partial'?`<button class="text-button" id="lir-struct" title="下载裁剪结构（LIVIA partial 变体）：仅保留各链精修后 LIR 残基（cLIR 为其子集），无 LIR 的链整链不保留；残基号保持原序号，PDB/CIF 按当前结构格式">裁剪结构 ↧</button>`:''}</span>`:''}</div><div class="viewer-legend">${confidence.length?`<div class="legend-stops"><span><i style="background:#65a5e8"></i>≥90</span><span><i style="background:#66d0d8"></i>70–90</span><span><i style="background:#e7ce68"></i>50–70</span><span><i style="background:#e59263"></i>&lt;50</span><span>pLDDT</span><span title="缺失置信度或无法精确对应残基"><i style="background:#8e9ca6"></i>未匹配</span></div>`:'<span>颜色表示链或序列位置</span>'}<span class="viewer-origin">${safeSourceLink(source)}</span></div></div>`;
-  return summary+detail+(result.warnings?.length?`<div class="error-banner">${result.warnings.map(escapeHTML).join('<br>')}</div>`:'')+`<div class="workspace-grid"><div class="left-column">${viewerPanel}${renderSequence(job,result)}${renderSampleAgreementCard(job)}</div><aside class="right-column">${renderConfidence(result)}${renderChainConfidence(job,result)}${renderDockqCard(job,result)}${renderPAE(result)}${renderDomainsCard(job)}<div class="provenance-card"><div class="provenance-label">${icon('shield')}来源与可复现性</div><p>${escapeHTML(source.mode==='reference'?'已发布的公开结构及分析数据，用于体验工作流。提交新的真实预测需配置对应引擎。':source.mode==='import'?'已导入的结构文件。结构本身不会自动产生模型置信度。':'输入序列、参数、执行日志与结果随任务保存在本地。')}<br>${escapeHTML(source.sourceLabel||source.model||engineNames[job.engine]||'')}</p></div></aside><div class="job-flow">${renderStageProgress(job)}${renderResultArtifacts(job)}</div><div class="analysis-block"><div class="analysis-head"><h2>分析</h2><button type="button" class="text-button" id="analysis-run-all">运行全部分析</button></div><div class="analysis-grid" id="analysis-grid">${renderInterfaceOverviewCard(job)}${renderInterfaceBondsCard(job)}${renderInterfaceAreaCard(job)}${renderClashCard(job)}${renderChainShapeCard(job)}${renderChainFitCard(job)}${renderLigandsCard(job)}${renderHelixCard(job)}${renderSasaCard(job)}${renderContactCard(job)}${renderCavityCard(job)}${renderRamaCard(job)}${renderSsbondCard(job)}</div></div><div class="lower-grid">${renderJobsTable(state.jobs.slice(0,4),'最近任务',true)}</div>`;
+  const failure=job.status==='failed'?`<div class="error-banner job-failure" role="alert"><strong>任务失败：</strong>${escapeHTML(job.error||'引擎未返回错误详情，可重新运行或查看任务日志')}</div>`:'';
+  return summary+detail+failure+(result.warnings?.length?`<div class="error-banner">${result.warnings.map(escapeHTML).join('<br>')}</div>`:'')+`<div class="workspace-grid"><div class="left-column">${viewerPanel}${renderSequence(job,result)}${renderSampleAgreementCard(job)}</div><aside class="right-column">${renderConfidence(result)}${renderChainConfidence(job,result)}${renderDockqCard(job,result)}${renderPAE(result)}${renderDomainsCard(job)}<div class="provenance-card"><div class="provenance-label">${icon('shield')}来源与可复现性</div><p>${escapeHTML(source.mode==='reference'?'已发布的公开结构及分析数据，用于体验工作流。提交新的真实预测需配置对应引擎。':source.mode==='import'?'已导入的结构文件。结构本身不会自动产生模型置信度。':'输入序列、参数、执行日志与结果随任务保存在本地。')}<br>${escapeHTML(source.sourceLabel||source.model||engineNames[job.engine]||'')}</p></div></aside><div class="job-flow">${renderStageProgress(job)}${renderResultArtifacts(job)}</div><div class="analysis-block"><div class="analysis-head"><h2>分析</h2><button type="button" class="text-button" id="analysis-run-all">运行全部分析</button></div><div class="analysis-grid" id="analysis-grid">${renderInterfaceOverviewCard(job)}${renderInterfaceBondsCard(job)}${renderInterfaceAreaCard(job)}${renderClashCard(job)}${renderChainShapeCard(job)}${renderChainFitCard(job)}${renderLigandsCard(job)}${renderHelixCard(job)}${renderSasaCard(job)}${renderContactCard(job)}${renderCavityCard(job)}${renderRamaCard(job)}${renderSsbondCard(job)}</div></div><div class="lower-grid">${renderJobsTable(state.jobs.slice(0,4),'最近任务',true)}</div>`;
 }
 
 function safeSourceLink(provenance) {const url=provenance.sourceUrl;return typeof url==='string'&&/^https?:\/\//.test(url)?`<a href="${escapeHTML(url)}" target="_blank" rel="noreferrer">${escapeHTML(provenance.sourceLabel||'原始来源')} ↗</a>`:escapeHTML(provenance.sourceLabel||'本地结果');}
@@ -643,8 +644,8 @@ function highlightMatch(text,query){
   }
   return out+escapeHTML(source.slice(i));
 }
-function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':'<div class="export-actions"><button class="text-button" id="export-jobs-csv">导出 CSV ↗</button><button class="text-button" id="export-jobs">导出 JSON ↗</button></div>'}</div><div class="table-scroll"><table><thead><tr>${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th><th>状态</th>${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"><td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div></td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td><button class="row-action" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="7"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p><button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>')}</tbody></table></div></section>`;}
-function filteredJobs() {return state.jobs.filter(j=>(state.filter==='all'||j.status===state.filter)&&`${j.name} ${j.id} ${j.engine} ${engineNames[j.engine]||''}`.toLowerCase().includes(state.search.toLowerCase()));}
+function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':`<div class="export-actions"><button class="text-button" id="export-jobs-csv"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 CSV ↗</button><button class="text-button" id="export-jobs"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 JSON ↗</button></div>`}</div><div class="table-scroll"><table><thead><tr>${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th><th>状态</th>${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"><td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div></td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td><button class="row-action" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="7"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p><button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="7"><div class="jobs-empty"><p>还没有任务</p><p class="subtle">新建预测提交自定义序列，或点击右上角“导入结构”查看本地 PDB / mmCIF 文件。</p><button type="button" class="button button-primary" data-empty-new-job>新建预测</button></div></td></tr>')}</tbody></table></div></section>`;}
+function filteredJobs() {const q=state.search.trim().toLowerCase();return state.jobs.filter(j=>(state.filter==='all'||j.status===state.filter)&&`${j.name} ${j.id} ${j.engine} ${engineNames[j.engine]||''}`.toLowerCase().includes(q));}
 function jobFilterCounts(){const counts={all:state.jobs.length};for(const job of state.jobs)counts[job.status]=(counts[job.status]||0)+1;return counts;}
 function updateJobFilterCounts(){const filter=$('#job-filter');if(!filter)return;const counts=jobFilterCounts();for(const option of filter.options){const base=option.dataset.label||option.textContent.replace(/（\d+）$/,'');option.dataset.label=base;option.textContent=`${base}（${counts[option.value]||0}）`;}}
 function refreshJobsTable() {
@@ -653,6 +654,7 @@ function refreshJobsTable() {
   const scroll=root.querySelector('.table-scroll')?.scrollLeft||0;
   root.innerHTML=renderJobsTable(sortedJobsForTable(filteredJobs()),'全部实验');hydrateIcons(root);
   root.querySelector('[data-clear-job-filters]')?.addEventListener('click',clearJobFilters);
+  root.querySelector('[data-empty-new-job]')?.addEventListener('click',openJobDialog);
   updateJobFilterCounts();
   const status=$('#jobs-result-status');if(status){const active=!!state.search.trim()||state.filter!=='all';status.textContent=(active?'筛选结果：':'任务列表：')+root.querySelectorAll('tbody tr[data-job-id]').length+' 个任务';}
   root.querySelectorAll('[data-job-id]').forEach(el=>el.addEventListener('click',()=>selectJob(el.dataset.jobId)));
@@ -1559,7 +1561,11 @@ function downloadInterfaceCsv(job) {
   const pairOf=(arr,a,b)=>arr.find(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a));
   const num=v=>Number.isFinite(v)?String(v):'';
   const fmtRanges=r=>Array.isArray(r)?r.filter(x=>Array.isArray(x)&&x.length===2&&Number.isInteger(x[0])&&Number.isInteger(x[1])).map(x=>x[0]===x[1]?`${x[0]+1}`:`${x[0]+1}–${x[1]+1}`).join(', '):'';
-  const cell=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+  // Free-text identity columns can carry a crafted job or chain name; reuse the
+  // jobs CSV formula-injection guard (CWE-1236) there. Derived numeric and
+  // range cells stay exact and are only quoted when they contain CSV syntax.
+  const cell=v=>{const s=String(v??'');return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+  const textCell=v=>{const s=String(v??'');return /^[\s\u0000-\u001f]*[=+\-@＝＋－＠]/.test(s)?csvTextCell(s):cell(s);};
   const header=['name','job_id','chain_a','chain_b','mean_pae_int','ipSAE','actifpTM','LIS','cLIS','iLIS','LIA','cLIA','iLIA','iLISA',
     'LIR_a','LIR_b','cLIR_a','cLIR_b','LIR_ranges_a','LIR_ranges_b','cLIR_ranges_a','cLIR_ranges_b',
     'LIpLDDT_a','LIpLDDT_b','cLIpLDDT_a','cLIpLDDT_b','LIpDockQN','LIpDockQ','LIpDockQ2','pDockQ','pDockQ2'];
@@ -1575,7 +1581,7 @@ function downloadInterfaceCsv(job) {
       Array.isArray(row.lipLddt)?num(row.lipLddt[0]):'',Array.isArray(row.lipLddt)?num(row.lipLddt[1]):'',
       Array.isArray(row.clipLddt)?num(row.clipLddt[0]):'',Array.isArray(row.clipLddt)?num(row.clipLddt[1]):'',
       num(row.lipdockqn),num(row.lipdockq),num(row.lipdockq2),num(row.pdockq),num(row.pdockq2)];
-    lines.push(values.map(cell).join(','));
+    lines.push(values.map((v,index)=>index<4?textCell(v):cell(v)).join(','));
   }
   downloadBlob(new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),`${(job?.name||'protein').replace(/[^\w.-]+/g,'-')}-interface-metrics.csv`);
 }
@@ -1610,6 +1616,17 @@ window.openCampaignFromCluster=async function(campaignId,stage=''){
   batchState.stage=stage;batchState.offset=0;navigate('campaigns');
 };
 async function refreshEnvironment() {try{state.system=await api('/api/system');state.engines=state.system.engines||[];if(state.view==='environment')renderMain();}catch(e){toast(e.message,true);}}
+// One request per click: cancel and retry actions disable themselves while
+// in flight (the same busy-state guard campaign actions use) so a double
+// click cannot send duplicate cancel/retry requests.
+async function runJobAction(button,busyLabel,action){
+  if(!button||button.dataset.busy==='true')return;
+  const previous=button.textContent;
+  button.dataset.busy='true';button.disabled=true;button.textContent=busyLabel;button.setAttribute('aria-busy','true');
+  try{await action();}
+  catch(e){toast(e.message,true);}
+  finally{button.dataset.busy='';button.disabled=false;button.removeAttribute('aria-busy');if(button.isConnected)button.textContent=previous;}
+}
 function bindViewEvents() {
   if(state.view==='cluster'&&window.bindClusterEvents)window.bindClusterEvents();
   if(state.view==='storage'&&window.bindStorageEvents)window.bindStorageEvents();
@@ -1617,8 +1634,8 @@ function bindViewEvents() {
   document.querySelectorAll('[data-goto]').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.goto)));
   document.querySelectorAll('[data-new-job]').forEach(el=>el.addEventListener('click',openJobDialog));
   document.querySelectorAll('[data-job-id]').forEach(el=>el.addEventListener('click',()=>selectJob(el.dataset.jobId)));
-  document.querySelectorAll('[data-cancel]').forEach(el=>el.addEventListener('click',async()=>{try{await api(`/api/jobs/${el.dataset.cancel}/cancel`,{method:'POST',body:'{}'});toast('已请求取消任务');await refreshJobs();}catch(e){toast(e.message,true);}}));
-  document.querySelectorAll('[data-retry]').forEach(el=>el.addEventListener('click',async()=>{try{const job=await api(`/api/jobs/${el.dataset.retry}/retry`,{method:'POST',body:'{}'});toast('已重新提交任务');await refreshJobs();await selectJob(job.id||el.dataset.retry);}catch(e){toast(e.message,true);}}));
+  document.querySelectorAll('[data-cancel]').forEach(el=>el.addEventListener('click',()=>runJobAction(el,'正在取消…',async()=>{await api(`/api/jobs/${el.dataset.cancel}/cancel`,{method:'POST',body:'{}'});toast('已请求取消任务');await refreshJobs();})));
+  document.querySelectorAll('[data-retry]').forEach(el=>el.addEventListener('click',()=>runJobAction(el,'正在重新提交…',async()=>{const job=await api(`/api/jobs/${el.dataset.retry}/retry`,{method:'POST',body:'{}'});toast('已重新提交任务');await refreshJobs();await selectJob(job.id||el.dataset.retry);})));
   $('#toggle-logs')?.addEventListener('click',()=>$('#inline-logs').classList.toggle('hidden'));
   $('#sequence-download')?.addEventListener('click',()=>{const job=state.job;if(!job)return;downloadBlob(new Blob([sequenceFastaText(job)+'\n'],{type:'text/plain;charset=utf-8'}),`${job.id||'foldspace'}.fasta`);toast('已下载 FASTA 文件');});
   $('#sequence-copy')?.addEventListener('click',async()=>{const button=$('#sequence-copy'),status=$('#sequence-copy-status');const ok=await copyTextToClipboard(sequenceFastaText());if(!ok){toast('复制失败，请手动选择序列',true);return;}button.textContent='已复制';if(status)status.textContent='序列已复制为 FASTA';toast('已复制 FASTA 序列');setTimeout(()=>{button.textContent='复制 FASTA';if(status)status.textContent='';},1600);});
@@ -1654,6 +1671,7 @@ function bindViewEvents() {
   $('#job-search')?.addEventListener('input',e=>{state.search=e.target.value;refreshJobsTable();});
   $('#job-search')?.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.value){e.preventDefault();e.target.value='';state.search='';refreshJobsTable();}});
   $('[data-clear-job-filters]')?.addEventListener('click',clearJobFilters);
+  $('[data-empty-new-job]')?.addEventListener('click',openJobDialog);
   $('#job-filter')?.addEventListener('change',e=>{state.filter=e.target.value;refreshJobsTable();});
   document.querySelectorAll('[data-style]').forEach(el=>el.addEventListener('click',()=>{state.style=el.dataset.style;if(state.style==='surface'&&state.lowConf)toast('Surface 模式不参与低置信区域显示');document.querySelectorAll('[data-style]').forEach(b=>{b.classList.toggle('active',b===el);b.setAttribute('aria-pressed',String(b===el));});applyViewerStyle();}));
   $('#color-mode')?.addEventListener('change',e=>{state.color=e.target.value;applyViewerStyle();});
@@ -1743,7 +1761,25 @@ function bindViewEvents() {
 }
 
 function parseFASTA(text) {const rows=text.trim().split(/\r?\n/);if(!rows.some(r=>r.trim().startsWith('>')))return [{id:'A',sequence:text.replace(/\s+/g,'').toUpperCase()}];const chains=[];let current=null;for(const line of rows){if(line.trim().startsWith('>')){current={id:String.fromCharCode(65+chains.length),label:line.trim().slice(1).trim(),sequence:''};chains.push(current);}else if(line.trim()){if(!current)throw new Error('FASTA 序列必须位于标题行之后');current.sequence+=line.replace(/\s+/g,'').toUpperCase();}}return chains;}
-function updateResidueCount() {try{const chains=parseFASTA($('#sequence-input').value);$('#input-residue-count').textContent=`${chains.reduce((n,c)=>n+c.sequence.length,0)} 个残基 · ${chains.length} ${$('#input-mode')?.value==='batch'?'个独立任务':'条链'}`;}catch{$('#input-residue-count').textContent='请检查 FASTA 格式';}}
+const STANDARD_AA='ACDEFGHIKLMNPQRSTVWY';
+function invalidResidueChars(chains){let count=0;const seen=new Set(),chars=[];for(const chain of chains)for(const ch of chain.sequence){if(!STANDARD_AA.includes(ch)){count++;if(!seen.has(ch)){seen.add(ch);chars.push(ch);}}}return {count,chars};}
+function formatBadChars(chars){return chars.slice(0,8).map(c=>c===' '?'空格':c).join('、')+(chars.length>8?' 等':'');}
+function maxResiduesLimit(){const limit=Number(state.system?.pipeline?.maxResiduesPerTarget);return Number.isInteger(limit)&&limit>0?limit:null;}
+function updateResidueCount() {
+  const meta=$('#input-residue-count');if(!meta)return;
+  try {
+    const chains=parseFASTA($('#sequence-input').value),total=chains.reduce((n,c)=>n+c.sequence.length,0);
+    const batch=$('#input-mode')?.value==='batch',limit=maxResiduesLimit();
+    if(!total){meta.textContent='0 个残基';meta.classList.remove('is-invalid');return;}
+    const label=`${total} 个残基 · ${chains.length} ${batch?'个独立任务':'条链'}`;
+    const empty=chains.find(c=>!c.sequence),invalid=invalidResidueChars(chains);
+    const overLimit=limit?(batch?chains.find(c=>c.sequence.length>limit):(total>limit?{length:total}:null)):null;
+    if(empty){meta.textContent=`${label} · 链 ${empty.label||empty.id} 缺少序列`;meta.classList.add('is-invalid');}
+    else if(invalid.count){meta.textContent=`${label} · 含 ${invalid.count} 个不支持字符：${formatBadChars(invalid.chars)}`;meta.classList.add('is-invalid');}
+    else if(overLimit){meta.textContent=batch?`${label} · 链 ${overLimit.label||overLimit.id} 长度 ${overLimit.sequence.length} 个残基，超过上限 ${limit}`:`${label} · 超过当前上限 ${limit} 个残基`;meta.classList.add('is-invalid');}
+    else{meta.textContent=label;meta.classList.remove('is-invalid');}
+  } catch { meta.textContent='请检查 FASTA 格式';meta.classList.add('is-invalid'); }
+}
 async function loadExample() {
   const initialSequence=$('#sequence-input').value;
   const button=$('#load-example-button');button.disabled=true;
@@ -1804,7 +1840,7 @@ function renderEngineOptions() {
 // (or to the summary when no single field owns the error). Editing the field
 // clears its invalid state.
 function clearJobFormError() {
-  for(const id of ['job-name','sequence-input','job-seeds']){
+  for(const id of ['job-name','sequence-input','job-seeds','job-samples','job-recycles']){
     const field=$('#'+id);if(!field)continue;
     field.removeAttribute('aria-invalid');
     const base=field.dataset.baseDescribedby||'';if(base)field.setAttribute('aria-describedby',base);else field.removeAttribute('aria-describedby');
@@ -1813,7 +1849,7 @@ function clearJobFormError() {
 }
 function showJobFormError(message) {
   const error=$('#form-error');if(!error)return;
-  const fieldId=/随机种子/.test(message)?'job-seeds':/FASTA|序列/.test(message)?'sequence-input':/任务名称/.test(message)?'job-name':null;
+  const fieldId=/每种子|采样|模型预测数/.test(message)?'job-samples':/Recycles/.test(message)?'job-recycles':/随机种子/.test(message)?'job-seeds':/FASTA|序列|链/.test(message)?'sequence-input':/任务名称/.test(message)?'job-name':null;
   const apply=()=>{error.textContent=message;};
   if(error.textContent===message){error.textContent='';requestAnimationFrame(apply);}else apply();
   if(fieldId){
@@ -1837,7 +1873,24 @@ async function showAcceptedJob(job,request) {
   try {await refreshJobs();}
   catch(error){setServiceState(error.message);toast(`任务 ${job.id.slice(0,12)} 已接收。列表暂未更新，恢复连接后继续跟踪。`,true);}
 }
-async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;clearJobFormError();const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const name=$('#job-name').value.trim();if(!name)throw new Error('请填写任务名称');const sequenceText=$('#sequence-input').value.trim();if(!sequenceText)throw new Error('请填写蛋白序列或多链 FASTA');const chains=parseFASTA(sequenceText),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);if(!seeds.length||seeds.some(n=>!Number.isInteger(n)||n<0))throw new Error('随机种子需要是非负整数，用逗号分隔');const payload={name,engine:state.selectedEngine,chains,seeds,numSamples:Number($('#job-samples').value),numRecycles:Number($('#job-recycles').value),priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
+async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;clearJobFormError();const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const name=$('#job-name').value.trim();if(!name)throw new Error('请填写任务名称');const sequenceText=$('#sequence-input').value.trim();if(!sequenceText)throw new Error('请填写蛋白序列或多链 FASTA');const chains=parseFASTA(sequenceText),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);
+const emptyChain=chains.find(c=>!c.sequence);if(emptyChain)throw new Error(`链 ${emptyChain.label||emptyChain.id} 缺少氨基酸序列，请删除空白标题行或补充序列`);
+const badResidues=invalidResidueChars(chains);if(badResidues.count)throw new Error(`序列中只能使用标准氨基酸字母（ACDEFGHIKLMNPQRSTVWY）；发现 ${badResidues.count} 个不支持字符：${formatBadChars(badResidues.chars)}。请删除后再试`);
+if($('#input-mode').value!=='batch'&&chains.length>26)throw new Error('单个预测最多支持 26 条蛋白链，请拆分为多个任务或改用批量模式');
+const residueLimit=maxResiduesLimit();
+if(residueLimit){
+  if($('#input-mode').value==='batch'){const over=chains.find(c=>c.sequence.length>residueLimit);if(over)throw new Error(`链 ${over.label||over.id} 长度 ${over.sequence.length} 个残基，超过当前上限 ${residueLimit}（PROTEIN_STUDIO_MAX_RESIDUES），请缩短或拆分序列`);}
+  else{const total=chains.reduce((n,c)=>n+c.sequence.length,0);if(total>residueLimit)throw new Error(`序列总长度 ${total} 个残基，超过当前上限 ${residueLimit}（PROTEIN_STUDIO_MAX_RESIDUES），请拆分为多个任务或缩短序列`);}
+}
+if(!seeds.length||seeds.some(n=>!Number.isInteger(n)||n<0))throw new Error('随机种子需要是非负整数，用逗号分隔');
+if(seeds.length>20)throw new Error(`随机种子最多 20 个，当前为 ${seeds.length} 个，请减少后重试`);
+if(new Set(seeds).size!==seeds.length)throw new Error('随机种子不能重复，请删除重复值');
+const selectedEngine=jobEngines().find(e=>e.id===state.selectedEngine),maxSamples=selectedEngine?.maxNumSamples||20;
+const numSamples=Number($('#job-samples').value),numRecycles=Number($('#job-recycles').value);
+if(!Number.isInteger(numSamples)||numSamples<1||numSamples>maxSamples)throw new Error(`每种子采样数需为 1–${maxSamples} 的整数`);
+if(state.selectedEngine==='alphafold2'&&chains.length===1&&numSamples!==1)throw new Error('AlphaFold 2 单体预测每次只生成 1 个模型，请将每模型预测数设为 1，并通过多个随机种子增加结果');
+if(!Number.isInteger(numRecycles)||numRecycles<1||numRecycles>50)throw new Error('Recycles 需为 1–50 的整数');
+const payload={name,engine:state.selectedEngine,chains,seeds,numSamples,numRecycles,priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
 
 const IMPORT_STRUCTURE_EXT=/\.(pdb|cif|mmcif)$/i,IMPORT_CONFIDENCE_EXT=/\.(json|npz|npy)$/i,IMPORT_ENTRY_LIMIT=10*1024*1024,IMPORT_DECOMPRESSED_TOTAL=40*1024*1024;
 async function decompressBytes(bytes,format) {
@@ -1899,10 +1952,23 @@ function bindStructureDrop() {
   const hasFiles=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
   const blocked=()=>[...document.querySelectorAll('dialog[open]')].some(dialog=>dialog.id!=='import-dialog');
   const hide=()=>{depth=0;overlay.classList.remove('is-active');};
+  // On the campaign page a dropped FASTA/JSONL belongs to the batch import form,
+  // so it fills #campaign-file and triggers the existing preview instead of
+  // being rejected by the structure-only import path.
+  const CAMPAIGN_DROP_EXT=/\.(fa|fasta|faa|fas|jsonl|ndjson)$/i;
+  const campaignDrop=file=>state.view==='campaigns'&&CAMPAIGN_DROP_EXT.test(file?.name||'');
+  const syncOverlayHint=()=>{
+    const hint=$('#drop-overlay-hint');if(!hint)return;
+    hint.textContent=campaignDropAllowed()
+      ?'支持 .fa / .fasta / .faa / .jsonl 批次文件，或 .pdb / .cif / .mmcif / .zip / .gz 结构文件'
+      :'支持 .pdb / .cif / .mmcif / .zip / .gz（10 MiB 以内），在浏览器本地解析';
+  };
+  const campaignDropAllowed=()=>state.view==='campaigns'&&!!document.querySelector('#campaign-file')&&!document.querySelector('#campaign-file').disabled;
   document.addEventListener('dragenter',event=>{
     if(!hasFiles(event))return;
     event.preventDefault();
     if(blocked())return;
+    syncOverlayHint();
     depth++;overlay.classList.add('is-active');
   });
   document.addEventListener('dragover',event=>{
@@ -1922,7 +1988,13 @@ function bindStructureDrop() {
     if(blocked())return;
     const files=Array.from(event.dataTransfer?.files||[]);
     if(!files.length)return;
-    if(files.length>1){toast('一次只能导入一个结构文件，请单独拖入 .pdb / .cif / .mmcif 或压缩包',true);return;}
+    if(files.length>1){toast(campaignDropAllowed()?'一次只能拖入一个文件，请单独拖入':'一次只能导入一个结构文件，请单独拖入 .pdb / .cif / .mmcif 或压缩包',true);return;}
+    if(campaignDrop(files[0])){
+      const input=$('#campaign-file');
+      if(input&&!input.disabled){
+        try{input.files=event.dataTransfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));toast(`已将 ${files[0].name} 填入批次文件，确认预览后提交`);return;}catch{}
+      }else{toast('批次正在导入，请稍候再拖入文件',true);return;}
+    }
     prepareImport(files[0]);
   });
   window.addEventListener('dragend',hide);
@@ -1964,7 +2036,7 @@ async function prepareImport(file) {
   state.importFile=structureFile;state.importConfidenceFiles=confidenceFiles;
   $('#import-filename').textContent=structureFile.name;
   $('#import-members').textContent=members.length>1?`（压缩包内 ${members.length} 个文件：${members.slice(0,8).join('、')}${members.length>8?' 等':''}）`:'';
-  $('#import-source').value='unknown';$('#confidence-files').value='';$('#import-error').textContent='';$('#import-dialog').showModal();$('#structure-file').value='';
+  $('#import-source').value='unknown';$('#confidence-files').value='';$('#import-error').textContent='';$('#import-dialog').showModal();$('#import-source').focus();$('#structure-file').value='';
 }
 function showImportError(message) {
   const error=$('#import-error');if(!error)return;

@@ -172,3 +172,5 @@
 .drop-overlay-card svg{width:34px;height:34px;stroke:var(--green);color:var(--green)}
 .drop-overlay-title{margin:0;font-size:18px;font-weight:650}
 .drop-overlay-hint{margin:0;font-size:13px;line-height:1.6;color:#c5d6d0}
+
+#input-residue-count.is-invalid{color:#b05f47;font-weight:600}

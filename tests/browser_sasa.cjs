@@ -157,6 +157,8 @@ const highlighted=page=>page.evaluate(()=>state.viewer.getModelList()[0].selecte
  assert.ok(+byResi['5'][6]>=0&&+byResi['5'][6]<=1,byResi['5'].join(','));
  assert.match(download.suggestedFilename(),/sa-ubq/);
  checks.push('export: per-residue CSV with area, both relative measures and the hydrophobic flag');
+ // Malformed / crafted chain identifiers cannot inject spreadsheet formulas or break columns.
+ assert.equal(await page.evaluate(()=>FoldspaceCSV.join([[1,2],['a,b','=SUM(A1)'],[0.5,'ok']])),'1,2\r\n"a,b","\'=SUM(A1)"\r\n0.5,ok');
 
  // 6. Pure anchors against biotite.structure.sasa (Fibonacci points, probe 1.4) and the Tien et al. 2013 maxima.
  const pure=await page.evaluate(({helixText,lysText,ubqText,crnText})=>{

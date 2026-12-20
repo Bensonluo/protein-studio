@@ -137,7 +137,7 @@
       const entry = cache.get(currentUrl());
       if (entry?.status !== 'done') return;
       const rows = window.FoldspaceSasa.table(entry.result);
-      downloadBlob(new Blob(['\ufeff' + rows.map(row => row.join(',')).join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'}),
+      downloadBlob(new Blob(['\ufeff' + window.FoldspaceCSV.join(rows) + '\r\n'], {type: 'text/csv;charset=utf-8'}),
         `${(state.job?.name || 'protein').replace(/[^\w.-]+/g, '-')}-solvent-accessibility.csv`);
     });
     document.querySelector('#sasa-clear')?.addEventListener('click', () => setChain(null));

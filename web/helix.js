@@ -146,7 +146,7 @@
       const entry = cache.get(currentUrl());
       if (entry?.status !== 'done') return;
       const rows = [['chain', 'resi', 'resn', 'ss'], ...entry.table];
-      downloadBlob(new Blob(['\ufeff' + rows.map(row => row.join(',')).join('\r\n') + '\r\n'], {type: 'text/csv;charset=utf-8'}),
+      downloadBlob(new Blob(['\ufeff' + window.FoldspaceCSV.join(rows) + '\r\n'], {type: 'text/csv;charset=utf-8'}),
         `${(state.job?.name || 'protein').replace(/[^\w.-]+/g, '-')}-secondary-structure.csv`);
     });
     document.querySelectorAll('#helix-matrix tbody tr[data-helix]').forEach(tr => {

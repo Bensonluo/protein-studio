@@ -15,7 +15,7 @@ const GROUPS=[
 ];
 const ORDER=['AlphaFold 2','AlphaFold 3','ColabFold','其他预测模型','nf-core/proteinfold','Nextflow','MMseqs2','NVIDIA MSA-Search NIM','可视化工具','参考结构','部署与运行'];
 const memory={group:'',query:''};
-let listed=[]; // the items of the last layout, in card order
+let slotItems=[]; // the item rendered in each slot, in DOM order (grouped, not file order)
 function groupOf(id){
  const key=String(id||'');
  const hit=GROUPS.find(entry=>key===entry[0]||key.startsWith(entry[0]+'-'));
@@ -38,25 +38,30 @@ function counts(items){
 function layout(items,card){
  const list=Array.isArray(items)?items:[],filter={...memory};
  const visible=filterSources(list,filter),byGroup=counts(list);
- listed=list.filter(item=>!filter.group||groupOf(item.id)===filter.group);
  const chips=[{group:'',count:list.length},...byGroup].map(entry=>{
   const label=entry.group||'全部';
   return `<button type="button" class="source-group" data-group="${text(entry.group)}" aria-pressed="${entry.group===filter.group}">${text(label)}<span>${entry.count}</span></button>`;
  }).join('');
+ const rendered=[];
  const sections=byGroup.map(entry=>{
   const rows=list.filter(item=>groupOf(item.id)===entry.group);
   if(filter.group&&filter.group!==entry.group)return '';
-  return `<section class="source-section" data-group="${text(entry.group)}" aria-label="${text(entry.group)}"${filter.group&&filter.group!==entry.group?' hidden':''}><h3>${text(entry.group)}<span>${rows.length}</span></h3><div class="source-grid">${rows.map(item=>`<div class="source-slot"${visible.includes(item)?'':' hidden'}>${card(item)}</div>`).join('')}</div></section>`;
+  const shown=rows.filter(item=>visible.includes(item));
+  rendered.push(...rows);
+  return `<section class="source-section" data-group="${text(entry.group)}" aria-label="${text(entry.group)}"${shown.length===0&&filter.query?' hidden':''}><h3>${text(entry.group)}<span>${filter.query?shown.length:rows.length}</span></h3><div class="source-grid">${rows.map(item=>`<div class="source-slot"${visible.includes(item)?'':' hidden'}>${card(item)}</div>`).join('')}</div></section>`;
  }).join('');
+ slotItems=rendered;
  const empty=visible.length?'':'<p class="section-note sources-empty">没有匹配的来源。</p>';
- return `<div class="source-filters"><div class="source-groups" role="group" aria-label="按项目筛选">${chips}</div><label class="source-search"><span>关键词</span><input type="search" id="source-search" placeholder="按标题、网址或许可证筛选" value="${text(filter.query)}" autocomplete="off"></label></div><div id="sources-list">${sections}${empty}</div>`;
+ return `<div class="source-filters"><div class="source-groups" role="group" aria-label="按项目筛选">${chips}</div><label class="source-search"><span>关键词</span><input type="search" id="source-search" placeholder="按标题、网址或许可证筛选" value="${text(filter.query)}" autocomplete="off"></label></div><p class="sr-only" id="sources-filter-status" role="status" aria-live="polite">显示 ${visible.length} 条来源</p><div id="sources-list">${sections}${empty}</div>`;
 }
 function bind(){
  const onClick=event=>{
   const button=event.target.closest('.source-group');
   if(!button||!document.getElementById('sources-list'))return;
-  memory.group=button.dataset.group||'';
+  const group=memory.group=button.dataset.group||'';
   renderMain();
+  // The group filter re-renders the page; keep keyboard focus on the pressed chip.
+  [...root.document.querySelectorAll('.source-group')].find(el=>(el.dataset.group||'')===group)?.focus({preventScroll:true});
  };
  const onInput=event=>{
   if(event.target.id!=='source-search')return;
@@ -79,12 +84,20 @@ function apply(filter){
  const slots=[...list.querySelectorAll('.source-slot')];
  let shown=0;
  slots.forEach((slot,index)=>{
-  const hit=filterSources([listed[index]],filter).length===1;
+  const hit=filterSources([slotItems[index]],filter).length===1;
   slot.hidden=!hit;if(hit)shown+=1;
+ });
+ list.querySelectorAll('.source-section').forEach(section=>{
+  const visibleSlots=section.querySelectorAll('.source-slot:not([hidden])').length;
+  section.hidden=visibleSlots===0&&!!String(filter.query||'').trim();
+  const count=section.querySelector('h3 span');
+  if(count)count.textContent=String(visibleSlots);
  });
  const empty=list.querySelector('.sources-empty');
  if(!shown&&!empty)list.insertAdjacentHTML('beforeend','<p class="section-note sources-empty">没有匹配的来源。</p>');
  else if(shown&&empty)empty.remove();
+ const status=root.document.getElementById('sources-filter-status');
+ if(status)status.textContent=`显示 ${shown} 条来源`;
 }
 const api={GROUPS,ORDER,groupOf,filterSources,counts,layout,bind,apply,get filter(){return {...memory};}};
 if(typeof module==='object'&&module.exports)module.exports=api;
