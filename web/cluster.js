@@ -100,6 +100,7 @@
     const opened=new Set([...element.querySelectorAll('details[open][data-cluster-detail]')].map(d=>d.dataset.clusterDetail));
     const scrolls=new Map([...element.querySelectorAll('[data-cluster-scroll]')].map(d=>[d.dataset.clusterScroll,[d.scrollLeft,d.scrollTop]]));
     element.innerHTML=html;
+    window.hydrateTables?.(element);
     element.querySelectorAll('details[data-cluster-detail]').forEach(d=>{d.open=opened.has(d.dataset.clusterDetail);});
     element.querySelectorAll('[data-cluster-scroll]').forEach(d=>{const position=scrolls.get(d.dataset.clusterScroll);if(position){d.scrollLeft=position[0];d.scrollTop=position[1];}});
     if(batch!==null&&batch!==undefined)element.querySelector(`[data-cv-batch="${CSS.escape(batch)}"]`)?.focus({preventScroll:true});

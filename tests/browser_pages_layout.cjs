@@ -251,6 +251,51 @@ try{
   assert.deepEqual(targetFail,[],'targets under 24px that break the spacing exception:\n'+targetFail.join('\n'));
   checks.push('controls meet WCAG 2.5.8 24px size or spacing exception ('+targetCount.join(' ')+')');
  }
+ // 13. Table semantics (WCAG 1.3.1 / 4.1.2): every table carries an accessible
+ // name (aria-label or caption), every th declares its axis via scope, and
+ // the decorative brand mark SVG is hidden from assistive tech.
+ {
+  const tableFail=[],tableCount=[];
+  for(const view of ['studio','jobs','campaigns','cluster','databases','pipeline','storage','sources','environment']){
+   await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(250);
+   const res=await page.evaluate(view=>{
+    const out=[];let tables=0;
+    for(const table of document.querySelectorAll('table')){
+     tables++;
+     if(!table.getAttribute('aria-label')&&!table.querySelector('caption'))out.push(view+' table without name');
+     for(const th of table.querySelectorAll('th')){
+      if(!['col','row'].includes(th.getAttribute('scope')))out.push(view+' th without scope: '+(th.textContent||'').trim().slice(0,12));
+     }
+    }
+    for(const svg of document.querySelectorAll('.brand-mark svg')){
+     if(svg.getAttribute('aria-hidden')!=='true')out.push(view+' brand-mark svg not aria-hidden');
+    }
+    return {out,tables};},view);
+   tableCount.push(view+':'+res.tables);tableFail.push(...res.out);
+  }
+  assert.deepEqual(tableFail,[],'table/SVG semantics gaps:\n'+tableFail.join('\n'));
+  checks.push('tables named and every th has scope; brand mark hidden ('+tableCount.join(' ')+')');
+ }
+ // 14. 3D viewport text alternative (WCAG 1.1.1) and toggle semantics
+ // (WCAG 4.1.2): the viewer canvas carries role=img + aria-label, the display
+ // mode group is labelled, style and rotation toggles expose aria-pressed,
+ // and the decorative axis gizmo is hidden from assistive tech.
+ {
+  await page.evaluate(()=>{state.view='studio';state.job=state.jobs[0];renderMain();});await page.waitForTimeout(400);
+  const res=await page.evaluate(()=>{
+   const out=[];
+   for(const img of document.querySelectorAll('[role="img"]')){if(!(img.getAttribute('aria-label')||'').trim())out.push('role=img without label');}
+   for(const b of document.querySelectorAll('[data-style],#rotate-view')){if(!['true','false'].includes(b.getAttribute('aria-pressed')))out.push('toggle without aria-pressed: '+(b.textContent||'').trim());}
+   for(const g of document.querySelectorAll('.viewer-toolbar .segmented')){if(g.getAttribute('role')!=='group'||!g.getAttribute('aria-label'))out.push('segmented without role=group label');}
+   for(const a of document.querySelectorAll('.viewer-overlay-bottom .axis')){if(a.getAttribute('aria-hidden')!=='true')out.push('axis svg not aria-hidden');}
+   const viewer=document.querySelector('#molecule-viewer[role="img"]');
+   if(!viewer)out.push('viewer container has no role=img');
+   else if(!/三维结构视图/.test(viewer.getAttribute('aria-label')||''))out.push('viewer label lacks description');
+   return out;
+  });
+  assert.deepEqual(res,[],'viewer semantics gaps:\n'+res.join('\n'));
+  checks.push('3D viewport has a text alternative; viewer toggles expose aria-pressed');
+ }
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));
