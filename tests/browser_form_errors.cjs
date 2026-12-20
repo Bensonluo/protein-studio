@@ -83,6 +83,19 @@ try{
  const fresh=await page.evaluate(()=>({error:document.querySelector('#form-error').textContent,invalid:document.querySelectorAll('#job-form [aria-invalid="true"]').length,describedby:document.querySelector('#sequence-input').getAttribute('aria-describedby')}));
  assert.deepEqual(fresh,{error:'',invalid:0,describedby:null});
  checks.push('reopening the dialog clears the previous error and invalid markers');
+ // 5b. Required fields use the same summary instead of native browser bubbles: the form is novalidate and each empty field is named and focused.
+ assert.equal(await page.locator('#job-form').getAttribute('novalidate'),'');
+ await page.locator('#job-name').fill('');await page.locator('#sequence-input').fill('');
+ await page.locator('#submit-job-button').click();
+ await page.waitForFunction(()=>document.querySelector('#form-error').textContent.includes('任务名称'));
+ let missing=await page.evaluate(()=>({active:document.activeElement.id,invalid:document.querySelector('#job-name').getAttribute('aria-invalid')}));
+ assert.deepEqual(missing,{active:'job-name',invalid:'true'});
+ await page.locator('#job-name').fill('新任务');await page.locator('#submit-job-button').click();
+ await page.waitForFunction(()=>document.querySelector('#form-error').textContent.includes('蛋白序列'));
+ missing=await page.evaluate(()=>({active:document.activeElement.id,invalid:document.querySelector('#sequence-input').getAttribute('aria-invalid'),nameInvalid:document.querySelector('#job-name').getAttribute('aria-invalid')}));
+ assert.deepEqual(missing,{active:'sequence-input',invalid:'true',nameInvalid:null});
+ checks.push('empty required fields report through the alert summary and focus each field instead of native bubbles');
+ await page.locator('#sequence-input').fill('>Chain_A\nMQIFVKTLTGK');await page.locator('#job-seeds').fill('1');
  // 6. A successful submit closes the dialog without leaving error state behind.
  rejectSubmit=false;
  await page.locator('#submit-job-button').click();

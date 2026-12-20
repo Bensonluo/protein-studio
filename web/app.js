@@ -24,7 +24,12 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.molecule}</svg>`;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:'recent', lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3, lirExportMode:'full', scoreMatrixLL:'ilis', scoreMatrixUR:'ilisa', lirCutoffPae:12, lirCutoffContact:8, lirCutoffActive:false, lirCutoffRows:null, lirCutoffJobId:null,importConfidenceFiles:null,dockqRefId:null,dockqRec:null,dockqLig:null,dockqResult:null};
+const JOBS_SORTS=['recent','confidence','name-asc','name-desc','created-desc','created-asc'];
+// The list sort is a workspace preference: remember it across reloads, ignore
+// corrupted or unknown stored values, and clear storage when back to default.
+function readJobsSort() {try{const value=localStorage.getItem('foldspace.jobsSort');return JOBS_SORTS.includes(value)?value:'recent';}catch{return 'recent';}}
+function saveJobsSort(value) {try{if(value&&value!=='recent')localStorage.setItem('foldspace.jobsSort',value);else localStorage.removeItem('foldspace.jobsSort');}catch{}}
+const state = {view:'studio', jobs:[], selectedId:null, job:null, system:{engines:[]}, engines:[], example:null, selectedEngine:'reference', viewer:null, style:'cartoon', color:'confidence', spinning:false, light:false, selectedResidue:null, search:'', filter:'all', pending:false, autoSeeded:false, sources:[], error:null, engineDrafts:{}, parametersEngine:null, submitting:false, selectionRequest:0, modelIndex:0, modelJobId:null, jobsSort:readJobsSort(), lowConf:0, iface:false, contactLines:false, contactLineCount:0, polling:false, ifaceFocus:null, lirFillGaps:10, lirMinSeg:3, lirExportMode:'full', scoreMatrixLL:'ilis', scoreMatrixUR:'ilisa', lirCutoffPae:12, lirCutoffContact:8, lirCutoffActive:false, lirCutoffRows:null, lirCutoffJobId:null,importConfidenceFiles:null,dockqRefId:null,dockqRec:null,dockqLig:null,dockqResult:null};
 const statusLabels = {completed:'已完成',running:'运行中',queued:'排队中',failed:'失败',cancelled:'已取消'};
 const engineNames = {reference:'参考结构',alphafold2:'AlphaFold 2',alphafold3:'AlphaFold 3',colabfold:'ColabFold',import:'结构导入'};
 const views = {studio:['结构工作台','结构工作台。','提交预测任务、导入结构，并在三维视图中查看模型与分析结果。'],jobs:['任务队列','任务队列。','查看预测任务的执行状态、参数与输出文件。'],pipeline:['预测管线','预测管线。','按阶段查看从输入校验到结果交付的处理流程。'],sources:['研究与依据','研究与依据。','列出各功能采用的实现及其文献与数据来源。'],environment:['运行环境','运行环境。','检查各计算引擎的可用状态，以及工作台与 GPU 预测环境的连接。']};
@@ -638,7 +643,7 @@ function highlightMatch(text,query){
   }
   return out+escapeHTML(source.slice(i));
 }
-function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':'<button class="text-button" id="export-jobs">导出当前筛选 ↗</button>'}</div><div class="table-scroll"><table><thead><tr>${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th><th>状态</th>${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"><td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div></td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td><button class="row-action" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="7"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p><button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>')}</tbody></table></div></section>`;}
+function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':'<div class="export-actions"><button class="text-button" id="export-jobs-csv">导出 CSV ↗</button><button class="text-button" id="export-jobs">导出 JSON ↗</button></div>'}</div><div class="table-scroll"><table><thead><tr>${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th><th>状态</th>${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"><td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div></td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td><button class="row-action" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="7"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p><button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>')}</tbody></table></div></section>`;}
 function filteredJobs() {return state.jobs.filter(j=>(state.filter==='all'||j.status===state.filter)&&`${j.name} ${j.id} ${j.engine} ${engineNames[j.engine]||''}`.toLowerCase().includes(state.search.toLowerCase()));}
 function jobFilterCounts(){const counts={all:state.jobs.length};for(const job of state.jobs)counts[job.status]=(counts[job.status]||0)+1;return counts;}
 function updateJobFilterCounts(){const filter=$('#job-filter');if(!filter)return;const counts=jobFilterCounts();for(const option of filter.options){const base=option.dataset.label||option.textContent.replace(/（\d+）$/,'');option.dataset.label=base;option.textContent=`${base}（${counts[option.value]||0}）`;}}
@@ -652,6 +657,7 @@ function refreshJobsTable() {
   const status=$('#jobs-result-status');if(status){const active=!!state.search.trim()||state.filter!=='all';status.textContent=(active?'筛选结果：':'任务列表：')+root.querySelectorAll('tbody tr[data-job-id]').length+' 个任务';}
   root.querySelectorAll('[data-job-id]').forEach(el=>el.addEventListener('click',()=>selectJob(el.dataset.jobId)));
   $('#export-jobs')?.addEventListener('click',()=>downloadJSON(filteredJobs(),'foldspace-filtered-jobs.json'));
+  $('#export-jobs-csv')?.addEventListener('click',()=>downloadCSV(jobsCsv(filteredJobs()),'foldspace-filtered-jobs.csv'));
   const table=root.querySelector('.table-scroll');if(table)table.scrollLeft=scroll;
   if(focusedId)[...root.querySelectorAll('[data-job-id]')].find(el=>el.dataset.jobId===focusedId)?.querySelector('button')?.focus({preventScroll:true});
   else if(focusedSort)root.querySelector(`[data-jobs-sort="${focusedSort}"]`)?.focus({preventScroll:true});
@@ -1523,6 +1529,23 @@ function applyViewerStyle() {
 function selectAtom(atom) {state.viewer?.removeAllLabels();state.viewer?.addLabel(`${atom.resn||''} ${atom.chain||''}:${atom.resi}`,{position:{x:atom.x,y:atom.y,z:atom.z},fontSize:11,backgroundColor:'#183c39',fontColor:'#e4f5d8',borderRadius:5,backgroundOpacity:.85});state.viewer?.render();const residues=getResidues();const i=residues.findIndex(r=>r.chain===(atom.chain||'A')&&(Number(r.residueNumber??r.index)===Number(atom.resi)||Number(r.resi)===Number(atom.resi)));if(i>=0)highlightSequence(i);else if($('#sequence-selection'))$('#sequence-selection').textContent=`${atom.resn||'Residue'} · ${atom.chain||'A'}:${atom.resi}`;}
 function highlightSequence(index) {document.querySelectorAll('.residue.selected').forEach(el=>el.classList.remove('selected'));const el=document.querySelector(`[data-residue="${index}"]`);el?.classList.add('selected');const residue=getResidues()[index];if(!residue)return;$('#sequence-selection').textContent=`${residue.chain||'A'}:${residue.residueNumber??residue.index??index+1} · ${residue.aa||''}${Number.isFinite(residue.plddt)?` · pLDDT ${residue.plddt.toFixed(1)}`:''}`;}
 function downloadJSON(value,name) {const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'});downloadBlob(blob,name);}
+// CSV export for spreadsheets: quote every field and double embedded quotes,
+// use CRLF rows and a UTF-8 BOM so Excel reads CJK text correctly. Text cells
+// that begin with a formula trigger (after any leading whitespace/control
+// characters) get a leading apostrophe so a crafted job name cannot run as a
+// spreadsheet formula (CSV injection, CWE-1236); numeric cells are left exact.
+function csvTextCell(value) {let text=value==null?'':String(value);if(/^[\s\u0000-\u001f]*[=+\-@＝＋－＠]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}
+function csvNumberCell(value) {return Number.isFinite(value)?String(value):'';}
+function jobsCsv(jobs) {
+  const rows=[['任务 ID','任务名称','模型 / 来源','状态','平均 pLDDT','序列长度','创建时间','更新时间'].map(v=>csvTextCell(v)).join(',')];
+  for(const job of jobs){
+    const length=job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||job.chainLength||0;
+    const plddt=job.status==='completed'&&Number.isFinite(job.result?.meanPlddt)?job.result.meanPlddt:NaN;
+    rows.push([csvTextCell(job.id||''),csvTextCell(job.name||''),csvTextCell(engineNames[job.engine]||job.engine||''),csvTextCell(statusLabels[job.status]||job.status||''),csvNumberCell(plddt),csvNumberCell(length||NaN),csvTextCell(job.createdAt||job.updatedAt||''),csvTextCell(job.updatedAt||'')].join(','));
+  }
+  return '\uFEFF'+rows.join('\r\n')+'\r\n';
+}
+function downloadCSV(text,name) {downloadBlob(new Blob([text],{type:'text/csv;charset=utf-8'}),name);}
 function downloadBlob(blob,name) {const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);}
 // Interface metrics CSV (LIVIA's core deliverable, adapted to this tool's
 // schema): one row per chain pair, missing values left blank (LIVIA writes
@@ -1627,6 +1650,7 @@ function bindViewEvents() {
     catch(e){toast(e.message,true);}
   });
   $('#export-jobs')?.addEventListener('click',()=>downloadJSON(filteredJobs(),'foldspace-filtered-jobs.json'));
+  $('#export-jobs-csv')?.addEventListener('click',()=>downloadCSV(jobsCsv(filteredJobs()),'foldspace-filtered-jobs.csv'));
   $('#job-search')?.addEventListener('input',e=>{state.search=e.target.value;refreshJobsTable();});
   $('#job-search')?.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.value){e.preventDefault();e.target.value='';state.search='';refreshJobsTable();}});
   $('[data-clear-job-filters]')?.addEventListener('click',clearJobFilters);
@@ -1707,7 +1731,7 @@ function bindViewEvents() {
   // document-level delegation listeners must register once or every render
   // stacks another copy and a single click fires N times.
   if(!bindViewEvents.bound){bindViewEvents.bound=true;
-  document.addEventListener('click',e=>{const sort=e.target.closest('[data-jobs-sort]');if(!sort)return;const key=sort.dataset.jobsSort,cur=state.jobsSort||'recent';if(key==='confidence'){state.jobsSort=cur==='confidence'?'recent':'confidence';}else{const first=key==='name'?key+'-asc':key+'-desc',second=key==='name'?key+'-desc':key+'-asc';if(cur===first)state.jobsSort=second;else if(cur===second)state.jobsSort='recent';else state.jobsSort=first;}refreshJobsTable();const statusEl=$('#jobs-result-status');if(statusEl){const next=state.jobsSort||'recent',label=key==='confidence'?'置信度':key==='name'?'任务名称':'创建时间';statusEl.textContent=next==='recent'?'已恢复任务默认顺序':`已按${label}${next.endsWith('-asc')?'升序':'降序'}排序`;}});
+  document.addEventListener('click',e=>{const sort=e.target.closest('[data-jobs-sort]');if(!sort)return;const key=sort.dataset.jobsSort,cur=state.jobsSort||'recent';if(key==='confidence'){state.jobsSort=cur==='confidence'?'recent':'confidence';}else{const first=key==='name'?key+'-asc':key+'-desc',second=key==='name'?key+'-desc':key+'-asc';if(cur===first)state.jobsSort=second;else if(cur===second)state.jobsSort='recent';else state.jobsSort=first;}saveJobsSort(state.jobsSort);refreshJobsTable();const statusEl=$('#jobs-result-status');if(statusEl){const next=state.jobsSort||'recent',label=key==='confidence'?'置信度':key==='name'?'任务名称':'创建时间';statusEl.textContent=next==='recent'?'已恢复任务默认顺序':`已按${label}${next.endsWith('-asc')?'升序':'降序'}排序`;}});
   document.addEventListener('click',e=>{const focus=e.target.closest('.iface-focus-btn');if(focus)focusInterfacePair(focus.dataset.a,focus.dataset.b,focus);});}
   $('#rotate-view')?.addEventListener('click',()=>{state.spinning=!state.spinning;state.viewer?.spin(state.spinning?'y':false,.3);$('#rotate-view').classList.toggle('active',state.spinning);$('#rotate-view').setAttribute('aria-pressed',String(state.spinning));});
   $('#reset-view')?.addEventListener('click',()=>{state.viewer?.zoomTo();state.viewer?.render();});
@@ -1813,7 +1837,7 @@ async function showAcceptedJob(job,request) {
   try {await refreshJobs();}
   catch(error){setServiceState(error.message);toast(`任务 ${job.id.slice(0,12)} 已接收。列表暂未更新，恢复连接后继续跟踪。`,true);}
 }
-async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;clearJobFormError();const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const chains=parseFASTA($('#sequence-input').value),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);if(!seeds.length||seeds.some(n=>!Number.isInteger(n)||n<0))throw new Error('随机种子需要是非负整数，用逗号分隔');const payload={name:$('#job-name').value.trim(),engine:state.selectedEngine,chains,seeds,numSamples:Number($('#job-samples').value),numRecycles:Number($('#job-recycles').value),priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
+async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;clearJobFormError();const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const name=$('#job-name').value.trim();if(!name)throw new Error('请填写任务名称');const sequenceText=$('#sequence-input').value.trim();if(!sequenceText)throw new Error('请填写蛋白序列或多链 FASTA');const chains=parseFASTA(sequenceText),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);if(!seeds.length||seeds.some(n=>!Number.isInteger(n)||n<0))throw new Error('随机种子需要是非负整数，用逗号分隔');const payload={name,engine:state.selectedEngine,chains,seeds,numSamples:Number($('#job-samples').value),numRecycles:Number($('#job-recycles').value),priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
 
 const IMPORT_STRUCTURE_EXT=/\.(pdb|cif|mmcif)$/i,IMPORT_CONFIDENCE_EXT=/\.(json|npz|npy)$/i,IMPORT_ENTRY_LIMIT=10*1024*1024,IMPORT_DECOMPRESSED_TOTAL=40*1024*1024;
 async function decompressBytes(bytes,format) {
@@ -1869,9 +1893,45 @@ async function readZipEntry(bytes,entry) {
   if(entry.method===8)return decompressBytes(data,'deflate-raw');
   throw new Error('zip 条目使用了不支持的压缩方式（method '+entry.method+'）：'+entry.name);
 }
+function bindStructureDrop() {
+  const overlay=$('#drop-overlay');if(!overlay)return;
+  let depth=0;
+  const hasFiles=event=>Array.from(event.dataTransfer?.types||[]).includes('Files');
+  const blocked=()=>[...document.querySelectorAll('dialog[open]')].some(dialog=>dialog.id!=='import-dialog');
+  const hide=()=>{depth=0;overlay.classList.remove('is-active');};
+  document.addEventListener('dragenter',event=>{
+    if(!hasFiles(event))return;
+    event.preventDefault();
+    if(blocked())return;
+    depth++;overlay.classList.add('is-active');
+  });
+  document.addEventListener('dragover',event=>{
+    if(!hasFiles(event))return;
+    event.preventDefault();
+    if(blocked())return;
+    event.dataTransfer.dropEffect='copy';
+  });
+  document.addEventListener('dragleave',event=>{
+    if(!hasFiles(event))return;
+    depth=Math.max(0,depth-1);
+    if(!depth)overlay.classList.remove('is-active');
+  });
+  document.addEventListener('drop',event=>{
+    if(!hasFiles(event))return;
+    event.preventDefault();hide();
+    if(blocked())return;
+    const files=Array.from(event.dataTransfer?.files||[]);
+    if(!files.length)return;
+    if(files.length>1){toast('一次只能导入一个结构文件，请单独拖入 .pdb / .cif / .mmcif 或压缩包',true);return;}
+    prepareImport(files[0]);
+  });
+  window.addEventListener('dragend',hide);
+  window.addEventListener('blur',hide);
+}
 async function prepareImport(file) {
   if(!file)return;
   if(file.size>10*1024*1024){toast('结构文件超过10 MiB，请通过运行器接入较大结果',true);return;}
+  if(!IMPORT_STRUCTURE_EXT.test(file.name)&&!/\.(zip|gz)$/i.test(file.name)){toast('仅支持 .pdb / .cif / .mmcif 结构文件或 .zip / .gz 压缩包',true);return;}
   let structureFile=file,confidenceFiles=[],members=[];
   try {
     if(/\.zip$/i.test(file.name)) {
@@ -1906,8 +1966,14 @@ async function prepareImport(file) {
   $('#import-members').textContent=members.length>1?`（压缩包内 ${members.length} 个文件：${members.slice(0,8).join('、')}${members.length>8?' 等':''}）`:'';
   $('#import-source').value='unknown';$('#confidence-files').value='';$('#import-error').textContent='';$('#import-dialog').showModal();$('#structure-file').value='';
 }
+function showImportError(message) {
+  const error=$('#import-error');if(!error)return;
+  const apply=()=>{error.textContent=message;};
+  if(error.textContent===message){error.textContent='';requestAnimationFrame(apply);}else apply();
+  error.focus();
+}
 async function importStructure(event) {
-  event.preventDefault();const file=state.importFile;if(!file)return;const button=$('#confirm-import'),submissionRequest=state.selectionRequest;if(button.disabled)return;button.disabled=true;$('#import-error').textContent='';
+  event.preventDefault();const file=state.importFile;if(!file)return;const button=$('#confirm-import'),submissionRequest=state.selectionRequest;if(button.disabled)return;button.disabled=true;const errorEl=$('#import-error');if(errorEl)errorEl.textContent='';
   try {
     const text=await file.text(),format=/\.(cif|mmcif)$/i.test(file.name)?'mmcif':'pdb';
     let confidence=null;const binaries=[];
@@ -1940,7 +2006,7 @@ async function importStructure(event) {
     const payload={name:file.name,structureText:text,format,source:$('#import-source').value,...(confidence?{confidence}:{}),...(binaries.length?{confidenceBinary:binaries}:{})};
     const body=JSON.stringify(payload);if(new Blob([body]).size>12*1024*1024)throw new Error('结构与置信度的合计请求超过12 MiB，请通过模型运行器接入');
     const job=await api('/api/import',{method:'POST',body});$('#import-dialog').close();state.importFile=null;state.importConfidenceFiles=null;toast('结构与可用分析结果已导入');await showAcceptedJob(job,submissionRequest);
-  }catch(error){$('#import-error').textContent=error.message;}finally{button.disabled=false;}
+  }catch(error){showImportError(error.message);}finally{button.disabled=false;}
 }
 
 async function refreshJobs() {
@@ -1998,6 +2064,7 @@ async function initialize() {
     if(event.key==='?'){event.preventDefault();$('#help-dialog').showModal();}
   });
   $('#import-form').addEventListener('submit',importStructure);document.querySelectorAll('[data-close-import]').forEach(el=>el.addEventListener('click',()=>$('#import-dialog').close()));$('#import-button').addEventListener('click',()=>$('#structure-file').click());$('#structure-file').addEventListener('change',e=>prepareImport(e.target.files[0]));
+  bindStructureDrop();
   window.addEventListener('hashchange',()=>{const jobHash=jobIdFromHash();if(jobHash){if(state.selectedId!==jobHash)selectJob(jobHash);return;}const view=location.hash.slice(1);if(views[view]&&state.view!==view){state.selectionRequest++;state.view=view;renderMain();focusPageHeading();if(view==='campaigns'||view==='databases')refreshCampaignData().catch(e=>toast(e.message,true));}});
   try {
     const [,system]=await Promise.all([api('/api/health'),api('/api/system')]);state.system=system;state.engines=system.engines||[];window.configurePublicDemo?.(system.publicDemo);setServiceState();

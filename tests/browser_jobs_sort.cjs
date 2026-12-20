@@ -88,6 +88,22 @@ try{
  await page.locator('#jobs-sort-confidence').click();await page.waitForTimeout(150);
  assert.deepEqual(await order(),['js-g','js-a','js-b']);
  checks.push('confidence sort still toggles back to recency');
+ // 6. The sort choice is remembered across reloads and corrupt values are ignored.
+ await page.locator('#jobs-sort-name').click();await page.waitForTimeout(150);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('foldspace.jobsSort')),'name-asc');
+ await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===3);await page.waitForTimeout(200);
+ assert.deepEqual(await order(),['js-a','js-b','js-g']);
+ assert.equal(await ariaSort('name'),'ascending');
+ checks.push('the selected sort persists across reload and restores the sorted rows and aria-sort');
+ await page.locator('#jobs-sort-name').click();await page.waitForTimeout(100);
+ await page.locator('#jobs-sort-name').click();await page.waitForTimeout(150);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('foldspace.jobsSort')),null);
+ assert.equal(await ariaSort('name'),'none');
+ await page.evaluate(()=>localStorage.setItem('foldspace.jobsSort','bogus-value'));
+ await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===3);await page.waitForTimeout(200);
+ assert.deepEqual(await order(),['js-g','js-a','js-b']);
+ assert.equal(await ariaSort('name'),'none');
+ checks.push('returning to recency clears storage and an unknown stored sort falls back to recency');
  assert.deepEqual(errors,[]);
  await page.screenshot({path:path.join(artifacts,'jobs_sort.png'),fullPage:true});
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));

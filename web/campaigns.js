@@ -63,7 +63,7 @@ async function refreshCampaignData(force=false){
 }
 
 function renderCampaigns(){
-  return `<div class="batch-layout"><aside class="panel batch-ingest"><div class="panel-heading"><h3>${icon('upload')}导入预测批次</h3></div><form id="campaign-form" class="batch-form">
+  return `<div class="batch-layout"><aside class="panel batch-ingest"><div class="panel-heading"><h3>${icon('upload')}导入预测批次</h3></div><form id="campaign-form" class="batch-form" novalidate>
     <label class="field-label" for="campaign-name">批次名称</label><input id="campaign-name" required maxlength="120" value="蛋白质结构筛选批次">
     <label class="field-label" for="campaign-engine">执行引擎</label><select id="campaign-engine"><option value="reference">公开参考回放</option></select><p id="campaign-engine-note" class="batch-helper">读取当前引擎能力…</p>
     <label class="field-label" for="campaign-database">数据库配置</label><select id="campaign-database"><option value="">参考回放无需数据库</option></select><div id="campaign-search-strategy" class="campaign-search-strategy"></div>
@@ -73,7 +73,7 @@ function renderCampaigns(){
     <label class="field-label" for="campaign-file" id="campaign-file-label">${batchInput.mode==='fixed-target'?'候选 FASTA 文件':'多记录 FASTA / JSONL 文件'}</label><input type="file" id="campaign-file" accept="${batchInput.mode==='fixed-target'?'.fa,.fasta,.faa,.fas':'.fa,.fasta,.faa,.fas,.jsonl,.ndjson'}" required><p class="batch-helper" id="campaign-input-help">${campaignInputHelp()}</p><div id="campaign-input-preview" class="campaign-input-preview" aria-live="polite">${renderCampaignInputPreview()}</div>
     <div class="parameter-grid"><div><label class="field-label" for="campaign-seeds">随机种子</label><input id="campaign-seeds" value="1" required></div><div><label class="field-label" for="campaign-samples">每种子采样数</label><input id="campaign-samples" type="number" value="1" min="1" max="20"></div></div>
     <label class="batch-check"><input type="checkbox" id="campaign-stream">边导入，边执行</label><label class="batch-check"><input type="checkbox" id="campaign-append">继续导入当前未封存批次</label><p class="batch-helper">默认完整导入、封存清单后启动。中断后保留已接收记录，重新选择同一文件继续导入可幂等去重。</p>
-    <div id="campaign-import-progress" class="batch-import-progress" aria-live="polite">${renderImportProgress()}</div><p id="campaign-form-error" class="form-error" role="alert"></p><button class="button button-primary" type="submit" id="campaign-submit" ${batchState.importing?'disabled':''}>${icon('play')}导入并启动管线</button>
+    <div id="campaign-import-progress" class="batch-import-progress" aria-live="polite">${renderImportProgress()}</div><p id="campaign-form-error" class="form-error" role="alert" tabindex="-1"></p><button class="button button-primary" type="submit" id="campaign-submit" ${batchState.importing?'disabled':''}>${icon('play')}导入并启动管线</button>
   </form></aside><div id="campaign-monitor" class="batch-monitor">${renderCampaignMonitor()}</div></div>`;
 }
 
@@ -450,6 +450,9 @@ function bindCampaignViewEvents(){
   $('#campaign-input-mode')?.addEventListener('change',e=>{batchInput.mode=e.target.value;batchInput.preview=null;syncCampaignInputMode();previewCampaignInput();});
   $('#campaign-fixed-target')?.addEventListener('input',e=>{batchInput.fixedText=e.target.value;clearTimeout(batchInput.previewTimer);batchInput.previewTimer=setTimeout(previewCampaignInput,250);});
   $('#campaign-file')?.addEventListener('change',()=>previewCampaignInput());
+  const clearIfInvalid=event=>{if(event.target?.getAttribute?.('aria-invalid')==='true')clearCampaignFormError();};
+  $('#campaign-form')?.addEventListener('input',clearIfInvalid);
+  $('#campaign-form')?.addEventListener('change',clearIfInvalid);
   $('#campaign-form')?.addEventListener('submit',submitCampaignFile);
   if(batchState.importing)lockCampaignInputForm(true);
 }
@@ -498,15 +501,44 @@ async function* campaignFileItems(file){
   if(!index)throw new Error('文件没有有效目标');
 }
 
+// Campaign form errors follow the same pattern as the job form: the alert
+// summary can take focus, the owning field is marked aria-invalid and linked
+// through aria-describedby, focus moves to that field (or the summary when no
+// field owns the failure), and editing the field clears the invalid state.
+function clearCampaignFormError(){
+  for(const id of ['campaign-name','campaign-seeds','campaign-database','campaign-file','campaign-select']){
+    const field=$('#'+id);if(!field)continue;
+    field.removeAttribute('aria-invalid');
+    const base=field.dataset.baseDescribedby||'';if(base)field.setAttribute('aria-describedby',base);else field.removeAttribute('aria-describedby');
+  }
+  const error=$('#campaign-form-error');if(error)error.textContent='';
+}
+function showCampaignFormError(message){
+  const error=$('#campaign-form-error');if(!error)return;
+  const apply=()=>{error.textContent=message;};
+  if(error.textContent===message){error.textContent='';requestAnimationFrame(apply);}else apply();
+  const fieldId=/种子/.test(message)?'campaign-seeds':/数据库/.test(message)?'campaign-database':/批次名称/.test(message)?'campaign-name':/批次/.test(message)?'campaign-select':/FASTA|JSONL|文件|标题|残基|目标/.test(message)?'campaign-file':null;
+  const field=fieldId?$('#'+fieldId):null;
+  if(field){
+    if(!('baseDescribedby' in field.dataset))field.dataset.baseDescribedby=field.getAttribute('aria-describedby')||'';
+    field.setAttribute('aria-invalid','true');
+    const base=field.dataset.baseDescribedby||'';field.setAttribute('aria-describedby',base?base+' campaign-form-error':'campaign-form-error');
+    // The form is locked while importing; wait until it re-enables so focus can land.
+    if(field.disabled)requestAnimationFrame(()=>field.focus());else field.focus();return;
+  }
+  error.focus();
+}
 async function submitCampaignFile(event){
   event.preventDefault();if(batchState.importing)return;
-  const file=$('#campaign-file').files[0],button=$('#campaign-submit'),errorEl=$('#campaign-form-error');if(!file)return;
+  const file=$('#campaign-file').files[0],button=$('#campaign-submit');
   const append=$('#campaign-append').checked,stream=$('#campaign-stream').checked;
   const form={mode:$('#campaign-input-mode').value,fixedText:$('#campaign-fixed-target').value,name:$('#campaign-name').value,engine:$('#campaign-engine').value,databaseProfile:$('#campaign-database').value,placement:$('#campaign-placement').value,seeds:$('#campaign-seeds').value,samples:Number($('#campaign-samples').value),campaign:batchState.campaign};
-  batchState.importing=true;lockCampaignInputForm(true);errorEl.textContent='';batchState.progress={read:0,accepted:0,duplicates:0,message:'检查输入构造…'};let id=null;
+  batchState.importing=true;lockCampaignInputForm(true);clearCampaignFormError();batchState.progress={read:0,accepted:0,duplicates:0,message:'检查输入构造…'};let id=null;
   const update=()=>{const el=$('#campaign-import-progress');if(el)el.innerHTML=renderImportProgress();};
   update();
   try{
+    if(!form.name.trim())throw new Error('请填写批次名称');
+    if(!file)throw new Error('请选择要导入的 FASTA / JSONL 文件');
     const snapshot=await campaignInputSnapshot(form.mode,form.fixedText);
     if(snapshot.mode==='fixed-target'&&(append?form.campaign?.engine:form.engine)==='reference')throw new Error('固定靶标组合需要配置真实预测引擎；公开参考回放不能计算新组合');
     if(snapshot.mode==='fixed-target'&&/\.(jsonl|ndjson)$/i.test(file.name))throw new Error('固定靶标筛选只接受候选 FASTA；已有多链 JSONL 请使用独立目标模式');
@@ -514,7 +546,7 @@ async function submitCampaignFile(event){
     else{
       const seeds=form.seeds.split(/[,\s]+/).filter(Boolean).map(Number);if(!seeds.length||seeds.some(n=>!Number.isSafeInteger(n)||n<0))throw new Error('种子需要是非负整数');
       const {engine,databaseProfile}=form;if(engine!=='reference'&&!databaseProfile)throw new Error('真实预测需要选择预检通过的数据库配置');
-      const campaign=await api('/api/campaigns',{method:'POST',body:JSON.stringify({name:form.name,engine,placement:form.placement,databaseProfile:databaseProfile||'reference',settings:{seeds,numSamples:form.samples,numRecycles:engine==='alphafold3'?10:3,example:'ubiquitin-afdb'},executionProfile:{},status:'paused'})});id=campaign.id;batchState.campaign=campaign;
+      const campaign=await api('/api/campaigns',{method:'POST',body:JSON.stringify({name:form.name.trim(),engine,placement:form.placement,databaseProfile:databaseProfile||'reference',settings:{seeds,numSamples:form.samples,numRecycles:engine==='alphafold3'?10:3,example:'ubiquitin-afdb'},executionProfile:{},status:'paused'})});id=campaign.id;batchState.campaign=campaign;
     }
     saveCampaignInputContext(id,snapshot.context);
     batchState.selectedId=id;batchState.offset=0;localStorage.setItem('foldspace.campaign',id);
@@ -524,6 +556,6 @@ async function submitCampaignFile(event){
     for await(const item of campaignConstructedItems(file,snapshot)){chunk.push(item);batchState.progress.read++;if(chunk.length===100)await flush();}
     await flush();await api(`/api/campaigns/${id}/seal`,{method:'POST',body:'{}'});await api(`/api/campaigns/${id}/resume`,{method:'POST',body:'{}'});
     batchState.progress.message='输入清单已封存，管线已启动。';toast(`已接收 ${formatCount(batchState.progress.accepted)} 项，开始跟踪批次`);
-  }catch(error){errorEl.textContent=error.message;batchState.progress.message='导入中断，已确认记录保留；选择同一文件继续未封存批次。';if(id)try{await api(`/api/campaigns/${id}/pause`,{method:'POST',body:'{}'});}catch{} }
+  }catch(error){showCampaignFormError(error.message);batchState.progress.message='导入中断，已确认记录保留；选择同一文件继续未封存批次。';if(id)try{await api(`/api/campaigns/${id}/pause`,{method:'POST',body:'{}'});}catch{} }
   finally{batchState.importing=false;lockCampaignInputForm(false);update();await refreshCampaignData();}
 }
