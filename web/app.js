@@ -45,8 +45,39 @@ async function api(path, options={}) {
   if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : data.message || `请求失败 (${response.status})`);
   return data;
 }
-function toast(message, error=false) { const el=document.createElement('div');el.className=`toast${error?' error':''}`;el.textContent=message;$('#toast-container').append(el);setTimeout(()=>el.remove(),5500); }
-function hydrateIcons(root=document) {root.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));hydrateTables(root);normalizeHeadingLevels();}
+// Status messages (WCAG 4.1.3 / 2.2.1): confirmations announce through the
+// persistent polite region and auto-dismiss after 5.5s with the timer paused
+// on hover or focus; errors use role=alert and stay until dismissed, since an
+// error that vanishes before it is read cannot be acted on. Every toast keeps
+// a real close button and the stack is capped so it never grows without bound.
+function toast(message, error=false) {
+  const container=$('#toast-container');if(!container)return;
+  const el=document.createElement('div');el.className=`toast${error?' error':''}`;
+  if(error)el.setAttribute('role','alert');
+  const text=document.createElement('span');text.className='toast-message';text.textContent=message;
+  const close=document.createElement('button');close.type='button';close.className='toast-close';close.setAttribute('aria-label','关闭提示');
+  const glyph=document.createElement('span');glyph.setAttribute('aria-hidden','true');glyph.textContent='×';close.append(glyph);
+  el.append(text,close);
+  const remove=()=>{clearTimeout(timer);el.remove();};
+  let timer=null;
+  close.addEventListener('click',remove);
+  close.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();remove();}});
+  container.append(el);
+  while(container.children.length>4)container.firstElementChild.remove();
+  if(error){
+    // role=alert announces on insertion; nothing else to schedule.
+  }else{
+    const status=$('#toast-status');
+    if(status){status.textContent='';requestAnimationFrame(()=>{if(status.isConnected)status.textContent=message;});}
+    const start=()=>{clearTimeout(timer);timer=setTimeout(remove,5500);};
+    start();
+    el.addEventListener('pointerenter',()=>clearTimeout(timer));
+    el.addEventListener('pointerleave',()=>{if(!el.contains(document.activeElement))start();});
+    el.addEventListener('focusin',()=>clearTimeout(timer));
+    el.addEventListener('focusout',()=>{if(!el.matches(':hover'))start();});
+  }
+}
+function hydrateIcons(root=document) {root.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));hydrateTables(root);normalizeHeadingLevels();hydrateScrollRegions(root);}
 // Heading outline (WCAG 1.3.1 / 2.4.6): several views emit section headings as
 // h3 straight under the page h1, skipping h2. The browser's accessible heading
 // level is native unless aria-level overrides it, so cap any jump to +1 in
@@ -83,13 +114,49 @@ function hydrateTables(root=document) {
     }
   }
 }
+// Keyboard access to scroll regions (WCAG 2.1.1 / 2.1.3): a horizontally or
+// vertically overflowing wrapper cannot be scrolled by keyboard users unless
+// it is focusable. Only overflowing wrappers take a tab stop, get a region
+// role and a label so the stop is announced; non-overflowing ones stay inert.
+const SCROLL_REGION_SELECTOR='.table-scroll,.storage-table-scroll,.cluster-table-wrap,.cluster-events,.chain-architecture-canvas,.cav-wrap,.ib-wrap,.ss-wrap,.rm-outliers,.dm-wrap,.sa-matrix-wrap,.io-structure,.sequence-container';
+function scrollRegionLabel(el) {
+  const own=el.getAttribute('data-scroll-label')||el.getAttribute('aria-label');
+  if(own)return own;
+  const table=el.querySelector('table[aria-label]');
+  if(table){const label=table.getAttribute('aria-label').trim();if(label)return label+'（可滚动）';}
+  const host=el.closest('section,.panel,.card');
+  const heading=host?.querySelector('h2,h3,h4');
+  if(heading){const copy=heading.cloneNode(true);copy.querySelectorAll('.count-pill,.count,small,.badge').forEach(n=>n.remove());const label=copy.textContent.replace(/\s+/g,' ').trim();if(label)return label+'（可滚动）';}
+  return '可滚动内容';
+}
+function hydrateScrollRegions(root=document) {
+  const candidates=[...(root.matches?.(SCROLL_REGION_SELECTOR)?[root]:[]),...root.querySelectorAll(SCROLL_REGION_SELECTOR)];
+  for(const el of candidates){
+    if(el.closest('dialog:not([open])'))continue;
+    const overflows=el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1;
+    if(overflows){
+      if(el.getAttribute('tabindex')!=='0')el.setAttribute('tabindex','0');
+      if(el.getAttribute('role')!=='region')el.setAttribute('role','region');
+      const label=scrollRegionLabel(el);
+      if(el.getAttribute('aria-label')!==label){el.setAttribute('aria-label',label);el.dataset.scrollAutoLabel='1';}
+    }else{
+      if(el.getAttribute('tabindex')==='0')el.removeAttribute('tabindex');
+      if(el.getAttribute('role')==='region')el.removeAttribute('role');
+      if(el.dataset.scrollAutoLabel){el.removeAttribute('aria-label');delete el.dataset.scrollAutoLabel;}
+    }
+  }
+}
+if(typeof window!=='undefined'){
+  let resizeTimer=null;
+  window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>hydrateScrollRegions(document),120);},{passive:true});
+}
 // Analysis panels and feature modules inject tables straight into their host
 // containers, so watch the DOM for newly added tables instead of relying on
 // every module to call the hydrator. childList only, so attribute writes made
 // here never re-trigger the observer.
 if(typeof MutationObserver!=='undefined'&&document.body){
   const pendingTables=new Set();let scheduled=false;
-  const hydratePending=()=>{scheduled=false;const roots=[...pendingTables];pendingTables.clear();for(const el of roots){if(el.isConnected)hydrateTables(el);}normalizeHeadingLevels();};
+  const hydratePending=()=>{scheduled=false;const roots=[...pendingTables];pendingTables.clear();for(const el of roots){if(el.isConnected)hydrateTables(el);}normalizeHeadingLevels();hydrateScrollRegions(document);};
   new MutationObserver(records=>{
     for(const r of records){for(const n of r.addedNodes){
       if(n.nodeType!==1)continue;
@@ -1707,7 +1774,35 @@ function renderEngineOptions() {
   $('#submit-job-button').disabled=state.submitting||!selected?.available;
   renderSubmissionRoute();
 }
-function openJobDialog() {$('#form-error').textContent='';renderEngineOptions();$('#job-dialog').showModal();$('#job-dialog').scrollTop=0;if(!$('#sequence-input').value)loadExample();setTimeout(()=>$('#job-name').focus(),50);}
+// Job form errors (WCAG 3.3.1 / 3.3.3): the message sits in a role=alert summary
+// that can take focus; the offending field also gets aria-invalid and
+// aria-describedby so it is tied to the message, and focus moves to that field
+// (or to the summary when no single field owns the error). Editing the field
+// clears its invalid state.
+function clearJobFormError() {
+  for(const id of ['job-name','sequence-input','job-seeds']){
+    const field=$('#'+id);if(!field)continue;
+    field.removeAttribute('aria-invalid');
+    const base=field.dataset.baseDescribedby||'';if(base)field.setAttribute('aria-describedby',base);else field.removeAttribute('aria-describedby');
+  }
+  const error=$('#form-error');if(error){error.textContent='';error.removeAttribute('data-pending');}
+}
+function showJobFormError(message) {
+  const error=$('#form-error');if(!error)return;
+  const fieldId=/随机种子/.test(message)?'job-seeds':/FASTA|序列/.test(message)?'sequence-input':/任务名称/.test(message)?'job-name':null;
+  const apply=()=>{error.textContent=message;};
+  if(error.textContent===message){error.textContent='';requestAnimationFrame(apply);}else apply();
+  if(fieldId){
+    const field=$('#'+fieldId);if(field){
+      if(!('baseDescribedby' in field.dataset))field.dataset.baseDescribedby=field.getAttribute('aria-describedby')||'';
+      field.setAttribute('aria-invalid','true');
+      const base=field.dataset.baseDescribedby||'';field.setAttribute('aria-describedby',base?base+' form-error':'form-error');
+      field.focus();return;
+    }
+  }
+  error.focus();
+}
+function openJobDialog() {clearJobFormError();renderEngineOptions();$('#job-dialog').showModal();$('#job-dialog').scrollTop=0;if(!$('#sequence-input').value)loadExample();setTimeout(()=>$('#job-name').focus(),50);}
 async function showAcceptedJob(job,request) {
   state.jobs=[job,...state.jobs.filter(item=>item.id!==job.id)];
   if(request===state.selectionRequest){
@@ -1718,7 +1813,7 @@ async function showAcceptedJob(job,request) {
   try {await refreshJobs();}
   catch(error){setServiceState(error.message);toast(`任务 ${job.id.slice(0,12)} 已接收。列表暂未更新，恢复连接后继续跟踪。`,true);}
 }
-async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;$('#form-error').textContent='';const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const chains=parseFASTA($('#sequence-input').value),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);if(!seeds.length||seeds.some(n=>!Number.isInteger(n)||n<0))throw new Error('随机种子需要是非负整数，用逗号分隔');const payload={name:$('#job-name').value.trim(),engine:state.selectedEngine,chains,seeds,numSamples:Number($('#job-samples').value),numRecycles:Number($('#job-recycles').value),priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){$('#form-error').textContent=error.message;$('#form-error').scrollIntoView({block:'nearest'});}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
+async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;clearJobFormError();const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const chains=parseFASTA($('#sequence-input').value),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);if(!seeds.length||seeds.some(n=>!Number.isInteger(n)||n<0))throw new Error('随机种子需要是非负整数，用逗号分隔');const payload={name:$('#job-name').value.trim(),engine:state.selectedEngine,chains,seeds,numSamples:Number($('#job-samples').value),numRecycles:Number($('#job-recycles').value),priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
 
 const IMPORT_STRUCTURE_EXT=/\.(pdb|cif|mmcif)$/i,IMPORT_CONFIDENCE_EXT=/\.(json|npz|npy)$/i,IMPORT_ENTRY_LIMIT=10*1024*1024,IMPORT_DECOMPRESSED_TOTAL=40*1024*1024;
 async function decompressBytes(bytes,format) {
@@ -1879,7 +1974,8 @@ async function pollWorkspace() {
 async function initialize() {
   hydrateIcons();state.view=views[location.hash.slice(1)]?location.hash.slice(1):'studio';renderMain();
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.view)));document.querySelector('.skip-link')?.addEventListener('click',e=>{e.preventDefault();$('#content')?.focus();});
-  $('#new-job-button').addEventListener('click',()=>{if(['campaigns','cluster'].includes(state.view)){navigate('campaigns');$('#campaign-name')?.focus();}else openJobDialog();});$('#job-form').addEventListener('submit',submitJob);$('#load-example-button').addEventListener('click',loadExample);$('#sequence-input').addEventListener('input',updateResidueCount);$('#input-mode').addEventListener('change',()=>{updateResidueCount();renderSubmissionRoute();});
+  $('#new-job-button').addEventListener('click',()=>{if(['campaigns','cluster'].includes(state.view)){navigate('campaigns');$('#campaign-name')?.focus();}else openJobDialog();});
+  $('#job-form').addEventListener('input',event=>{if(event.target?.getAttribute?.('aria-invalid')==='true')clearJobFormError();});$('#job-form').addEventListener('submit',submitJob);$('#load-example-button').addEventListener('click',loadExample);$('#sequence-input').addEventListener('input',updateResidueCount);$('#input-mode').addEventListener('change',()=>{updateResidueCount();renderSubmissionRoute();});
   document.querySelectorAll('[data-close-dialog]').forEach(el=>el.addEventListener('click',()=>$('#job-dialog').close()));$('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());$('[data-close-help]').addEventListener('click',()=>$('#help-dialog').close());
   // Keyboard navigation following the Gmail / GitHub / Linear "g then key"
   // convention: G then 1-9 jumps to the matching sidebar view, ? opens this
@@ -1898,6 +1994,7 @@ async function initialize() {
     }
     if(event.key==='g'&&!event.shiftKey){goPending=true;goTimer=setTimeout(resetGo,1500);return;}
     if(event.key==='/'&&!event.shiftKey){event.preventDefault();if(state.view!=='jobs')navigate('jobs');const input=$('#job-search');if(input){input.focus();if(input.value)input.select();}return;}
+    if(event.key==='n'&&!event.shiftKey){event.preventDefault();$('#new-job-button')?.click();return;}
     if(event.key==='?'){event.preventDefault();$('#help-dialog').showModal();}
   });
   $('#import-form').addEventListener('submit',importStructure);document.querySelectorAll('[data-close-import]').forEach(el=>el.addEventListener('click',()=>$('#import-dialog').close()));$('#import-button').addEventListener('click',()=>$('#structure-file').click());$('#structure-file').addEventListener('change',e=>prepareImport(e.target.files[0]));

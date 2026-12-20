@@ -358,6 +358,38 @@ try{
   assert.deepEqual(locFail,[],'cluster filter toggle state gaps:\n'+locFail.join('\n'));
   checks.push('cluster location filter exposes aria-pressed and updates it on selection');
  }
+ // 18. Keyboard access to overflowing scroll regions (WCAG 2.1.1 / 2.1.3):
+ // at a narrow viewport every horizontally/vertically overflowing scroll
+ // wrapper takes a tab stop, a region role and a non-empty label; wrappers
+ // that do not overflow stay out of the tab order, and a wrapper that stops
+ // overflowing after a resize gives its tab stop back.
+ {
+  const sel='.table-scroll,.storage-table-scroll,.cluster-table-wrap,.cluster-events,.chain-architecture-canvas,.cav-wrap,.ib-wrap,.ss-wrap,.rm-outliers,.dm-wrap,.sa-matrix-wrap,.io-structure,.sequence-container';
+  const scrollFail=[],scrollSeen=[];
+  await page.setViewportSize({width:390,height:844});
+  for(const view of ['jobs','storage','campaigns','pipeline','cluster']){
+   await page.evaluate(v=>{state.view=v;state.job=state.jobs[0];renderMain();},view);await page.waitForTimeout(350);
+   const rows=await page.evaluate(sel=>[...document.querySelectorAll(sel)].map(el=>({cls:el.className,overflow:el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1,tab:el.getAttribute('tabindex'),role:el.getAttribute('role'),label:el.getAttribute('aria-label')||''})),sel);
+   for(const r of rows){
+    if(r.overflow){
+     scrollSeen.push(view+':'+r.cls);
+     if(r.tab!=='0')scrollFail.push(view+' '+r.cls+' overflows without tabindex=0');
+     if(r.role!=='region')scrollFail.push(view+' '+r.cls+' overflows without role=region');
+     if(!r.label.trim())scrollFail.push(view+' '+r.cls+' overflows without aria-label');
+    }else{
+     if(r.tab!==null)scrollFail.push(view+' '+r.cls+' does not overflow but has tabindex');
+     if(r.role!==null)scrollFail.push(view+' '+r.cls+' does not overflow but has role '+r.role);
+    }
+   }
+  }
+  if(scrollSeen.length<2)scrollFail.push('expected several overflowing scroll regions at 390px, saw '+scrollSeen.length);
+  await page.setViewportSize({width:1450,height:1100});
+  await page.evaluate(()=>{state.view='jobs';state.job=state.jobs[0];renderMain();});await page.waitForTimeout(350);
+  const wide=await page.evaluate(sel=>[...document.querySelectorAll(sel)].map(el=>({cls:el.className,overflow:el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1,tab:el.getAttribute('tabindex'),role:el.getAttribute('role')})),sel);
+  for(const r of wide){if(!r.overflow&&(r.tab!==null||r.role!==null))scrollFail.push('after widening, '+r.cls+' still has tabindex/role');}
+  assert.deepEqual(scrollFail,[],'scroll region keyboard access gaps:\n'+scrollFail.join('\n'));
+  checks.push('overflowing scroll regions are keyboard-focusable labelled regions; non-overflowing ones stay inert ('+scrollSeen.length+' overflowing at 390px)');
+ }
  await page.screenshot({path:path.join(artifacts,'pages_layout.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:0}));

@@ -150,3 +150,14 @@
 .jobs-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:32px 16px;text-align:center}
 .jobs-empty p{margin:0;color:var(--ink-soft)}
 .search-hit{background:#f6e7a6;color:inherit;border-radius:2px;padding:0 1px}
+
+[role="region"][tabindex="0"]:focus-visible{outline:3px solid var(--focus);outline-offset:-2px}
+
+.toast{display:flex;align-items:flex-start;gap:10px}
+.toast-message{flex:1;line-height:1.6}
+.toast-close{background:none;color:inherit;font-size:16px;line-height:1;min-width:24px;min-height:24px;display:grid;place-items:center;border-radius:5px;opacity:.85;margin:-2px -8px -2px 0}
+.toast-close:hover{opacity:1;background:#ffffff1f}
+.toast-close:focus-visible{outline:2px solid #edf7e8;outline-offset:1px}
+
+#form-error:focus{outline:2px solid var(--focus);outline-offset:2px;border-radius:3px}
+#job-form [aria-invalid="true"]{border-color:#b05f47;box-shadow:0 0 0 1px #b05f47}

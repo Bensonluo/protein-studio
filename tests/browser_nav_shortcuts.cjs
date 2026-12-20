@@ -12,6 +12,7 @@ function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};if(url.pathname==='/api/system')return {engines:[]};
  if(url.pathname==='/api/jobs')return [job];
  if(url.pathname==='/api/jobs/ns-job')return job;
+ if(url.pathname==='/api/examples/ubiquitin-afdb')return {name:'泛素示例',chains:[{id:'A',sequence:'MQ'}]};
  if(url.pathname==='/api/campaigns')return {campaigns:[]};if(url.pathname==='/api/databases')return {databases:[]};
  if(url.pathname==='/api/pipeline/config')return {capabilities:[],predictionMode:'workers'};
  if(url.pathname==='/api/cluster')return {nodes:[],batches:[],transfers:[],events:[]};
@@ -91,6 +92,25 @@ try{
  await page.keyboard.press('?');await page.waitForFunction(()=>document.querySelector('#help-dialog')?.open===true);
  await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('#help-dialog')?.open===false);
  checks.push('/ in a search field stays text and does not pull focus while help is open');
+ // 11. N opens the new-prediction dialog; N typed in a field stays text and N is ignored while a dialog is open.
+ await page.locator('#job-search').fill('');await page.locator('#job-search').blur();
+ await page.keyboard.press('g');await page.keyboard.press('1');await page.waitForFunction(()=>location.hash==='#studio');
+ await page.keyboard.press('n');
+ await page.waitForFunction(()=>document.querySelector('#job-dialog')?.open===true);
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.querySelector('#job-dialog')?.open===false);
+ checks.push('N opens the new-prediction dialog and Escape closes it');
+ await page.keyboard.press('g');await page.keyboard.press('2');await page.waitForFunction(()=>location.hash==='#jobs');
+ await page.locator('#job-search').click();await page.keyboard.type('n');
+ assert.equal(await page.inputValue('#job-search'),'n');
+ assert.equal(await page.evaluate(()=>document.querySelector('#job-dialog')?.open),false);
+ await page.locator('#job-search').fill('');await page.locator('#job-search').blur();
+ await page.keyboard.press('?');await page.waitForFunction(()=>document.querySelector('#help-dialog')?.open===true);
+ assert.match(await page.locator('#help-dialog').textContent(),/N/);
+ await page.keyboard.press('n');await page.waitForTimeout(150);
+ assert.equal(await page.evaluate(()=>document.querySelector('#job-dialog')?.open),false);
+ await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('#help-dialog')?.open===false);
+ checks.push('N typed in a field stays text and is ignored while the help dialog is open');
  assert.deepEqual(errors,[]);
  await page.screenshot({path:path.join(artifacts,'nav_shortcuts.png')});
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
