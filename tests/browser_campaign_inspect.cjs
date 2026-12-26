@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),output=path.join(root,'artifacts');
-const python=process.env.PYTHON_BIN||'/Users/luopeng/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3';
+const python=process.env.PYTHON_BIN||path.join(root,'.venv/bin/python');
 const checks=[],errors=[];let browser,server,temp,base,page;
 const fixture=`
 import os,sys,signal,threading
@@ -77,7 +77,7 @@ async function downloadJsonl(page,selector){
   await page.locator('.campaign-filter-chips [data-stage-filter=""]').click();await page.waitForFunction(()=>document.querySelectorAll('.batch-items tbody tr').length===25);checks.push('Pagination and quick stage filters work without loading the entire manifest');
   await page.locator('.campaign-filter-chips [data-stage-filter=""]').focus();await page.evaluate(()=>refreshCampaignData());assert.ok(await page.evaluate(()=>document.activeElement.closest('.campaign-filter-chips')!==null));checks.push('Ledger refresh preserves keyboard focus on quick stage filters');
   const all=await downloadJsonl(page,'[data-campaign-export="all"]');assert.equal(all.length,28);assert.ok(all.every(x=>!('result' in x)&&!('input' in x)&&!('resultPath' in x)));checks.push('Native all-target JSONL download contains metadata, not sequences, PAE or private result paths');
-  await page.selectOption('#campaign-select',running.id);await page.waitForFunction(()=>document.querySelector('.campaign-overview')?.textContent.includes('66.7%'));
+  await page.selectOption('#campaign-select',running.id);await page.waitForFunction(()=>document.querySelector('.batch-stats')?.textContent.includes('66.7%'));
   await page.locator('.campaign-filter-chips [data-stage-filter="failed"]').click();await page.waitForFunction(()=>document.querySelectorAll('.batch-items tbody tr').length===1);
   await page.locator('.campaign-target-link').click();await page.waitForSelector('.campaign-inspect-error');
   assert.ok((await page.locator('.campaign-inspect-error').textContent()).includes('sequence index is unavailable'));

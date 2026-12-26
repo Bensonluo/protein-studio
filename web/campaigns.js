@@ -53,10 +53,13 @@ function renderCampaignMonitorRegion(){
   const focusValue=focusAttribute?active.getAttribute(focusAttribute):null;
   const focusInChips=!!active.closest?.('.campaign-filter-chips');
   const tableScroll=monitor.querySelector('.table-scroll')?.scrollLeft||0;
+  // Keep the caret where the reader left it in a text field inside the monitor.
+  const caret=active?.id&&('selectionStart' in active)?[active.selectionStart,active.selectionEnd]:null;
   monitor.innerHTML=renderCampaignMonitor();monitor.setAttribute('aria-busy',String(batchState.loading));hydrateIcons(monitor);bindCampaignMonitorEvents();
   const table=monitor.querySelector('.table-scroll');if(table)table.scrollLeft=tableScroll;
   const restore=focusId?document.getElementById(focusId):focusTarget?[...monitor.querySelectorAll('[data-inspect-target]')].find(el=>el.dataset.inspectTarget===focusTarget):focusAttribute?[...monitor.querySelectorAll(`[${focusAttribute}]`)].find(el=>el.getAttribute(focusAttribute)===focusValue&&!!el.closest('.campaign-filter-chips')===focusInChips):null;
   restore?.focus({preventScroll:true});
+  if(restore&&caret&&'selectionStart' in restore&&restore.setSelectionRange){try{restore.setSelectionRange(...caret);}catch{/* not a text field */}}
 }
 async function refreshCampaignData(force=false){
   if(batchState.loading){if(force||campaignViewKey()!==batchState.requestView)batchState.refreshQueued=true;setCampaignRefreshBusy(batchState.refreshQueued);return;}
@@ -201,9 +204,11 @@ function renderCampaignOverview(){
     const bands=campaignBandEntries(c.metrics?.scoreBands);
     const counts=c.counts||{},done=counts.completed||0,total=c.totalItems||0;
     const status=c.isComplete?(counts.failed?'已结束':'已完成'):({active:'执行中',paused:'已暂停',cancelled:'已取消'}[c.status]||c.status);
-    return `<tr${c.id===batchState.selectedId?' class="active"':''}><td><button class="campaign-pick text-button" data-campaign-pick="${escapeHTML(c.id)}">${escapeHTML(c.name)}</button></td><td><span class="batch-item-state ${escapeHTML(c.status)}">${status}</span></td><td class="mono">${formatCount(total)}</td><td class="mono">${formatCount(done)}${total?` · ${Math.round(done/total*100)}%`:''}</td><td class="mono">${formatCount(counts.failed||0)}</td><td>${campaignMiniBar(bands?.iptm||[])}</td><td>${campaignMiniBar(bands?.plddt||[])}</td></tr>`;
+    const searchText=`${c.name} ${status} ${c.status||''}`.toLowerCase();
+    return `<tr data-overview-text="${escapeHTML(searchText)}"${c.id===batchState.selectedId?' class="active"':''}><td><button class="campaign-pick text-button" data-campaign-pick="${escapeHTML(c.id)}">${escapeHTML(c.name)}</button></td><td><span class="batch-item-state ${escapeHTML(c.status)}">${status}</span></td><td class="mono">${formatCount(total)}</td><td class="mono">${formatCount(done)}${total?` · ${Math.round(done/total*100)}%`:''}</td><td class="mono">${formatCount(counts.failed||0)}</td><td>${campaignMiniBar(bands?.iptm||[])}</td><td>${campaignMiniBar(bands?.plddt||[])}</td></tr>`;
   }).join('');
-  return `<details class="campaign-overview-details" open><summary>批次概览 · ${formatCount(list.length)} 个批次</summary><div class="table-scroll"><table class="campaign-overview"><thead><tr><th>批次</th><th>状态</th><th>目标</th><th>已交付</th><th>失败</th><th>ipTM 分布</th><th>pLDDT 分布</th></tr></thead><tbody>${rows}</tbody></table></div><p class="campaign-inspect-hint">来自批次列表轮询的账本聚合；点击批次切换。分布条与所选批次面板同口径（EBI ipTM 三带 / AF DB pLDDT 四带）。</p></details>`;
+  const search=batchState.overviewSearch||'';
+  return `<details class="campaign-overview-details"${batchState.overviewOpen===false?'':' open'}><summary>批次概览 · ${formatCount(list.length)} 个批次</summary><div class="campaign-overview-tools"><input id="campaign-overview-search" type="search" class="campaign-overview-search" aria-label="搜索批次" placeholder="搜索批次名称或状态，空格分隔多个关键词" value="${escapeHTML(search)}" autocomplete="off"><span class="subtle" data-overview-count hidden></span></div><div class="table-scroll"><table class="campaign-overview"><thead><tr><th>批次</th><th>状态</th><th>目标</th><th>已交付</th><th>失败</th><th>ipTM 分布</th><th>pLDDT 分布</th></tr></thead><tbody>${rows}</tbody></table></div><p class="campaign-inspect-hint">来自批次列表轮询的账本聚合；点击批次切换。分布条与所选批次面板同口径（EBI ipTM 三带 / AF DB pLDDT 四带）。</p><p class="campaign-overview-empty subtle" hidden>没有符合搜索的批次 <button type="button" class="text-button" data-overview-clear>清空搜索</button></p></details>`;
 }
 function campaignBandRow(metric,ariaText,entries){
   const segs=entries.filter(entry=>entry.count>0);
@@ -513,6 +518,7 @@ function bindCampaignViewEvents(){
   if(batchState.importing)lockCampaignInputForm(true);
 }
 function bindCampaignMonitorEvents(){
+  bindCampaignOverviewSearch();
   $('[data-campaign-pick-file]')?.addEventListener('click',()=>{
     const input=$('#campaign-file');
     if(!input||input.disabled)return;
@@ -634,4 +640,31 @@ async function submitCampaignFile(event){
     batchState.progress.message='输入清单已封存，管线已启动。';toast(`已接收 ${formatCount(batchState.progress.accepted)} 项，开始跟踪批次`);
   }catch(error){showCampaignFormError(error.message);batchState.progress.message='导入中断，已确认记录保留；选择同一文件继续未封存批次。';if(id)try{await api(`/api/campaigns/${id}/pause`,{method:'POST',body:'{}'});}catch{} }
   finally{batchState.importing=false;lockCampaignInputForm(false);update();await refreshCampaignData();}
+}
+
+/* Filter the batch overview in place so typing keeps focus and scroll. */
+function applyCampaignOverviewSearch(){
+  const input=$('#campaign-overview-search');if(!input)return;
+  const terms=input.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows=[...document.querySelectorAll('.campaign-overview tbody tr[data-overview-text]')];
+  let shown=0;
+  for(const row of rows){const match=terms.every(term=>row.dataset.overviewText.includes(term));row.hidden=!match;if(match)shown++;}
+  const count=$('[data-overview-count]');
+  if(count){count.hidden=!terms.length||!shown;count.textContent=`显示 ${shown} / ${rows.length} 个批次`;}
+  const empty=$('.campaign-overview-empty');if(empty)empty.hidden=shown>0;
+}
+function bindCampaignOverviewSearch(){
+  /* Remember the collapsed state; a monitor refresh rebuilds the overview. */
+  const details=$('.campaign-overview-details');
+  details?.querySelector(':scope > summary')?.addEventListener('click',()=>{batchState.overviewOpen=!details.open;});
+  const input=$('#campaign-overview-search');
+  if(input){
+    if(batchState.overviewSearch===undefined)batchState.overviewSearch='';
+    input.addEventListener('input',()=>{batchState.overviewSearch=input.value;applyCampaignOverviewSearch();});
+    if(input.value)applyCampaignOverviewSearch();
+    // Escape clears the search (like the other views) without leaving the field.
+    input.addEventListener('keydown',event=>{if(event.key==='Escape'&&input.value){event.preventDefault();event.stopPropagation();batchState.overviewSearch='';input.value='';applyCampaignOverviewSearch();}});
+  }
+  const clear=()=>{if(input)input.value='';batchState.overviewSearch='';applyCampaignOverviewSearch();};
+  document.querySelector('[data-overview-clear]')?.addEventListener('click',()=>{clear();input?.focus();});
 }

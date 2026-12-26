@@ -228,6 +228,28 @@ class JobStore:
                 self._event(conn, job["id"], status, error or "Cancelled task recovered after restart.", job["progress"])
             return len(rows)
 
+    def rename(self, job_id, name):
+        if not isinstance(name, str):
+            raise ValueError("Task name must be text.")
+        name = name.strip()
+        if not name:
+            raise ValueError("Task name cannot be empty.")
+        if len(name) > 120 or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+            raise ValueError("Task name must be at most 120 characters on one line.")
+        with self._connection(write=True) as conn:
+            job = self._read(conn, job_id)
+            if job is None:
+                return None
+            if job.get("name") != name:
+                job["name"] = name
+                # A retry builds its name from the kept submission, so it follows the new name.
+                if isinstance(job.get("_submission"), dict):
+                    job["_submission"]["name"] = name
+                # A rename is not progress: the task keeps its place in time-ordered lists.
+                conn.execute("UPDATE jobs SET document=? WHERE id=?", (
+                    json.dumps(job, ensure_ascii=False, allow_nan=False), job_id))
+            return job
+
     def delete(self, job_id):
         with self._connection(write=True) as conn:
             job = self._read(conn, job_id)

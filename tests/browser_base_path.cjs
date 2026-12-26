@@ -16,9 +16,17 @@ const root=path.resolve(__dirname,'..');let temporary,server,browser;const error
     server.once('exit',code=>{clearTimeout(timer);reject(Error('HTTP fixture exited '+code+': '+stderr));});
   });
   const origin='http://127.0.0.1:'+port;
+  const structureText=await fs.readFile(path.join(root,'fixtures/181L.pdb'),'utf8');
+  // The matrix must match the structure residue for residue and exceed the inline
+  // limit, so it is stored as a file-backed artifact: learn the residue count first.
+  const probe=await fetch(origin+'/foldspace/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    name:'Subpath residue probe',source:'experimental',format:'pdb',structureText})});
+  assert.equal(probe.status,201);
+  const residues=(await probe.json()).chains.reduce((sum,chain)=>sum+chain.sequence.length,0);
+  assert.ok(residues>128,'fixture must exceed the inline PAE limit');
   const seeded=await fetch(origin+'/foldspace/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    name:'Subpath browser fixture',source:'experimental',format:'pdb',structureText:await fs.readFile(path.join(root,'fixtures/1CRN.pdb'),'utf8'),
-    confidence:{pae:Array.from({length:129},(_,i)=>Array.from({length:129},(_,j)=>(i+j)/10))}
+    name:'Subpath browser fixture',source:'experimental',format:'pdb',structureText,
+    confidence:{pae:Array.from({length:residues},(_,i)=>Array.from({length:residues},(_,j)=>(i+j)/10))}
   })});
   assert.equal(seeded.status,201);const job=await seeded.json();
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});

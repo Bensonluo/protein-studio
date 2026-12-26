@@ -10,7 +10,7 @@ const crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),artifacts=path.join(root,'artifacts');
-const python=process.env.PYTHON_BIN||'/Users/luopeng/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3';
+const python=process.env.PYTHON_BIN||path.join(root,'.venv/bin/python');
 const checks=[],errors=[],requests=[],receipts=[];let processHandle,browser,page,temp,base,orphan,cacheRoot,report;
 const harness=`
 import json,sys,signal,threading

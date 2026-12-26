@@ -193,6 +193,12 @@ class StudioApplication:
         if os.environ.get('PROTEIN_STUDIO_PREDICTION_MODE', 'legacy') == 'workers' and submission.get('engine') != 'reference':
             raise ValueError('Real prediction jobs use campaigns in workers mode; legacy subprocess submission would bypass resident GPU ownership.')
 
+    def rename(self, job_id, name):
+        job = self.store.rename(job_id, name)
+        if job is None:
+            raise KeyError("Task not found.")
+        return public_job(job)
+
     def delete(self, job_id):
         if not self.store.delete(job_id):
             raise KeyError("Task not found.")
@@ -1029,6 +1035,15 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if method == "POST" and action == "cancel":
                     self._read_json(required=False)
                     job = self.app.store.cancel(job_id)
+                    if job is None:
+                        raise KeyError("Task not found.")
+                    self._json(200, public_job(job))
+                    return
+                if method == "POST" and action == "name":
+                    payload = self._read_json()
+                    if not isinstance(payload, dict) or set(payload) != {"name"}:
+                        raise ValueError("Expected a JSON object with a single name field.")
+                    job = self.app.store.rename(job_id, payload["name"])
                     if job is None:
                         raise KeyError("Task not found.")
                     self._json(200, public_job(job))

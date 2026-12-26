@@ -12,15 +12,19 @@ const jobs=[
  {id:'jf-2',name:'Beta 夹具',engine:'reference',status:'failed',updatedAt:1,chains:[{id:'A',sequence:'AC'}],result:null}
 ];
 const files={'jf-1/structure':read('1CRN.pdb')};
+const renames=[];
 function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};if(url.pathname==='/api/system')return {engines:[]};
  if(url.pathname==='/api/jobs')return jobs;
  if(url.pathname==='/api/jobs/jf-1')return jobs[0];
  if(url.pathname==='/api/jobs/jf-2')return jobs[1];
+ const member=jobs.find(job=>url.pathname==='/api/jobs/'+job.id);if(member)return member;
  if(url.pathname==='/api/campaigns')return {campaigns:[]};if(url.pathname==='/api/databases')return {databases:[]};
  if(url.pathname==='/api/pipeline/config')return {capabilities:[],predictionMode:'workers'};
  if(url.pathname==='/api/cluster')return {nodes:[],batches:[],transfers:[],events:[]};
  if(url.pathname==='/api/storage')return {state:{}};
+ // A task removed mid-request answers 404, as the service does.
+ if(/^\/api\/jobs\/[^/]+$/.test(url.pathname))return {__status:404,error:'Task not found.'};
  throw new Error('Unexpected fixture endpoint '+url.pathname);
 }
 fs.mkdirSync(artifacts,{recursive:true});
@@ -29,14 +33,17 @@ server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://lo
 // Jobs are added to the fixture list as well as the page state, so a background
 // poll that reloads /api/jobs cannot drop them mid-test.
 function removeJob(page,id){const index=jobs.findIndex(job=>job.id===id);if(index>=0)jobs.splice(index,1);return page.evaluate(id=>{state.jobs=state.jobs.filter(job=>job.id!==id);refreshJobsTable();},id);}
-async function addJob(page,job){jobs.push(job);await page.evaluate(j=>{state.jobs=[...state.jobs.filter(x=>x.id!==j.id),j];refreshJobsTable();},job);}
+async function addJob(page,job){const index=jobs.findIndex(x=>x.id===job.id);if(index>=0)jobs.splice(index,1);jobs.push(job);await page.evaluate(j=>{state.jobs=[...state.jobs.filter(x=>x.id!==j.id),j];refreshJobsTable();},job);}
 try{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',error=>errors.push(error.message));
+ const deletes=[];let deleteStatus=200;
  await page.route('**/api/**',async route=>{const url=new URL(route.request().url());const key=url.pathname.replace('/api/jobs/','');
+  if(route.request().method()==='DELETE'){deletes.push(url.pathname);const index=jobs.findIndex(job=>'/api/jobs/'+job.id===url.pathname);if(index>=0&&deleteStatus!==409)jobs.splice(index,1);return route.fulfill({status:deleteStatus,contentType:'application/json',body:JSON.stringify(deleteStatus===200?{deleted:true}:{error:deleteStatus===404?'Task not found.':'Cancel this task and wait for the worker to stop before deleting it.'})});}
+  if(route.request().method()==='POST'&&/\/api\/jobs\/[^/]+\/name$/.test(url.pathname)){renames.push({path:url.pathname,...route.request().postDataJSON()});const job=jobs.find(job=>'/api/jobs/'+job.id+'/name'===url.pathname);if(job)job.name=route.request().postDataJSON().name;return route.fulfill({contentType:'application/json',body:JSON.stringify(job||{error:'Task not found.'})});}
   if(files[key]!==undefined)return route.fulfill({contentType:'text/plain',body:files[key]});
-  return route.fulfill({contentType:'application/json',body:JSON.stringify(payload(url))});
+  const body=payload(url);return route.fulfill({status:body?.__status||200,contentType:'application/json',body:JSON.stringify(body)});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/#jobs`,{waitUntil:'domcontentloaded'});
  await page.waitForSelector('#job-search');
@@ -166,6 +173,159 @@ try{
  await page.locator('#job-search').press('Escape');await page.waitForTimeout(150);
  assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（4）');
  checks.push('status counts follow the search like facets');
+ // 9. Deleting a task asks on the spot, can be kept, and removes it from the list.
+ await page.locator('#job-search').fill('');await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length>0);const rowsBefore=await rowCount();
+ await page.evaluate(()=>selectJob('jf-2'));
+ await page.waitForSelector('[data-delete="jf-2"]');
+ await page.locator('[data-delete="jf-2"]').click();
+ const confirm=page.locator('.job-delete-confirm');
+ assert.equal(await confirm.isVisible(),true);assert.match(await confirm.textContent(),/Beta 夹具/);assert.match(await confirm.textContent(),/无法恢复/);assert.equal(await page.locator('[data-delete="jf-2"]').isVisible(),false);
+ await page.locator('[data-delete-keep]').click();
+ assert.equal(await confirm.count(),0);assert.equal(await page.locator('[data-delete="jf-2"]').isVisible(),true);assert.deepEqual(deletes,[]);
+ await page.locator('[data-delete="jf-2"]').click();
+ const deleted=page.waitForResponse(r=>r.request().method()==='DELETE');
+ await page.locator('[data-delete-confirm]').click();await deleted;
+ await page.waitForFunction(()=>!document.querySelector('#jobs-table-container tbody tr[data-job-id="jf-2"]'));
+ assert.deepEqual(deletes,['/api/jobs/jf-2']);
+ await page.waitForFunction(()=>/已删除任务/.test(document.querySelector('#toast-container').textContent));
+ assert.equal(await page.evaluate(()=>state.jobs.length),rowsBefore-1);
+ assert.notEqual(await page.evaluate(()=>state.selectedId),'jf-2');assert.ok(await page.locator('.job-detail-bar strong').count());
+ checks.push('deleting a task asks for confirmation with its name, can be kept, and removes it from the list');
+ // 10. A task removed elsewhere is reported as gone; a running one keeps the question and explains why.
+ deleteStatus=404;
+ await page.evaluate(()=>selectJob('jf-1'));
+ await page.waitForSelector('[data-delete="jf-1"]');
+ await page.locator('[data-delete="jf-1"]').click();
+ const gone=page.waitForResponse(r=>r.request().method()==='DELETE');
+ await page.locator('[data-delete-confirm]').click();await gone;
+ await page.waitForFunction(()=>!document.querySelector('.job-delete-confirm')&&/已不在任务列表中/.test(document.querySelector('#toast-container').textContent));
+ assert.equal(await page.locator('.toast.error').count(),0);assert.notEqual(await page.evaluate(()=>state.selectedId),'jf-1');
+ deleteStatus=409;
+ await page.evaluate(()=>selectJob('jf-x'));
+ await page.waitForSelector('[data-delete="jf-x"]');
+ await page.locator('[data-delete="jf-x"]').click();
+ const refused=page.waitForResponse(r=>r.request().method()==='DELETE');
+ await page.locator('[data-delete-confirm]').click();await refused;
+ await page.waitForSelector('.toast.error');
+ assert.match(await page.locator('.toast.error').last().textContent(),/任务仍在运行/);assert.doesNotMatch(await page.locator('.toast.error').last().textContent(),/worker/);
+ await page.waitForFunction(()=>{const b=document.querySelector('[data-delete-confirm]');return b&&!b.disabled&&b.textContent==='确认删除';});
+ assert.equal(await page.locator('.job-delete-confirm').count(),1);assert.equal(await page.evaluate(()=>state.jobs.length),rowsBefore-2);
+ await page.locator('[data-delete-keep]').click();
+ assert.equal(await page.locator('.job-delete-confirm').count(),0);
+ deleteStatus=200;
+ checks.push('a task removed elsewhere is reported as gone, and a running task keeps the question with a plain reason');
+ // 11. Renaming happens in place: Enter saves, Escape keeps the old name, an empty name is refused.
+ // The refused delete above still removed the task from the fixture list; put it back.
+ deleteStatus=200;
+ await addJob(page,{id:'jf-x',name:'<img src=x onerror=window.__xss=1> 夹具',engine:'reference',status:'completed',updatedAt:4,chains:[],result:null});
+ await page.evaluate(()=>selectJob('jf-x'));
+ await page.waitForSelector('[data-rename="jf-x"]');
+ await page.locator('[data-rename="jf-x"]').click();
+ const renameInput=page.locator('.job-rename-input');
+ assert.equal(await renameInput.count(),1);assert.equal(await renameInput.inputValue(),jobs.find(job=>job.id==='jf-x').name);
+ await renameInput.fill('改名后的任务');await renameInput.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('.job-detail-bar strong')?.textContent==='改名后的任务');
+ assert.match(await page.title(),/改名后的任务/);
+ assert.deepEqual(renames.map(r=>r.path),['/api/jobs/jf-x/name']);assert.deepEqual(renames[0],{path:'/api/jobs/jf-x/name',name:'改名后的任务'});
+ assert.equal(await page.locator('.job-rename').count(),0);
+ assert.equal(await page.evaluate(()=>state.jobs.find(job=>job.id==='jf-x').name),'改名后的任务');
+ assert.match(await page.locator('.job-detail-bar strong').textContent(),/改名后的任务/);
+ await page.locator('[data-rename="jf-x"]').click();
+ await page.locator('.job-rename-input').fill('不会保存');await page.locator('.job-rename-input').press('Escape');
+ assert.equal(await page.locator('.job-rename').count(),0);assert.equal(renames.length,1);assert.match(await page.locator('.job-detail-bar strong').textContent(),/改名后的任务/);
+ await page.locator('[data-rename="jf-x"]').click();
+ await page.locator('.job-rename-input').fill('   ');await page.locator('[data-rename-save]').click();
+ await page.waitForSelector('.toast.error');
+ assert.equal(renames.length,1);assert.equal(await page.locator('.job-rename').count(),1);
+ await page.locator('[data-rename-keep]').click();
+ checks.push('renaming a task happens in place: Enter saves, Escape keeps the old name, an empty name is refused');
+ // 12. The task list renames in place too, without opening the task.
+ await page.evaluate(()=>navigate('jobs'));
+ await page.waitForSelector('[data-rename-row="jf-x"]');
+ const selectedBefore=await page.evaluate(()=>state.selectedId);
+ await page.locator('[data-rename-row="jf-x"]').click();
+ assert.equal(await page.evaluate(()=>state.view),'jobs');
+ await page.locator('.job-rename-input').fill('列表里改名');await page.locator('.job-rename-input').press('Enter');
+ await page.waitForFunction(()=>document.querySelector('#jobs-table-container tr[data-job-id="jf-x"] .job-name')?.textContent==='列表里改名');
+ assert.equal(renames.length,2);assert.equal(await page.locator('.job-rename').count(),0);
+ assert.equal(await page.evaluate(()=>state.view),'jobs');assert.equal(await page.evaluate(()=>state.selectedId),selectedBefore);
+ assert.match(await page.title(),/任务队列/);assert.doesNotMatch(await page.title(),/列表里改名/);
+ await page.screenshot({path:path.join(artifacts,'jobs_filter_renamed.png'),fullPage:true});
+ checks.push('the task list renames a task in place without opening it, and the tab keeps the list title');
+ // 13. The task list deletes in place too: the question names the task, can be kept, and stays in the list.
+ deleteStatus=200;
+ assert.equal(await page.locator('[data-delete-row="jf-3"]').count(),0);
+ await page.locator('[data-delete-row="jf-x"]').click();
+ const listConfirm=page.locator('#jobs-table-container .job-delete-confirm');
+ assert.equal(await listConfirm.count(),1);assert.match(await listConfirm.textContent(),/列表里改名/);assert.match(await listConfirm.textContent(),/无法恢复/);
+ await page.keyboard.press('Escape');
+ assert.equal(await listConfirm.count(),0);assert.equal(deletes.length,3);
+ await page.locator('[data-delete-row="jf-x"]').click();
+ await page.locator('[data-delete-confirm]').click();
+ await page.waitForFunction(()=>!document.querySelector('#jobs-table-container tr[data-job-id="jf-x"]'));
+ assert.deepEqual(deletes.slice(-1),['/api/jobs/jf-x']);
+ assert.equal(await page.evaluate(()=>state.view),'jobs');assert.equal(await page.evaluate(()=>state.selectedId),null);
+ assert.equal(await page.locator('[data-delete-row]').count(),0);
+ checks.push('the task list asks before deleting a task, can keep it with Escape, and removes the row without leaving the list');
+ // 14. Ticking rows selects tasks for one action; select-all covers the listed rows.
+ await addJob(page,{id:'jf-5',name:'批量甲',engine:'reference',status:'completed',updatedAt:6,chains:[],result:null});
+ await addJob(page,{id:'jf-6',name:'批量乙',engine:'reference',status:'failed',updatedAt:7,chains:[],result:null});
+ await page.waitForSelector('[data-select-job="jf-6"]');
+ const viewBefore=await page.evaluate(()=>state.view);
+ assert.equal(await page.locator('.jobs-bulk').count(),0);
+ await page.locator('[data-select-job="jf-5"]').check();
+ await page.locator('[data-select-job="jf-6"]').check();
+ assert.equal(await page.evaluate(()=>state.view),viewBefore);
+ assert.match(await page.locator('.jobs-bulk').textContent(),/已选 2 个任务/);
+ // Shift-click ticks the rows from the last one ticked to this one, and clears them the same way.
+ await page.locator('[data-select-job="jf-5"]').uncheck();await page.locator('[data-select-job="jf-6"]').uncheck();
+ await page.locator('[data-select-job="jf-3"]').check();
+ await page.locator('[data-select-job="jf-6"]').click({modifiers:['Shift']});
+ assert.match(await page.locator('.jobs-bulk').textContent(),/已选 3 个任务/);
+ assert.equal(await page.locator('#jobs-select-all').isChecked(),true);
+ await page.locator('[data-select-job="jf-6"]').click({modifiers:['Shift']});
+ assert.equal(await page.locator('.jobs-bulk').count(),0);assert.equal(await page.locator('[data-select-job="jf-3"]').isChecked(),false);
+ await page.locator('[data-select-job="jf-5"]').check();
+ await page.locator('[data-select-job="jf-6"]').check();
+ await page.screenshot({path:path.join(artifacts,'jobs_filter_selection.png'),fullPage:true});
+ await page.setViewportSize({width:720,height:900});await page.waitForTimeout(250);
+ const firstTick=await page.locator('[data-select-job="jf-5"]').boundingBox();
+ assert.ok(firstTick&&firstTick.x>=0&&firstTick.x+firstTick.width<=720,'first tick box is on screen on a narrow window');
+ assert.equal(await page.locator('.jobs-bulk').isVisible(),true);
+ const openButton=await page.locator('tr[data-job-id="jf-6"] .row-open').boundingBox();
+ assert.ok(openButton&&openButton.x+openButton.width<=720,'row actions stay in reach on a narrow window');
+ await page.screenshot({path:path.join(artifacts,'jobs_filter_selection_narrow.png'),fullPage:true});
+ await page.setViewportSize({width:1440,height:1000});await page.waitForTimeout(250);
+ assert.equal(await page.locator('#jobs-select-all').evaluate(el=>el.indeterminate),true);
+ const deletesBefore=deletes.length;
+ await page.locator('[data-bulk-delete]').click();
+ assert.match(await page.locator('.jobs-bulk .job-delete-confirm').textContent(),/删除所选的 2 个任务及其结果文件\？无法恢复/);
+ await page.locator('.jobs-bulk [data-delete-keep]').click();
+ assert.equal(deletes.length,deletesBefore);assert.equal(await page.locator('.jobs-bulk').count(),1);
+ await page.locator('[data-bulk-delete]').click();
+ await page.locator('[data-bulk-confirm]').click();
+ await page.waitForFunction(()=>!document.querySelector('tr[data-job-id="jf-5"]')&&!document.querySelector('tr[data-job-id="jf-6"]'));
+ assert.deepEqual(deletes.slice(deletesBefore).sort(),['/api/jobs/jf-5','/api/jobs/jf-6']);
+ await page.waitForFunction(()=>/已删除 2 个任务/.test(document.querySelector('#toast-container').textContent));
+ assert.equal(await page.locator('.jobs-bulk').count(),0);
+ // A running task stays, is named with the reason, and keeps its tick.
+ await page.locator('#jobs-select-all').check();
+ assert.match(await page.locator('.jobs-bulk').textContent(),/已选 1 个任务/);
+ deleteStatus=409;
+ await page.locator('[data-bulk-delete]').click();
+ await page.locator('[data-bulk-confirm]').click();
+ await page.waitForFunction(()=>/未删除/.test(document.querySelector('#toast-container').textContent));
+ const refusedToast=await page.locator('.toast.error').last().textContent();
+ assert.match(refusedToast,/有 1 个任务未删除/);assert.match(refusedToast,/任务仍在运行/);assert.match(refusedToast,/Gamma 夹具/);
+ assert.equal(await page.locator('tr[data-job-id="jf-3"]').count(),1);
+ assert.doesNotMatch(await page.locator('#toast-container').textContent(),/已删除 0 个任务/);assert.match(await page.locator('#content').textContent(),/勾选任务可批量删除/);
+ assert.match(await page.locator('.jobs-bulk').textContent(),/已选 1 个任务/);
+ await page.locator('[data-bulk-clear]').click();
+ assert.equal(await page.locator('.jobs-bulk').count(),0);assert.equal(await page.locator('[data-select-job="jf-3"]').isChecked(),false);
+ deleteStatus=200;
+ checks.push('ticking rows selects tasks for one action: one question names the count, tasks that stay are named with the reason');
+  // No refresh in flight may report a task that was just deleted as an error.
+ assert.doesNotMatch(await page.locator('#toast-container').textContent(),/Task not found/);assert.equal(await page.locator('#connection-dot.off').count(),0);
  assert.deepEqual(errors,[]);
  await page.screenshot({path:path.join(artifacts,'jobs_filter.png'),fullPage:true});
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));

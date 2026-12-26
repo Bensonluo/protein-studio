@@ -29,7 +29,7 @@ const checks=[],errors=[];
   checks.push('A #job/{id} URL boots straight into that job\'s workspace with the URL, name and structure intact');
   await page.locator('[data-view="jobs"]').click();
   await page.waitForFunction(()=>location.hash==='#jobs'&&state.view==='jobs',null,{timeout:8000});
-  await page.locator(`[data-job-id="${target.id}"] .row-action`).click();
+  await page.locator(`[data-job-id="${target.id}"] .row-open`).click();
   await page.waitForFunction(id=>location.hash==='#job/'+id&&state.view==='studio',target.id,{timeout:8000});
   checks.push('Selecting a job from the table moves the URL to that job\'s deep link');
   await page.goBack();

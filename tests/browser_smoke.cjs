@@ -66,7 +66,7 @@ const path = require('node:path');
     checks.push('persisted task list, search and result navigation');
     await page.locator('#new-job-button').click();await page.locator('#input-mode').selectOption('batch');await page.locator('#sequence-input').fill('>copy-1\n'+originalSequence.split('\n').slice(1).join('')+'\n>copy-2\n'+originalSequence.split('\n').slice(1).join(''));await page.locator('#job-name').fill('UI batch '+Date.now());await page.locator('#submit-job-button').click();await page.waitForFunction(()=>!document.querySelector('#job-dialog').open);await waitStructure();checks.push('multi-record FASTA submits independent batch jobs');
     await page.locator('#structure-file').setInputFiles(path.join(process.cwd(),'fixtures/1CRN.pdb'));await page.locator('#confirm-import').click();
-    await page.waitForFunction(()=>document.querySelector('.job-detail-bar strong')?.textContent==='1CRN.pdb');await waitStructure();
+    await page.waitForFunction(()=>document.querySelector('.job-detail-bar strong')?.textContent==='1CRN');await waitStructure();
     assert.equal(await page.locator('.residue').count(),46);
     assert.equal(await page.locator('#pae-canvas').count(),0);
     assert.match(await page.locator('.right-column').textContent(),/暂无模型置信度/);

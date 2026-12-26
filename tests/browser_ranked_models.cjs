@@ -131,17 +131,18 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   assert.match(archive.url(),/\/api\/jobs\/job-m\/archive$/);
   checks.push('下载全部 zip triggers a single-archive download of the job artifacts');
   await page.locator('[data-view="jobs"]').click();
-  const multiCell=page.locator('tr[data-job-id="job-m"] td:nth-child(4)');
+  // The tick box column precedes the task name in the full task list.
+  const multiCell=page.locator('tr[data-job-id="job-m"] td:nth-child(5)');
   assert.match(await multiCell.innerText(),/81\.0/);
   assert.match(await multiCell.innerText(),/ipTM 0\.85/);
   const chips=await multiCell.locator('.campaign-score-band').allTextContents();
   assert.equal(chips.length,2);
   assert.match(chips.join('|'),/70–90 置信/);
   assert.match(chips.join('|'),/≥0\.8 高/);
-  const referenceCell=page.locator('tr[data-job-id="job-r"] td:nth-child(4)');
+  const referenceCell=page.locator('tr[data-job-id="job-r"] td:nth-child(5)');
   assert.match(await referenceCell.innerText(),/80\.2/);
   assert.equal(await referenceCell.locator('.campaign-score-band').count(),1);
-  const queuedCell=page.locator('tr[data-job-id="job-q"] td:nth-child(4)');
+  const queuedCell=page.locator('tr[data-job-id="job-q"] td:nth-child(5)');
   assert.equal((await queuedCell.innerText()).trim(),'—');
   assert.equal(await queuedCell.locator('.campaign-score-band').count(),0);
   checks.push('Jobs table confidence column bands pLDDT (AF DB) and ipTM (EBI), muted dash for unscored jobs');
@@ -154,7 +155,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   await page.locator('[data-jobs-sort="confidence"]').click();
   await page.waitForFunction(()=>document.querySelector('tbody tr[data-job-id]')?.getAttribute('data-job-id')==='job-r',null,{timeout:5000});
   checks.push('Confidence column header sorts completed jobs by mean pLDDT descending (BLAST-style), toggling back restores recency');
-  await page.locator('[data-job-id="job-r"] .row-action').click();
+  await page.locator('[data-job-id="job-r"] .row-open').click();
   await page.waitForFunction(()=>document.querySelector('.job-detail-bar strong')?.textContent==='公开参考回放');
   await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
   await page.locator('#lowconf-toggle').click();
@@ -315,9 +316,9 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   await page.waitForFunction(()=>state.viewer.getModel().selectedAtoms({}).every(a=>!a.style?.cartoon?.color),null,{timeout:8000});
   // The refined params persist as view state: after navigating away and
   // back (a fresh viewer bootstrap), min-seg 5 still prunes every strip.
-  await page.locator('[data-job-id="job-m"] .row-action').click();
+  await page.locator('[data-job-id="job-m"] .row-open').click();
   await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
-  await page.locator('[data-job-id="job-r"] .row-action').click();
+  await page.locator('[data-job-id="job-r"] .row-open').click();
   await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
   await page.waitForFunction(()=>document.querySelector('.sequence-row .residue')?.getAttribute('style')===null,null,{timeout:15000});
   assert.equal(await page.locator('.sequence-lir-legend').count(),0);
@@ -357,7 +358,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   checks.push('Per-chain-pair focus button re-centers the camera on that pair\'s interface residues and toggles back to the full scene (Mol* focus-on-selection / ChimeraX view spec convention, 3Dmol zoomTo with an interface selection); gated to the primary model and absent without contact data');
   checks.push('Single-model reference jobs keep the plain viewer without a picker or per-row view actions');
   await page.locator('[data-view="jobs"]').click();
-  await page.locator('[data-job-id="job-t"] .row-action').click();
+  await page.locator('[data-job-id="job-t"] .row-open').click();
   await page.waitForFunction(()=>document.querySelector('.job-detail-bar strong')?.textContent==='双链界面任务');
   await page.waitForFunction(()=>state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
   const trackPanel=page.locator('.chain-conf-panel');
@@ -376,7 +377,7 @@ const json=(data,status=200)=>({status,contentType:'application/json',body:JSON.
   checks.push('Contact-map pLDDT tracks flank each axis with AF DB four-band runs (ConPlot track / SeqVisToolkit stacking / LIVIA pLDDT track / easyFold linked views conventions); consecutive same-band residues merge into one run');
   checks.push('Tracks stay absent without per-residue pLDDT (job-r) and render only sides with finite values — no guessed confidence');
   await page.locator('[data-view="jobs"]').click();
-  await page.locator('[data-job-id="job-m"] .row-action').click();
+  await page.locator('[data-job-id="job-m"] .row-open').click();
   await page.waitForFunction(()=>document.querySelector('#model-select')&&state.viewer?.getModel()?.selectedAtoms?.({})?.length===6,null,{timeout:15000});
   assert.equal(await page.locator('#model-select').inputValue(),'0');
   checks.push('Returning to a multi-sample job resets the viewer to rank 1 instead of keeping another job\'s stale selection');
