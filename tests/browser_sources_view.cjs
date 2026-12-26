@@ -92,6 +92,19 @@ try{
  assert.equal(await page.locator('.source-card:visible').count(),0);
  await page.fill('#source-search','');
  checks.push('keyword terms combine with AND ('+both+' cards for "alphafold licen")');
+ // Facet counts follow the keyword: each group shows how many of its cards
+ // match the keyword. The expected grouping comes from the unfiltered page.
+ await page.fill('#source-search','');await page.waitForTimeout(150);
+ const groupTitles=await page.evaluate(()=>Object.fromEntries([...document.querySelectorAll('.source-section[data-group]')].map(section=>[section.dataset.group,[...section.querySelectorAll('.source-card h3')].map(h=>h.textContent)])));
+ const matchedTitles=new Set(view.filterSources(sources,{group:'',query:'alphafold'}).map(i=>i.title));
+ await page.fill('#source-search','alphafold');await page.waitForTimeout(150);
+ const chips=await page.evaluate(()=>Object.fromEntries([...document.querySelectorAll('.source-group')].map(button=>[button.dataset.group,Number(button.querySelector('span').textContent)])));
+ assert.equal(chips[''],matchedTitles.size);
+ for(const [group,titles] of Object.entries(groupTitles)){
+  const expected=titles.filter(title=>matchedTitles.has(title)).length;
+  assert.equal(chips[group],expected,group);
+ }
+ checks.push('project chips show how many cards match the keyword ('+Object.values(chips).filter(n=>n===0).length+' groups at zero for "alphafold")');
  await page.locator('#page-title').click();await page.keyboard.press('/');await page.waitForTimeout(120);
  assert.equal(await page.evaluate(()=>document.activeElement?.id),'source-search');
  await page.keyboard.type('alphafold');await page.waitForTimeout(150);

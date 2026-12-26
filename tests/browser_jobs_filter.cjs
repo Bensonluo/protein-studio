@@ -28,6 +28,7 @@ server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://lo
 (async()=>{
 // Jobs are added to the fixture list as well as the page state, so a background
 // poll that reloads /api/jobs cannot drop them mid-test.
+function removeJob(page,id){const index=jobs.findIndex(job=>job.id===id);if(index>=0)jobs.splice(index,1);return page.evaluate(id=>{state.jobs=state.jobs.filter(job=>job.id!==id);refreshJobsTable();},id);}
 async function addJob(page,job){jobs.push(job);await page.evaluate(j=>{state.jobs=[...state.jobs.filter(x=>x.id!==j.id),j];refreshJobsTable();},job);}
 try{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -96,8 +97,15 @@ try{
  // 6. Counts refresh when the job list changes (polling path).
  await addJob(page,{id:'jf-3',name:'Gamma 夹具',engine:'reference',status:'running',updatedAt:3,chains:[],result:null});
  await page.waitForTimeout(120);
+ // Counts are scoped to the search ("beta" here), and still refresh on change.
+ assert.equal(await page.locator('#job-search').inputValue(),'beta');
+ assert.equal((await page.locator('#job-filter option[value="running"]').textContent()),'运行中（0）');
+ assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（1）');
+ await addJob(page,{id:'jf-4',name:'beta delta',engine:'reference',status:'running',updatedAt:5,chains:[],result:null});
+ await page.waitForTimeout(120);
  assert.equal((await page.locator('#job-filter option[value="running"]').textContent()),'运行中（1）');
- assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（3）');
+ assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（2）');
+ await removeJob(page,'jf-4');
  checks.push('status counts refresh when jobs change');
  // 7. Escape in a non-empty search clears the query and restores every row.
  await page.locator('[data-clear-job-filters]').click();await page.waitForTimeout(150);
@@ -147,6 +155,17 @@ try{
  await page.locator('#job-search').press('Escape');await page.waitForTimeout(120);
  checks.push('search matches the Chinese status label and the tooltip explains multi-term search');
  checks.push('space-separated terms match with AND, highlight each term, and are treated literally');
+ // 11. Status counts are facet counts: they describe the jobs matching the
+ // search, so the reader can see which statuses the search leaves.
+ assert.equal(await page.locator('#job-search').inputValue(),'');
+ await page.locator('#job-search').fill('参考');await page.waitForTimeout(150);
+ assert.deepEqual(await page.locator('#job-filter option').evaluateAll(options=>Object.fromEntries(options.map(option=>[option.value,option.textContent]))),{all:'全部状态（4）',running:'运行中（1）',queued:'排队中（0）',completed:'已完成（2）',failed:'失败（1）',cancelled:'已取消（0）'});
+ await page.locator('#job-search').fill('alpha');await page.waitForTimeout(150);
+ assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（1）');
+ assert.equal((await page.locator('#job-filter option[value="failed"]').textContent()),'失败（0）');
+ await page.locator('#job-search').press('Escape');await page.waitForTimeout(150);
+ assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（4）');
+ checks.push('status counts follow the search like facets');
  assert.deepEqual(errors,[]);
  await page.screenshot({path:path.join(artifacts,'jobs_filter.png'),fullPage:true});
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));

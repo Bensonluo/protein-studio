@@ -654,10 +654,18 @@ const searchTokens=query=>String(query||'').trim().toLowerCase().split(/\s+/).fi
 // excluded everything instead of leaving the reader to guess.
 function unmatchedSearchTerms() {
   const tokens=searchTokens(state.search);
-  return tokens.filter(token=>!state.jobs.some(job=>`${job.name} ${job.id} ${job.engine} ${engineNames[job.engine]||''} ${statusLabels[job.status]||''}`.toLowerCase().includes(token)));
+  return tokens.filter(token=>!state.jobs.some(job=>jobSearchText(job).includes(token)));
 }
-function filteredJobs() {const tokens=searchTokens(state.search);return state.jobs.filter(j=>(state.filter==='all'||j.status===state.filter)&&(!tokens.length||tokens.every(token=>`${j.name} ${j.id} ${j.engine} ${engineNames[j.engine]||''} ${statusLabels[j.status]||''}`.toLowerCase().includes(token))));}
-function jobFilterCounts(){const counts={all:state.jobs.length};for(const job of state.jobs)counts[job.status]=(counts[job.status]||0)+1;return counts;}
+function filteredJobs() {const tokens=searchTokens(state.search);return state.jobs.filter(j=>(state.filter==='all'||j.status===state.filter)&&(!tokens.length||tokens.every(token=>jobSearchText(j).includes(token))));}
+/* The searchable text of a job: name, id, engine and the Chinese status label. */
+function jobSearchText(job){return `${job.name} ${job.id} ${job.engine} ${engineNames[job.engine]||''} ${statusLabels[job.status]||''}`.toLowerCase();}
+/* Status counts are facet counts: they describe the jobs the search leaves,
+   whatever status is selected, so the reader sees which statuses a search has. */
+function jobFilterCounts(){
+ const tokens=searchTokens(state.search);
+ const scoped=tokens.length?state.jobs.filter(job=>tokens.every(token=>jobSearchText(job).includes(token))):state.jobs;
+ const counts={all:scoped.length};for(const job of scoped)counts[job.status]=(counts[job.status]||0)+1;return counts;
+}
 function updateJobFilterCounts(){const filter=$('#job-filter');if(!filter)return;const counts=jobFilterCounts();for(const option of filter.options){const base=option.dataset.label||option.textContent.replace(/（\d+）$/,'');option.dataset.label=base;option.textContent=`${base}（${counts[option.value]||0}）`;}}
 function refreshJobsTable() {
   const root=$('#jobs-table-container');if(!root)return;

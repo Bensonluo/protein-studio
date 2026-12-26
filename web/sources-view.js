@@ -36,10 +36,16 @@ function counts(items){
  return [...ORDER,'其他'].filter(g=>out.has(g)).map(g=>({group:g,count:out.get(g)}));
 }
 /* `card` builds one card's inner HTML; the page owns the card markup. */
+/* Shared by the full render and by typing, so the clear action is always there. */
+const EMPTY='<div class="section-note sources-empty"><p>没有匹配的来源。</p><button type="button" class="text-button" data-source-clear>清除关键词与筛选</button></div>';
 function layout(items,card){
  const list=Array.isArray(items)?items:[],filter={...memory};
  const visible=filterSources(list,filter),byGroup=counts(list);
- const chips=[{group:'',count:list.length},...byGroup].map(entry=>{
+ // Chip counts are facet counts: how many cards in each group match the
+ // keyword, so a group the keyword empties reads as 0 instead of its full size.
+ const matched=filter.query?filterSources(list,{...filter,group:''}):list;
+ const hits=counts(matched);
+ const chips=[{group:'',count:matched.length},...byGroup.map(entry=>({group:entry.group,count:(hits.find(hit=>hit.group===entry.group)||{}).count||0}))].map(entry=>{
   const label=entry.group||'全部';
   return `<button type="button" class="source-group" data-group="${text(entry.group)}" aria-pressed="${entry.group===filter.group}">${text(label)}<span>${entry.count}</span></button>`;
  }).join('');
@@ -52,7 +58,7 @@ function layout(items,card){
   return `<section class="source-section" data-group="${text(entry.group)}" aria-label="${text(entry.group)}"${shown.length===0&&filter.query?' hidden':''}><h3>${text(entry.group)}<span>${filter.query?shown.length:rows.length}</span></h3><div class="source-grid">${rows.map(item=>`<div class="source-slot"${visible.includes(item)?'':' hidden'}>${card(item)}</div>`).join('')}</div></section>`;
  }).join('');
  slotItems=rendered;
- const empty=visible.length?'':'<div class="section-note sources-empty"><p>没有匹配的来源。</p><button type="button" class="text-button" data-source-clear>清除关键词与筛选</button></div>';
+ const empty=visible.length?'':EMPTY;
  return `<div class="source-filters"><div class="source-groups" role="group" aria-label="按项目筛选">${chips}</div><label class="source-search"><span>关键词</span><input type="search" id="source-search" placeholder="按标题、网址或许可证筛选，空格分隔多个关键词" value="${text(filter.query)}" autocomplete="off"></label></div><p class="sr-only" id="sources-filter-status" role="status" aria-live="polite">显示 ${visible.length} 条来源</p><div id="sources-list">${sections}${empty}</div>`;
 }
 function bind(){
@@ -102,8 +108,15 @@ function apply(filter){
   if(count)count.textContent=String(visibleSlots);
  });
  const empty=list.querySelector('.sources-empty');
- if(!shown&&!empty)list.insertAdjacentHTML('beforeend','<p class="section-note sources-empty">没有匹配的来源。</p>');
+ if(!shown&&!empty)list.insertAdjacentHTML('beforeend',EMPTY);
  else if(shown&&empty)empty.remove();
+ // Chip counts are facet counts: update them as the keyword changes.
+ const perGroup={};
+ list.querySelectorAll('.source-section').forEach(section=>{perGroup[section.dataset.group||'']=section.querySelectorAll('.source-slot:not([hidden])').length;});
+ list.parentElement.querySelectorAll('.source-group').forEach(button=>{
+  const group=button.dataset.group||'',count=button.querySelector('span');
+  if(count)count.textContent=String(group===''?shown:(perGroup[group]||0));
+ });
  const status=root.document.getElementById('sources-filter-status');
  if(status)status.textContent=`显示 ${shown} 条来源`;
 }
