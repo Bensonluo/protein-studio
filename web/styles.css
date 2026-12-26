@@ -200,6 +200,9 @@
 .jobs-bulk [aria-pressed="true"]{font-weight:600;text-decoration:underline}
 .job-compare{margin-bottom:12px}
 .job-compare th{white-space:nowrap}
+.job-compare-hint{margin:0 19px 8px}
+.job-compare .panel-heading{flex-wrap:nowrap}
+.job-compare [data-compare-close]{white-space:nowrap}
 .job-compare tbody th{font-weight:500;color:var(--muted);text-align:left}
 .job-compare-best{font-weight:600;text-decoration:underline;text-decoration-color:var(--green);text-underline-offset:3px}
 .job-delete-confirm{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;color:#aa503b}

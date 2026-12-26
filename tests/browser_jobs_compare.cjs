@@ -1,6 +1,6 @@
 /* 2-4 ticked tasks compare side by side, as MLflow's compare-runs table does:
    a column per task, the best of each confidence score marked, collapse keeps
-   the selection, and more than four are not offered. Fixture server only. */
+   the selection, and more than four compare the first four. Fixture server only. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('node:fs/promises'),http=require('node:http'),path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const projectRoot=path.resolve(__dirname,'..');
@@ -62,9 +62,17 @@ server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://lo
  await page.locator('[data-compare-close]').click();await page.waitForSelector('.job-compare',{state:'detached'});
  assert.match(await bar.textContent(),/已选 4 个任务/);assert.equal(await page.locator('[data-bulk-compare]').getAttribute('aria-pressed'),'false');checks.push('collapsing the comparison keeps the ticked tasks');
  await page.locator('[data-bulk-clear]').click();await page.waitForSelector('.jobs-bulk',{state:'detached'});checks.push('clearing the selection removes the bar');
- // 6. More tasks than one comparison shows: it is not offered.
+ // 6. More tasks than one comparison shows: the first four ticked are compared and the title says so.
  await page.locator('#jobs-select-all').check();await page.waitForSelector('.jobs-bulk');
- assert.equal(await page.locator('[data-bulk-compare]').count(),0);assert.equal(await panel.count(),0);checks.push('five ticked tasks are more than one comparison shows');
+ assert.match(await page.locator('[data-bulk-compare]').getAttribute('title'),/显示最先勾选的 4 个/);
+ await page.locator('[data-bulk-compare]').click();await page.waitForSelector('.job-compare');
+ assert.match(await page.locator('.job-compare h3').textContent(),/对比最先勾选的 4 个任务（已选 5 个/);
+ assert.equal(await page.locator('.job-compare thead th').count(),5);assert.equal(await page.locator('.job-compare-hint').textContent(),'表格可左右滑动，查看其余任务');assert.deepEqual((await page.locator('.job-compare thead th').allTextContents()).slice(1).map(t=>t.trim()),['激酶 Alpha','激酶 Beta','受体 Gamma','Alpha Delta']);checks.push('five ticked tasks compare the first four, and the title says so');
+ // 7. A narrow screen keeps the comparison readable by scrolling sideways inside its table.
+ await page.setViewportSize({width:390,height:844});
+ const fits=await page.evaluate(()=>{const p=document.querySelector('.job-compare');return document.documentElement.scrollWidth<=window.innerWidth+1&&p.getBoundingClientRect().right<=window.innerWidth+1;});
+ assert.ok(fits,'the comparison stays inside a 390px screen');checks.push('the comparison fits a 390px screen without widening the page');
+ await page.locator('.job-compare').screenshot({path:'/tmp/ps-compare-narrow.png'});
  assert.deepEqual(errors,[]);checks.push('no page errors');
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
  }catch(error){console.error(error);process.exitCode=1;}

@@ -847,13 +847,13 @@ let lastTick=null;
 // The stop action in the selection bar covers the selected tasks that are still
 // running or queued and not already stopping; finished ones are left alone.
 const bulkStoppable=()=>[...jobSelection].filter(id=>{const job=state.jobs.find(item=>item.id===id);return job&&(job.status==='running'||job.status==='queued')&&!job.cancelRequested;});
-// Side-by-side view of 2-4 ticked tasks, as MLflow's compare-runs table lays the
+// Side-by-side view of the first 4 ticked tasks, as MLflow's compare-runs table lays the
 // metrics of several runs in one grid. The best of each confidence score is
 // marked; nothing is fetched, the list already holds these numbers.
 const JOB_COMPARE_LIMIT=4;
 let jobCompareOpen=false;
 function jobComparePanel(){
-  const jobs=[...jobSelection].slice(0,JOB_COMPARE_LIMIT).map(id=>state.jobs.find(job=>job.id===id)).filter(Boolean);
+  const ticked=[...jobSelection],jobs=ticked.slice(0,JOB_COMPARE_LIMIT).map(id=>state.jobs.find(job=>job.id===id)).filter(Boolean);
   if(!jobCompareOpen||jobs.length<2)return '';
   const done=jobs.filter(job=>job.status==='completed');
   const values=key=>done.map(job=>Number(job.result?.[key])).filter(Number.isFinite);
@@ -873,11 +873,11 @@ function jobComparePanel(){
     ['创建时间',job=>escapeHTML(timeLabel(job.createdAt))],
     ['失败原因',job=>job.status==='failed'?escapeHTML(jobFailureLine(job)):dash]
   ];
-  return `<section class="panel job-compare" aria-label="所选任务对比"><div class="panel-heading"><h3>对比所选任务</h3><button type="button" class="text-button" data-compare-close>收起</button></div><div class="table-scroll"><table><thead><tr><th scope="col">指标</th>${jobs.map(job=>`<th scope="col">${escapeHTML(job.name)}</th>`).join('')}</tr></thead><tbody>${rows.map(([label,render,key])=>`<tr><th scope="row">${label}</th>${jobs.map(job=>key?score(job,key,best(key)):`<td>${render(job)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+  return `<section class="panel job-compare" aria-label="所选任务对比"><div class="panel-heading"><h3>${ticked.length>jobs.length?`对比最先勾选的 ${jobs.length} 个任务（已选 ${ticked.length} 个，一次最多对比 ${JOB_COMPARE_LIMIT} 个）`:'对比所选任务'}</h3><button type="button" class="text-button" data-compare-close>收起</button></div>${jobs.length>2?'<p class="subtle job-compare-hint">表格可左右滑动，查看其余任务</p>':''}<div class="table-scroll"><table><thead><tr><th scope="col">指标</th>${jobs.map(job=>`<th scope="col">${escapeHTML(job.name)}</th>`).join('')}</tr></thead><tbody>${rows.map(([label,render,key])=>`<tr><th scope="row">${label}</th>${jobs.map(job=>key?score(job,key,best(key)):`<td>${render(job)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
 }
 function bulkSelectionBar(){
   const count=jobSelection.size,running=bulkStoppable().filter(id=>state.jobs.find(job=>job.id===id).status==='running').length,queued=bulkStoppable().length-running;
-  return count?`<div class="jobs-bulk" role="region" aria-label="已选任务"><span>已选 ${count} 个任务</span>${running+queued?`<button type="button" class="text-button" data-bulk-cancel>停止所选</button>`:''}<button type="button" class="text-button" data-bulk-delete>删除所选</button>${count>=2&&count<=JOB_COMPARE_LIMIT?`<button type="button" class="text-button" data-bulk-compare aria-pressed="${jobCompareOpen}">对比所选</button>`:''}<button type="button" class="text-button" data-bulk-clear>取消选择</button></div>`:'';
+  return count?`<div class="jobs-bulk" role="region" aria-label="已选任务"><span>已选 ${count} 个任务</span>${running+queued?`<button type="button" class="text-button" data-bulk-cancel>停止所选</button>`:''}<button type="button" class="text-button" data-bulk-delete>删除所选</button>${count>=2?`<button type="button" class="text-button" data-bulk-compare aria-pressed="${jobCompareOpen}"${count>JOB_COMPARE_LIMIT?' title="一次最多对比 4 个：显示最先勾选的 4 个"':''}>对比所选</button>`:''}<button type="button" class="text-button" data-bulk-clear>取消选择</button></div>`:'';
 }
 function refreshJobsTable() {
   const root=$('#jobs-table-container');if(!root)return;
