@@ -47,11 +47,15 @@ try{
  // 4. The file name becomes the batch name while the name is still the default;
  // a name the reader typed is never replaced.
  assert.equal(await page.locator('#campaign-name').inputValue(),'picked');
+ // Choosing a different file replaces a name the app itself suggested.
+ await page.evaluate(()=>{const dt=new DataTransfer();dt.items.add(new File(['>second_target\nACDEFGHIK\n'],'second_target.fasta',{type:'text/plain'}));const input=document.querySelector('#campaign-file');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));});
+ await page.waitForFunction(()=>document.querySelector('#campaign-name').value==='second_target');
  await page.evaluate(()=>{document.querySelector('#campaign-name').value='我的批次';document.querySelector('#campaign-file').dispatchEvent(new Event('change',{bubbles:true}));});
  await page.waitForTimeout(150);
  assert.equal(await page.locator('#campaign-name').inputValue(),'我的批次');
  await page.evaluate(()=>renderMain());
- checks.push('the chosen file names the batch unless the name was already edited');
+ assert.equal(await page.locator('#campaign-name').inputValue(),'我的批次');checks.push('the chosen file names the batch unless the name was already edited, and a full re-render keeps that name');
+ await page.evaluate(()=>{state.view='jobs';renderMain();state.view='campaigns';renderMain();});
  // The default batch name carries a local date-time, so batches made at
  // different times stay distinguishable in the monitor.
  const defaultName=await page.locator('#campaign-name').inputValue();
@@ -59,7 +63,7 @@ try{
  assert.ok(defaultName.length<120);
  checks.push('the default batch name includes the local date and time');
  // Two batches started in the same minute must not share a default name.
- const uniqueName=await page.evaluate(()=>{const base=batchDefaultName();batchState.campaigns=[{id:'c1',name:base},{id:'c2',name:base+' (2)'}];renderMain();return {base,name:document.querySelector('#campaign-name').value};});
+ const uniqueName=await page.evaluate(()=>{const base=batchDefaultName();batchState.campaigns=[{id:'c1',name:base},{id:'c2',name:base+' (2)'}];{state.view='jobs';renderMain();state.view='campaigns';renderMain();}return {base,name:document.querySelector('#campaign-name').value};});
  assert.equal(uniqueName.name,uniqueName.base+' (3)');
  assert.equal(await page.locator('#campaign-name').evaluate(el=>el.checkValidity()),true);
  checks.push('the default batch name avoids the names of existing batches');

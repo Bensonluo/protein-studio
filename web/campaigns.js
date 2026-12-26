@@ -11,12 +11,14 @@ const formatCount=value=>Number(value||0).toLocaleString('zh-CN');
    still replace the name. Local time, minute precision. */
 /* The default name shown in the form; a file pick renames the batch only while
    the reader has left this name in place. */
-let batchFormName='';
+let batchFormName='',batchSuggestedName='';
 function suggestBatchNameFromFile(file){
   const input=$('#campaign-name');
-  if(!input||!file||input.value!==batchFormName)return;
+  // Replace the name while it is the default or the name suggested for an
+  // earlier file; a name the reader typed is never touched.
+  if(!input||!file||(input.value!==batchFormName&&input.value!==batchSuggestedName))return;
   const stem=String(file.name||'').replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
-  if(stem)input.value=stem;
+  if(stem){input.value=stem;batchSuggestedName=stem;}
 }
 function batchDefaultName(){
   const now=new Date(),pad=value=>String(value).padStart(2,'0');
@@ -84,8 +86,38 @@ async function refreshCampaignData(force=false){
   }
 }
 
+let keptCampaignForm=null;
+/* A full page re-render rebuilds this form from markup. Keep what the reader
+   was typing (and the selected file) so a background refresh cannot discard
+   an unsubmitted batch. */
+function captureCampaignForm(){
+  const form=$('#campaign-form');
+  keptCampaignForm=null;
+  if(!form)return;
+  const fields={};
+  form.querySelectorAll('input:not([type=file]):not([type=checkbox]),select,textarea').forEach(el=>{if(el.id)fields[el.id]=el.value;});
+  form.querySelectorAll('input[type=checkbox]').forEach(el=>{if(el.id)fields[el.id]=el.checked;});
+  // A name the app itself supplied (the default or a file suggestion) stays replaceable.
+  const current=$('#campaign-name')?.value||'';
+  const wasSuggested=current===batchSuggestedName||current===batchFormName;
+  // An emptied name falls back to the default instead of staying blank.
+  if(current==='')delete fields['campaign-name'];
+  keptCampaignForm={fields,files:$('#campaign-file')?.files||null,wasSuggested};
+}
+function restoreCampaignForm(){
+  const kept=keptCampaignForm;keptCampaignForm=null;
+  if(!kept)return;
+  for(const [id,value] of Object.entries(kept.fields)){
+    const el=document.getElementById(id);if(!el)continue;
+    if(typeof value==='boolean')el.checked=value;else el.value=value;
+  }
+  if(kept.files?.length){const input=$('#campaign-file');if(input)input.files=kept.files;}
+  if(kept.wasSuggested)batchSuggestedName=$('#campaign-name')?.value||'';
+}
 function renderCampaigns(){
+  captureCampaignForm();
   const defaultName=batchFormName=batchDefaultName();
+  batchSuggestedName='';
   return `<div class="batch-layout"><aside class="panel batch-ingest"><div class="panel-heading"><h3>${icon('upload')}导入预测批次</h3></div><form id="campaign-form" class="batch-form" novalidate>
     <label class="field-label" for="campaign-name">批次名称</label><input id="campaign-name" required maxlength="120" value="${escapeHTML(defaultName)}">
     <label class="field-label" for="campaign-engine">执行引擎</label><select id="campaign-engine"><option value="reference">公开参考回放</option></select><p id="campaign-engine-note" class="batch-helper">读取当前引擎能力…</p>

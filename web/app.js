@@ -209,7 +209,7 @@ function renderMain() {
   if(state.view==='pipeline') root.innerHTML=renderPipeline();
   if(state.view==='sources') root.innerHTML=renderSources();
   if(state.view==='environment') root.innerHTML=renderEnvironment();
-  if(state.view==='campaigns') root.innerHTML=renderCampaigns();
+  if(state.view==='campaigns'){root.innerHTML=renderCampaigns();window.restoreCampaignForm?.();}
   if(state.view==='databases') root.innerHTML=renderDatabases();
   if(state.view==='cluster') root.innerHTML=window.renderCluster?window.renderCluster():'<div class="panel empty-page">正在载入节点执行界面…</div>';
   if(state.view==='storage') root.innerHTML=window.renderStorage?window.renderStorage():'<div class="panel empty-page">正在载入缓存生命周期界面…</div>';
@@ -1866,6 +1866,13 @@ function clearJobFormError() {
   }
   const error=$('#form-error');if(error){error.textContent='';error.removeAttribute('data-pending');}
 }
+/* The top-bar marker for a job submission or an import that is still running,
+   so a dismissed dialog does not leave the page without any sign of work. */
+function updatePendingRequest(){
+ const marker=$('#pending-request');if(!marker)return;
+ const label=state.submitting?'正在提交任务…':state.importing?'正在导入结构…':'';
+ marker.hidden=!label;$('#pending-request-label').textContent=label;
+}
 function showJobFormError(message) {
   const error=$('#form-error');if(!error)return;
   const fieldId=/每种子|采样|模型预测数/.test(message)?'job-samples':/Recycles/.test(message)?'job-recycles':/随机种子/.test(message)?'job-seeds':/FASTA|序列|链/.test(message)?'sequence-input':/任务名称/.test(message)?'job-name':null;
@@ -1892,7 +1899,7 @@ async function showAcceptedJob(job,request) {
   try {await refreshJobs();}
   catch(error){setServiceState(error.message);toast(`任务 ${job.id.slice(0,12)} 已接收。列表暂未更新，恢复连接后继续跟踪。`,true);}
 }
-async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;clearJobFormError();const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const name=$('#job-name').value.trim();if(!name)throw new Error('请填写任务名称');const sequenceText=$('#sequence-input').value.trim();if(!sequenceText)throw new Error('请填写蛋白序列或多链 FASTA');const chains=parseFASTA(sequenceText),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);
+async function submitJob(event) {event.preventDefault();if(state.submitting||!jobEngines().find(e=>e.id===state.selectedEngine)?.available)return;clearJobFormError();const button=$('#submit-job-button'),submissionRequest=state.selectionRequest;state.submitting=true;updatePendingRequest();button.disabled=true;button.textContent='正在提交…';$('#job-form').setAttribute('aria-busy','true');try{const name=$('#job-name').value.trim();if(!name)throw new Error('请填写任务名称');const sequenceText=$('#sequence-input').value.trim();if(!sequenceText)throw new Error('请填写蛋白序列或多链 FASTA');const chains=parseFASTA(sequenceText),seeds=$('#job-seeds').value.split(/[,\s]+/).filter(Boolean).map(Number);
 const emptyChain=chains.find(c=>!c.sequence);if(emptyChain)throw new Error(`链 ${emptyChain.label||emptyChain.id} 缺少氨基酸序列，请删除空白标题行或补充序列`);
 const badResidues=invalidResidueChars(chains);if(badResidues.count)throw new Error(`序列中只能使用标准氨基酸字母（ACDEFGHIKLMNPQRSTVWY）；发现 ${badResidues.count} 个不支持字符：${formatBadChars(badResidues.chars)}。请删除后再试`);
 if($('#input-mode').value!=='batch'&&chains.length>26)throw new Error('单个预测最多支持 26 条蛋白链，请拆分为多个任务或改用批量模式');
@@ -1909,7 +1916,10 @@ const numSamples=Number($('#job-samples').value),numRecycles=Number($('#job-recy
 if(!Number.isInteger(numSamples)||numSamples<1||numSamples>maxSamples)throw new Error(`每种子采样数需为 1–${maxSamples} 的整数`);
 if(state.selectedEngine==='alphafold2'&&chains.length===1&&numSamples!==1)throw new Error('AlphaFold 2 单体预测每次只生成 1 个模型，请将每模型预测数设为 1，并通过多个随机种子增加结果');
 if(!Number.isInteger(numRecycles)||numRecycles<1||numRecycles>50)throw new Error('Recycles 需为 1–50 的整数');
-const payload={name,engine:state.selectedEngine,chains,seeds,numSamples,numRecycles,priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
+const payload={name,engine:state.selectedEngine,chains,seeds,numSamples,numRecycles,priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);
+  // The error lives in the dialog. If the reader dismissed it while the request
+  // was in flight, bring it back so the failure is not written where nobody sees it.
+  const dialog=$('#job-dialog');if(state.submitting&&dialog&&!dialog.open)dialog.showModal();}finally{state.submitting=false;updatePendingRequest();$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
 
 const IMPORT_STRUCTURE_EXT=/\.(pdb|cif|mmcif)$/i,IMPORT_CONFIDENCE_EXT=/\.(json|npz|npy)$/i,IMPORT_ENTRY_LIMIT=10*1024*1024,IMPORT_DECOMPRESSED_TOTAL=40*1024*1024;
 async function decompressBytes(bytes,format) {
@@ -2054,8 +2064,17 @@ async function prepareImport(file) {
   }catch(error){toast(error.message,true);return;}
   state.importFile=structureFile;state.importConfidenceFiles=confidenceFiles;
   $('#import-filename').textContent=structureFile.name;
+  const jobName=importedJobName(structureFile);
+  $('#import-jobname').textContent=jobName!==structureFile.name?`，任务名称：${jobName}`:'';
   $('#import-members').textContent=members.length>1?`（压缩包内 ${members.length} 个文件：${members.slice(0,8).join('、')}${members.length>8?' 等':''}）`:'';
   $('#import-source').value='unknown';$('#confidence-files').value='';$('#import-error').textContent='';$('#import-dialog').showModal();$('#import-source').focus();$('#structure-file').value='';
+}
+/* An imported job is named after its file without the structure extension, so
+   "1CRN.pdb" becomes "1CRN" and "model.pdb.gz" becomes "model". */
+function importedJobName(file){
+  let name=String(file?.name||'').trim();
+  for(let pass=0;pass<2&&/\.(pdb|cif|mmcif|gz|zip)$/i.test(name);pass++)name=name.replace(/\.(pdb|cif|mmcif|gz|zip)$/i,'');
+  return name.trim()||String(file?.name||'').trim()||'导入结构';
 }
 function showImportError(message) {
   const error=$('#import-error');if(!error)return;
@@ -2064,7 +2083,7 @@ function showImportError(message) {
   error.focus();
 }
 async function importStructure(event) {
-  event.preventDefault();const file=state.importFile;if(!file)return;const button=$('#confirm-import'),submissionRequest=state.selectionRequest;if(button.disabled)return;button.disabled=true;state.importing=true;$('#import-form').setAttribute('aria-busy','true');const errorEl=$('#import-error');if(errorEl)errorEl.textContent='';
+  event.preventDefault();const file=state.importFile;if(!file)return;const button=$('#confirm-import'),submissionRequest=state.selectionRequest;if(button.disabled)return;button.disabled=true;state.importing=true;updatePendingRequest();$('#import-form').setAttribute('aria-busy','true');const errorEl=$('#import-error');if(errorEl)errorEl.textContent='';
   try {
     const text=await file.text(),format=/\.(cif|mmcif)$/i.test(file.name)?'mmcif':'pdb';
     let confidence=null;const binaries=[];
@@ -2094,10 +2113,13 @@ async function importStructure(event) {
       confidence={...(confidence||{}),...data};
     }
     if(binaries.length>1)throw new Error('最多选择一个 PAE 矩阵文件（.npy / .npz）');
-    const payload={name:file.name,structureText:text,format,source:$('#import-source').value,...(confidence?{confidence}:{}),...(binaries.length?{confidenceBinary:binaries}:{})};
+    const payload={name:importedJobName(file),structureText:text,format,source:$('#import-source').value,...(confidence?{confidence}:{}),...(binaries.length?{confidenceBinary:binaries}:{})};
     const body=JSON.stringify(payload);if(new Blob([body]).size>12*1024*1024)throw new Error('结构与置信度的合计请求超过12 MiB，请通过模型运行器接入');
     const job=await api('/api/import',{method:'POST',body});$('#import-dialog').close();state.importFile=null;state.importConfidenceFiles=null;toast('结构与可用分析结果已导入');await showAcceptedJob(job,submissionRequest);
-  }catch(error){showImportError(error.message);}finally{state.importing=false;$('#import-form').removeAttribute('aria-busy');button.disabled=false;}
+  }catch(error){showImportError(error.message);
+  // As for the job dialog: an error after the reader dismissed the dialog would
+  // otherwise be written where nobody sees it.
+  const dialog=$('#import-dialog');if(state.importing&&dialog&&!dialog.open){dialog.showModal();$('#import-error')?.focus();}}finally{state.importing=false;updatePendingRequest();$('#import-form').removeAttribute('aria-busy');button.disabled=false;}
 }
 
 async function refreshJobs() {
@@ -2135,8 +2157,9 @@ async function initialize() {
   $('#job-form').addEventListener('input',event=>{if(event.target?.getAttribute?.('aria-invalid')==='true')clearJobFormError();});$('#job-form').addEventListener('submit',submitJob);$('#load-example-button').addEventListener('click',loadExample);$('#sequence-input').addEventListener('input',updateResidueCount);$('#input-mode').addEventListener('change',()=>{updateResidueCount();renderSubmissionRoute();});
   // While a submission is in flight the dialog stays open (form-pattern guidance
    // for long operations): Escape and the close buttons wait for the request.
-  $('#job-dialog').addEventListener('cancel',event=>{if(state.submitting)event.preventDefault();});
-  document.querySelectorAll('[data-close-dialog]').forEach(el=>el.addEventListener('click',()=>{if(!state.submitting)$('#job-dialog').close();}));$('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());$('[data-close-help]').addEventListener('click',()=>$('#help-dialog').close());
+  // Dismissing a dialog mid-request hides its busy button, so say that the
+  // request is still running; the result arrives as a toast or a reopened dialog.
+  document.querySelectorAll('[data-close-dialog]').forEach(el=>el.addEventListener('click',()=>$('#job-dialog').close()));$('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());$('[data-close-help]').addEventListener('click',()=>$('#help-dialog').close());
   // Keyboard navigation following the Gmail / GitHub / Linear "g then key"
   // convention: G then 1-9 jumps to the matching sidebar view, ? opens this
   // help dialog. Ignored while typing, with modifiers, or with a dialog open.
@@ -2158,8 +2181,7 @@ async function initialize() {
     if(event.key==='?'){event.preventDefault();$('#help-dialog').showModal();}
   });
   $('#import-form').addEventListener('submit',importStructure);// Same rule as the job dialog: an import in flight keeps its dialog open.
-  $('#import-dialog').addEventListener('cancel',event=>{if(state.importing)event.preventDefault();});
-  document.querySelectorAll('[data-close-import]').forEach(el=>el.addEventListener('click',()=>{if(!state.importing)$('#import-dialog').close();}));$('#import-button').addEventListener('click',()=>$('#structure-file').click());$('#structure-file').addEventListener('change',e=>prepareImport(e.target.files[0]));
+  document.querySelectorAll('[data-close-import]').forEach(el=>el.addEventListener('click',()=>$('#import-dialog').close()));$('#import-button').addEventListener('click',()=>$('#structure-file').click());$('#structure-file').addEventListener('change',e=>prepareImport(e.target.files[0]));
   bindStructureDrop();
   window.addEventListener('hashchange',()=>{const jobHash=jobIdFromHash();if(jobHash){if(state.selectedId!==jobHash)selectJob(jobHash);return;}const view=location.hash.slice(1);if(views[view]&&state.view!==view){state.selectionRequest++;state.view=view;renderMain();focusPageHeading();if(view==='campaigns'||view==='databases')refreshCampaignData().catch(e=>toast(e.message,true));}});
   try {

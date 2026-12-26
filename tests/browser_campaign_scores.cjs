@@ -37,8 +37,8 @@ async function api(url,options={}){const response=await fetch(base+url,{...optio
   const bandText=await page.locator('.campaign-score-bands').innerText();
   assert.ok(bandText.includes('pLDDT'),'band summary shows the pLDDT section');
   assert.ok(!bandText.includes('ipTM'),'band summary hides the ipTM section when unscored');
-  const segCount=await page.locator('.campaign-band-bar .campaign-band-seg').count();
-  const swatchCount=await page.locator('.campaign-band-swatch').count();
+  const segCount=await page.locator('.campaign-score-bands .campaign-band-bar .campaign-band-seg').count();
+  const swatchCount=await page.locator('.campaign-score-bands .campaign-band-swatch').count();
   assert.ok(segCount>0,'distribution bar draws at least one segment');
   assert.equal(swatchCount,segCount,'legend swatches match the drawn segments');
   checks.push('Dashboard confidence band summary reflects ledger band metrics');
@@ -79,7 +79,8 @@ async function api(url,options={}){const response=await fetch(base+url,{...optio
   await page.locator('#campaign-submit').click();
   const campaign2=await (await campaign2Response).json();created.push(campaign2.id);
   await page.waitForSelector('.campaign-overview tbody tr');
-  await page.waitForFunction(count=>document.querySelectorAll('.campaign-overview tbody tr').length===count,2);
+  // The store may already hold earlier runs, so look for the two created here.
+  await page.waitForFunction(ids=>ids.every(id=>document.querySelector(`[data-campaign-pick="${id}"]`)),[campaign.id,campaign2.id]);
   await page.locator(`[data-campaign-pick="${campaign.id}"]`).click();
   await page.waitForFunction(id=>document.querySelector('#campaign-select')?.value===id,campaign.id);
   checks.push('Campaigns overview table lists runs and switches selection');

@@ -56,9 +56,10 @@ try{
  assert.equal(drop.prevented,true);
  await page.waitForFunction(()=>document.querySelector('#import-dialog').open);
  assert.equal(await page.locator('#import-filename').textContent(),'dropped-model.pdb');
+ assert.equal(await page.textContent('#import-jobname'),'，任务名称：dropped-model');
  assert.equal(await page.evaluate(()=>document.querySelector('#drop-overlay').classList.contains('is-active')),false);
  assert.equal(await page.evaluate(()=>document.activeElement.id),'import-source');
- checks.push('dropping a structure file opens the import dialog with that file, focuses the source select, and hides the overlay');
+ checks.push('dropping a structure file opens the import dialog with that file, focuses the source select, and hides the overlay, and previews the job name');
  // 4. An unsupported file type is rejected with an error toast instead of opening the dialog.
  await page.evaluate(()=>document.querySelector('#import-dialog').close());
  await dispatchDrag(page,'drop',[{name:'notes.txt',content:'hello'}]);

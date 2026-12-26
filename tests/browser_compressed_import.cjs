@@ -83,7 +83,7 @@ async function submitImport(page){
  assert.equal(await page.textContent('#import-filename'),'model.cif');
  assert.match(await page.textContent('#import-members')||'',/压缩包内 2 个文件：model\.cif、scores\.json/);
  let posted=await submitImport(page);
- assert.equal(posted.name,'model.cif');assert.equal(posted.format,'mmcif');assert.equal(posted.structureText,cifText);
+ assert.equal(posted.name,'model');assert.equal(posted.format,'mmcif');assert.equal(posted.structureText,cifText);
  assert.deepEqual(posted.confidence,{ptm:0.5,iptm:0.7});assert.equal(posted.confidenceBinary,undefined);
  checks.push('A STORE .zip drops in as one upload: the inner .cif fills the structure slot, scores.json auto-pairs as confidence, dialog names the inner file and its members');
  // 2. Deflate entries written with flag bit 3 (data descriptor): local sizes
@@ -92,6 +92,7 @@ async function submitImport(page){
   {name:'model.pdb',data:Buffer.from(pdbText,'utf8'),method:8,descriptor:true,flags:0x0008},
   {name:'confidence_0.json',data:Buffer.from(scoresB,'utf8'),method:8,descriptor:true,flags:0x0008}])},'model.pdb');
  assert.equal(await page.textContent('#import-filename'),'model.pdb');
+ assert.equal(await page.textContent('#import-jobname'),'，任务名称：model');
  posted=await submitImport(page);
  assert.equal(posted.format,'pdb');assert.equal(posted.structureText,pdbText);
  assert.deepEqual(posted.confidence,{ranking:1,ptm:0.9});
@@ -100,7 +101,7 @@ async function submitImport(page){
  await pickStructure(page,{name:'model.pdb.gz',mimeType:'application/gzip',buffer:zlib.gzipSync(Buffer.from(pdbText,'utf8'))},'model.pdb');
  assert.equal(await page.textContent('#import-filename'),'model.pdb');
  posted=await submitImport(page);
- assert.equal(posted.name,'model.pdb');assert.equal(posted.format,'pdb');assert.equal(posted.structureText,pdbText);
+ assert.equal(posted.name,'model');assert.equal(posted.format,'pdb');assert.equal(posted.structureText,pdbText);
  checks.push('A single-file .pdb.gz decompresses transparently and the inner filename picks pdb format');
  // 4. A gzipped confidence JSON through the confidence input.
  await pickStructure(page,{name:'plain.pdb',mimeType:'text/plain',buffer:Buffer.from(pdbText,'utf8')},'plain.pdb');
