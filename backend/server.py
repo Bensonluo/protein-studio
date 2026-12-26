@@ -199,6 +199,14 @@ class StudioApplication:
             raise KeyError("Task not found.")
         return public_job(job)
 
+    def set_favorite(self, job_id, favorite):
+        if not isinstance(favorite, bool):
+            raise ValueError("Expected a JSON object with a single favorite field that is true or false.")
+        job = self.store.set_favorite(job_id, favorite)
+        if job is None:
+            raise KeyError("Task not found.")
+        return public_job(job)
+
     def delete(self, job_id):
         if not self.store.delete(job_id):
             raise KeyError("Task not found.")
@@ -1047,6 +1055,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                     if job is None:
                         raise KeyError("Task not found.")
                     self._json(200, public_job(job))
+                    return
+                if method == "POST" and action == "favorite":
+                    payload = self._read_json()
+                    if not isinstance(payload, dict) or set(payload) != {"favorite"}:
+                        raise ValueError("Expected a JSON object with a single favorite field that is true or false.")
+                    self._json(200, self.app.set_favorite(job_id, payload["favorite"]))
                     return
                 if method == "POST" and action == "retry":
                     self._read_json(required=False)

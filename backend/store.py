@@ -250,6 +250,22 @@ class JobStore:
                     json.dumps(job, ensure_ascii=False, allow_nan=False), job_id))
             return job
 
+    def set_favorite(self, job_id, favorite):
+        """Mark or unmark a task as a favorite; the task keeps its place in time-ordered lists."""
+        favorite = bool(favorite)
+        with self._connection(write=True) as conn:
+            job = self._read(conn, job_id)
+            if job is None:
+                return None
+            if bool(job.get('favorite')) != favorite:
+                if favorite:
+                    job['favorite'] = True
+                else:
+                    job.pop('favorite', None)
+                conn.execute("UPDATE jobs SET document=? WHERE id=?", (
+                    json.dumps(job, ensure_ascii=False, allow_nan=False), job_id))
+            return job
+
     def delete(self, job_id):
         with self._connection(write=True) as conn:
             job = self._read(conn, job_id)

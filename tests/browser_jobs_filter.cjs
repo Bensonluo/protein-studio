@@ -42,7 +42,9 @@ try{
  await page.route('**/api/**',async route=>{const url=new URL(route.request().url());const key=url.pathname.replace('/api/jobs/','');
   if(route.request().method()==='DELETE'){deletes.push(url.pathname);const index=jobs.findIndex(job=>'/api/jobs/'+job.id===url.pathname);if(index>=0&&deleteStatus!==409)jobs.splice(index,1);return route.fulfill({status:deleteStatus,contentType:'application/json',body:JSON.stringify(deleteStatus===200?{deleted:true}:{error:deleteStatus===404?'Task not found.':'Cancel this task and wait for the worker to stop before deleting it.'})});}
   if(route.request().method()==='POST'&&/\/api\/jobs\/[^/]+\/name$/.test(url.pathname)){renames.push({path:url.pathname,...route.request().postDataJSON()});const job=jobs.find(job=>'/api/jobs/'+job.id+'/name'===url.pathname);if(job)job.name=route.request().postDataJSON().name;return route.fulfill({contentType:'application/json',body:JSON.stringify(job||{error:'Task not found.'})});}
-  if(files[key]!==undefined)return route.fulfill({contentType:'text/plain',body:files[key]});
+  if(route.request().method()==='POST'&&/\/api\/jobs\/[^/]+\/favorite$/.test(url.pathname)){const job=jobs.find(job=>'/api/jobs/'+job.id+'/favorite'===url.pathname),favorite=route.request().postDataJSON().favorite;if(job)job.favorite=favorite;return route.fulfill({contentType:'application/json',body:JSON.stringify(job||{error:'Task not found.'})});}
+ if(route.request().method()==='POST'&&/\/api\/jobs\/[^/]+\/favorite$/.test(url.pathname)){const job=jobs.find(job=>'/api/jobs/'+job.id+'/favorite'===url.pathname),favorite=route.request().postDataJSON().favorite;if(job)job.favorite=favorite;return route.fulfill({contentType:'application/json',body:JSON.stringify(job||{error:'Task not found.'})});}
+ if(files[key]!==undefined)return route.fulfill({contentType:'text/plain',body:files[key]});
   const body=payload(url);return route.fulfill({status:body?.__status||200,contentType:'application/json',body:JSON.stringify(body)});
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/#jobs`,{waitUntil:'domcontentloaded'});
@@ -57,7 +59,7 @@ try{
  checks.push('jobs view exposes an empty polite status region and no clear action while results exist');
  // 1b. Filter options show how many jobs fall in each status.
  const labels=await page.evaluate(()=>Object.fromEntries([...document.querySelectorAll('#job-filter option')].map(o=>[o.value,o.textContent])));
- assert.deepEqual(labels,{all:'全部状态（2）',running:'运行中（0）',queued:'排队中（0）',completed:'已完成（1）',failed:'失败（1）',cancelled:'已取消（0）'});
+ assert.deepEqual(labels,{all:'全部状态（2）',favorite:'已收藏（0）',running:'运行中（0）',queued:'排队中（0）',completed:'已完成（1）',failed:'失败（1）',cancelled:'已取消（0）'});
  checks.push('status filter options show accurate per-status counts');
  // 2. Typing a query narrows rows and announces the count.
  await page.locator('#job-search').fill('alpha');await page.waitForTimeout(150);
@@ -166,7 +168,7 @@ try{
  // search, so the reader can see which statuses the search leaves.
  assert.equal(await page.locator('#job-search').inputValue(),'');
  await page.locator('#job-search').fill('参考');await page.waitForTimeout(150);
- assert.deepEqual(await page.locator('#job-filter option').evaluateAll(options=>Object.fromEntries(options.map(option=>[option.value,option.textContent]))),{all:'全部状态（4）',running:'运行中（1）',queued:'排队中（0）',completed:'已完成（2）',failed:'失败（1）',cancelled:'已取消（0）'});
+ assert.deepEqual(await page.locator('#job-filter option').evaluateAll(options=>Object.fromEntries(options.map(option=>[option.value,option.textContent]))),{all:'全部状态（4）',favorite:'已收藏（0）',running:'运行中（1）',queued:'排队中（0）',completed:'已完成（2）',failed:'失败（1）',cancelled:'已取消（0）'});
  await page.locator('#job-search').fill('alpha');await page.waitForTimeout(150);
  assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（1）');
  assert.equal((await page.locator('#job-filter option[value="failed"]').textContent()),'失败（0）');
@@ -328,6 +330,42 @@ try{
  assert.doesNotMatch(await page.locator('#toast-container').textContent(),/Task not found/);assert.equal(await page.locator('#connection-dot.off').count(),0);
  assert.deepEqual(errors,[]);
  await page.screenshot({path:path.join(artifacts,'jobs_filter.png'),fullPage:true});
+ // Favoriting (the star in Gmail, GitHub and Jira): one click marks, one click clears, and the filter narrows to marked tasks.
+ {
+  await page.evaluate(()=>navigate('jobs'));
+  const star=id=>page.locator(`[data-favorite-row="${id}"]`),favoriteCount=()=>page.locator('#job-filter option[value="favorite"]').textContent();
+  await star('jf-3').click();
+  await page.waitForFunction(()=>/已收藏（1）/.test(document.querySelector('#job-filter option[value="favorite"]')?.textContent));
+  assert.equal(await star('jf-3').getAttribute('aria-pressed'),'true');
+  await page.locator('#job-filter').selectOption('favorite');
+  assert.deepEqual(await page.locator('#jobs-table-container [data-job-id]').evaluateAll(els=>els.map(el=>el.dataset.jobId)),['jf-3']);
+  await page.locator('#job-filter').selectOption('all');
+  assert.equal(await star('jf-3').getAttribute('aria-pressed'),'true');
+  await star('jf-3').click();
+  await page.waitForFunction(()=>/已收藏（0）/.test(document.querySelector('#job-filter option[value="favorite"]')?.textContent));
+  assert.equal(await star('jf-3').getAttribute('aria-pressed'),'false');
+  await page.locator('#job-filter').selectOption('favorite');
+  assert.equal(await page.locator('#jobs-table-container [data-job-id]').count(),0);
+  assert.match(await page.locator('.jobs-empty').textContent(),/没有符合当前搜索与筛选条件的任务/);
+  await page.locator('.jobs-empty [data-clear-job-filters]').click();
+  assert.equal(await page.locator('#job-filter').inputValue(),'all');
+  assert.equal(await page.locator('#jobs-table-container [data-job-id]').count(),jobs.length);
+ }
+ // Returning to the task list keeps the last task selected, so a link back to
+ // that same task (pasted link, browser Back) still has to open it.
+ for(const how of ['goto','back']){
+  await page.evaluate(id=>{location.hash='job/'+id;},'jf-3');
+  await page.locator('[data-favorite-bar="jf-3"]').waitFor({timeout:10000});
+  assert.equal(await page.locator('.job-detail-bar strong').textContent(),'Gamma 夹具');
+  if(how==='goto'){
+   await page.locator('[data-favorite-bar="jf-3"]').click();
+   await page.waitForFunction(()=>document.querySelector('[data-favorite-bar="jf-3"]')?.textContent==='取消收藏');
+   assert.equal(await page.locator('[data-favorite-bar="jf-3"]').getAttribute('aria-pressed'),'true');
+   await page.evaluate(()=>navigate('jobs'));
+   await page.waitForFunction(()=>document.querySelector('[data-favorite-row="jf-3"]')?.getAttribute('aria-pressed')==='true');
+   await page.evaluate(()=>history.back());
+  }
+ }
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
 }catch(error){console.error(error);console.log(JSON.stringify({checks:checks.length,passed:0,pageErrors:errors}));process.exitCode=1;}
 finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}

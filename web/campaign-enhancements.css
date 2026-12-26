@@ -29,7 +29,7 @@
 .chain-diagram-block.execution .chain-diagram-title{fill:#d5f3a8}
 .chain-diagram-block.execution .chain-diagram-note{fill:#b7d0bc}
 .chain-architecture-foot{display:flex;align-items:center;gap:22px;justify-content:space-between;padding:16px 22px;background:#f8faf5;border-top:1px solid #e6ecdf}
-.chain-architecture-foot p{font-size:12px;line-height:1.9;color:#72816c;margin:0;max-width:760px}
+.chain-architecture-foot p{font-size:12px;line-height:1.9;color:#687562;margin:0;max-width:760px}
 .chain-architecture-foot strong{color:#395f37;font-weight:500}
 .chain-architecture-foot a{font-size:12px;color:#507748;white-space:nowrap}
 @media(max-width:700px){.chain-architecture-foot{align-items:flex-start;flex-direction:column;gap:9px}.chain-architecture .panel-heading{flex-wrap:wrap;gap:8px}.chain-architecture-canvas{padding:8px}}
@@ -50,7 +50,7 @@
 
 /* Delivered-confidence distribution summary on the campaign dashboard. */
 .campaign-score-bands{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:11px 2px 3px}
-.campaign-bands-label{font-size:10px;font-weight:550;color:#72816c}
+.campaign-bands-label{font-size:10px;font-weight:550;color:#687562}
 .campaign-score-bands .campaign-score-band{font-size:10px;white-space:nowrap}
 
 /* Target inspector confidence section: values with band pills share list facts layout. */
@@ -61,7 +61,7 @@
    2px surface gaps between segments, legend swatches carry identity. */
 .campaign-score-bands{flex-direction:column;align-items:stretch;gap:6px}
 .campaign-band-row{display:flex;align-items:center;gap:8px}
-.campaign-band-metric{font:550 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:#72816c;min-width:44px}
+.campaign-band-metric{font:550 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:#687562;min-width:44px}
 .campaign-band-bar{display:flex;height:10px;border-radius:5px;background:#eef2ea;overflow:hidden;flex:1;min-width:160px}
 .campaign-band-seg{flex-basis:0;min-width:3px}
 .campaign-band-seg+.campaign-band-seg{margin-left:2px}
