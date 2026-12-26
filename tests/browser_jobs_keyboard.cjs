@@ -1,0 +1,78 @@
+/* Keyboard access to the task list: each row is a tab stop, arrow keys move
+   between tasks, Enter opens one and Space ticks it. Fixture server only. */
+const assert=require('node:assert/strict'),fs=require('node:fs'),fsp=require('node:fs/promises'),http=require('node:http'),path=require('node:path');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const projectRoot=path.resolve(__dirname,'..');
+let server,browser;const checks=[],errors=[];
+const read=name=>fs.readFileSync(path.join(projectRoot,'fixtures',name),'utf8');
+const residues=[{aa:'A',chain:'A',index:0,residueNumber:1,plddt:91}];
+const base={status:'failed',result:null,updatedAt:1};
+const jobs=[
+ Object.assign({id:'pf-1',name:'Alpha 夹具',engine:'reference',status:'completed',updatedAt:4,chains:[{id:'A',sequence:'ACD'}],seeds:[1],numSamples:1,numRecycles:3,priority:'normal',preset:'monomer',result:{structureUrl:'/api/jobs/pf-1/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues}}),
+ Object.assign({id:'pf-2',name:'Alpha 夹具 副本',engine:'reference',status:'completed',updatedAt:3,chains:[{id:'A',sequence:'ACD'}],seeds:[1],numSamples:1,numRecycles:3,priority:'normal',preset:'monomer',result:{structureUrl:'/api/jobs/pf-1/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues}}),
+ Object.assign({},base,{id:'pf-3',name:'二聚体 复制前',engine:'alphafold3',updatedAt:2,chains:[{id:'A',sequence:'MKV'},{id:'B',sequence:'WY'}],seeds:[7,8],numSamples:4,numRecycles:12,priority:'high',preset:'multimer'}),
+ Object.assign({},base,{id:'pf-4',name:'导入 夹具',engine:'import',updatedAt:1,chains:[{id:'A',sequence:'MKV'}],seeds:[1],numSamples:1,numRecycles:1})
+];
+const files={'pf-1/structure':read('1CRN.pdb')};
+function payload(url){
+ if(url.pathname==='/api/health')return {status:'ok'};
+ if(url.pathname==='/api/system')return {engines:[{id:'reference',available:true},{id:'alphafold3',available:true,defaultNumSamples:5,maxNumSamples:10},{id:'alphafold2',available:true},{id:'colabfold',available:false}]};
+ if(url.pathname==='/api/jobs')return [...jobs].sort((a,b)=>b.updatedAt-a.updatedAt);
+ const member=jobs.find(job=>url.pathname==='/api/jobs/'+job.id);if(member)return member;
+ if(url.pathname==='/api/campaigns')return {campaigns:[]};if(url.pathname==='/api/databases')return {databases:[]};
+ if(url.pathname==='/api/pipeline/config')return {capabilities:[],predictionMode:'legacy'};
+ if(url.pathname==='/api/cluster')return {nodes:[],batches:[],transfers:[],events:[]};
+ if(url.pathname==='/api/storage')return {state:{}};
+ throw new Error('Unexpected fixture endpoint '+url.pathname);
+}
+(async()=>{
+try{
+ await new Promise(r=>server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');const target=path.resolve(projectRoot,'web',u.pathname==='/'?'index.html':u.pathname.slice(1));if(!target.startsWith(path.join(projectRoot,'web')+path.sep)){res.writeHead(403).end();return;}const data=await fsp.readFile(target);res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'})[path.extname(target)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404).end();}}).listen(0,'127.0.0.1',r));
+ browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});page.on('pageerror',error=>errors.push(error.message));
+ await page.route('**/api/**',async route=>{const url=new URL(route.request().url());
+  const key=url.pathname.replace('/api/jobs/','');if(files[key]!==undefined)return route.fulfill({contentType:'text/plain',body:files[key]});
+  const body=payload(url);return route.fulfill({status:body?.__status||200,contentType:'application/json',body:JSON.stringify(body)});});
+ await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
+ await page.waitForSelector('#job-name',{state:'attached'});await page.waitForSelector('#new-job-button');await page.evaluate(()=>navigate('jobs'));await page.waitForSelector('#jobs-table-container tbody tr[data-job-id="pf-1"]');await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===4);
+ const focused=()=>page.evaluate(()=>document.activeElement?.dataset?.jobId||document.activeElement?.id||document.activeElement?.tagName);
+ const tabindexes=()=>page.evaluate(()=>[...document.querySelectorAll('#jobs-table-container tr[data-job-id]')].map(row=>row.getAttribute('tabindex')));
+ // 1. Exactly one row sits in the tab order; rows are named for assistive technology.
+ assert.deepEqual(await tabindexes(),['0','-1','-1','-1']);
+ assert.match(await page.getAttribute('#jobs-table-container tr[data-job-id="pf-1"]','aria-label'),/^Alpha 夹具，已完成，回车打开，空格勾选$/);
+ assert.equal(await page.locator('#jobs-table-container tbody [data-select-job][tabindex], #jobs-table-container tbody .row-action[tabindex]').count(),0);
+ assert.match(await page.textContent('.section-note'),/方向键在任务间移动，回车打开任务，空格勾选/);
+ checks.push('the task list keeps one row in the tab order, names each row with its task and status, and states the keys');
+ // 2. Arrow keys move by row and carry the tab stop along.
+ await page.locator('#jobs-table-container tr[data-job-id="pf-1"]').focus();
+ await page.keyboard.press('ArrowDown');assert.equal(await focused(),'pf-2');
+ await page.keyboard.press('ArrowDown');assert.equal(await focused(),'pf-3');
+ await page.keyboard.press('ArrowDown');assert.equal(await focused(),'pf-4');
+ await page.keyboard.press('ArrowDown');assert.equal(await focused(),'pf-4','the last row keeps focus');
+ await page.keyboard.press('ArrowUp');assert.equal(await focused(),'pf-3');
+ await page.keyboard.press('Home');assert.equal(await focused(),'pf-1');
+ await page.keyboard.press('End');assert.equal(await focused(),'pf-4');
+ assert.deepEqual(await tabindexes(),['-1','-1','-1','0']);
+ checks.push('ArrowDown, ArrowUp, Home and End move the focused row, which stays inside the list and keeps the tab stop');
+ // 3. Space ticks the row without leaving it, through the list re-render.
+ await page.keyboard.press('ArrowUp');await page.keyboard.press('Space'); assert.equal(await focused(),'pf-3');
+ assert.equal(await page.isChecked('[data-select-job="pf-3"]'),true);
+  await page.keyboard.press('Space');
+ assert.equal(await page.isChecked('[data-select-job="pf-3"]'),false);
+ assert.equal(await focused(),'pf-3');
+ checks.push('Space ticks and unticks the focused task and focus returns to the same row after the list redraws');
+ // 4. Enter opens the focused task.
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>state.view==='studio'&&state.selectedId==='pf-4'&&!!document.querySelector('.job-detail-bar'));
+ assert.equal(await page.locator('#jobs-table-container').count(),0);
+ checks.push('Enter opens the focused task');
+ // 5. Sorting by keyboard still restores focus to the sort button.
+ await page.evaluate(()=>navigate('jobs'));await page.waitForSelector('#jobs-table-container');
+ await page.locator('[data-jobs-sort="name"]').focus();await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>document.activeElement?.dataset?.jobsSort==='name');
+ checks.push('the sort buttons keep their own focus after sorting');
+ assert.deepEqual(errors,[]);
+ console.log(checks.map((check,index)=>`ok ${index+1} - ${check}`).join("\n"));
+}catch(error){console.error(checks.map((check,index)=>`ok ${index+1} - ${check}`).join('\n'));console.error(error);process.exitCode=1;}
+finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
+})();

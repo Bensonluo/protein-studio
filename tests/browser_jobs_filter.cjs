@@ -290,7 +290,9 @@ try{
  await page.locator('[data-select-job="jf-5"]').check();
  await page.locator('[data-select-job="jf-6"]').check();
  await page.screenshot({path:path.join(artifacts,'jobs_filter_selection.png'),fullPage:true});
- await page.setViewportSize({width:720,height:900});await page.waitForTimeout(250);
+ await page.setViewportSize({width:720,height:900});
+ // The window resize re-hydrates the scroll regions a moment later; wait for the redraw instead of a fixed pause.
+ await page.locator('.jobs-bulk').waitFor({state:'visible'});await page.waitForTimeout(250);
  const firstTick=await page.locator('[data-select-job="jf-5"]').boundingBox();
  assert.ok(firstTick&&firstTick.x>=0&&firstTick.x+firstTick.width<=720,'first tick box is on screen on a narrow window');
  assert.equal(await page.locator('.jobs-bulk').isVisible(),true);
@@ -301,6 +303,7 @@ try{
  assert.equal(await page.locator('#jobs-select-all').evaluate(el=>el.indeterminate),true);
  const deletesBefore=deletes.length;
  await page.locator('[data-bulk-delete]').click();
+ await page.locator('.jobs-bulk .job-delete-confirm').waitFor();
  assert.match(await page.locator('.jobs-bulk .job-delete-confirm').textContent(),/删除所选的 2 个任务及其结果文件\？无法恢复/);
  await page.locator('.jobs-bulk [data-delete-keep]').click();
  assert.equal(deletes.length,deletesBefore);assert.equal(await page.locator('.jobs-bulk').count(),1);
