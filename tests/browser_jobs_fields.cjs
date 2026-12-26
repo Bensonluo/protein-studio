@@ -82,6 +82,14 @@ server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://lo
  await page.locator('#help-button').click();await page.locator('#help-dialog[open]').waitFor();
  assert.match(await page.locator('#help-dialog').textContent(),/status:失败/);assert.match(await page.locator('#help-dialog').textContent(),/created:>2026-01-01/);await page.keyboard.press('Escape');
  assert.match(await page.locator('#job-search').getAttribute('title'),/created:>2026-01-01/);checks.push('the help and the search box describe the fields');
+ // 12. A mistyped field or value is named with what was meant, as a search
+ // engine's "did you mean" does; the word itself still matches nothing.
+ const empty=async text=>{await open(text);assert.deepEqual(await ids(),[]);return page.locator('.jobs-empty').textContent();};
+ assert.match(await empty('favourite:true'),/「favourite:true」是否想写 favorite:值？/);checks.push('a mistyped field offers the field it is close to');
+ assert.match(await empty('creat:>2026-01-01'),/是否想写 created:值？/);checks.push('a shortened field offers the field it starts');
+ assert.doesNotMatch(await empty('error:显存'),/是否想写/);checks.push('a word with a colon that is near no field gets no suggestion');
+ assert.match(await empty('status:nope'),/「nope」不是可识别的状态，可用：.*收藏/);checks.push('an unknown status value lists the values that work');
+ assert.match(await empty('engine:不存在'),/「不存在」不是已有的引擎，可用：.*参考结构/);checks.push('an unknown engine value lists the engines that exist');
  assert.deepEqual(errors,[]);checks.push('no page errors');
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
  }catch(error){console.error(error);process.exitCode=1;}
