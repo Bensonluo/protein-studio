@@ -13,7 +13,7 @@ const jobs=[
  Object.assign({},base,{id:'pf-3',error:'Prediction executable exited with status 1. See run.log.',name:'二聚体 复制前',engine:'alphafold3',updatedAt:2,chains:[{id:'A',sequence:'MKV'},{id:'B',sequence:'WY'}],seeds:[7,8],numSamples:4,numRecycles:12,priority:'high',preset:'multimer'}),
  Object.assign({},base,{id:'pf-4',name:'导入 夹具',engine:'import',updatedAt:1,chains:[{id:'A',sequence:'MKV'}],seeds:[1],numSamples:1,numRecycles:1})
 ];
-const files={'pf-1/structure':read('1CRN.pdb')};
+const files={'pf-1/structure':read('1CRN.pdb'),'pf-7/structure':read('1CRN.pdb')};
 function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};
  if(url.pathname==='/api/system')return {engines:[{id:'reference',available:true},{id:'alphafold3',available:true,defaultNumSamples:5,maxNumSamples:10},{id:'alphafold2',available:true},{id:'colabfold',available:false}]};
@@ -136,6 +136,41 @@ try{
  await page.keyboard.press('Escape');
  assert.equal(await page.evaluate(()=>$('#help-dialog').open),false);
  checks.push('the help opened with ? lists the task list keys and the search fields');
+ // 10. A running task shows its stage and progress in the list; other states show the status only.
+ await page.evaluate(()=>navigate('jobs'));await page.waitForSelector('#jobs-table-container');
+ const live={id:'pf-7',name:'进行中',engine:'alphafold3',status:'running',stage:'FEATURES',progress:41.6,updatedAt:8,chains:[{id:'A',sequence:'MK'}],seeds:[1],numSamples:1,numRecycles:3,result:null};
+ const finishedJob=id=>({...live,status:'completed',progress:100,result:{structureUrl:'/api/jobs/'+id+'/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues}});
+ const running=live;
+ const show=job=>{const index=jobs.findIndex(item=>item.id===job.id);if(index>=0)jobs.splice(index,1);jobs.push(job);return page.evaluate(j=>{state.jobs=[...state.jobs.filter(item=>item.id!==j.id),j];refreshJobsTable();},job);};
+ await show(running);
+ assert.equal(await page.locator('#jobs-table-container tr[data-job-id="pf-7"] .job-stage-note').textContent(),'特征处理 42%');
+ await show({...running,stage:'unknown-stage',progress:null});
+ assert.equal(await page.locator('#jobs-table-container tr[data-job-id="pf-7"] .job-stage-note').textContent(),'执行中');
+ await show({...running,status:'completed',progress:100});
+ assert.equal(await page.locator('#jobs-table-container tr[data-job-id="pf-7"] .job-stage-note').count(),0);
+ assert.equal(await page.locator('#jobs-table-container .job-stage-note').count(),0);
+ // 11. The note keeps the time: waited since submitting while queued, run since
+ // starting while running, and the pipeline header states the total when done.
+ const startedAt=Date.now()-185000,createdAt=Date.now()-300000,finishedAt=startedAt+131000;
+ await show({...live,startedAt,createdAt});
+ let timeNote=page.locator('#jobs-table-container tr[data-job-id="pf-7"] .job-stage-note');
+ assert.equal(await timeNote.textContent(),'特征处理 42% · 已运行 3 分 5 秒');
+ assert.equal(await page.evaluate(()=>formatDuration(999)),'不足 1 秒');
+ assert.equal(await page.evaluate(()=>formatDuration(-5000)),'不足 1 秒','a clock ahead of the server never shows a negative time');
+ assert.equal(await page.evaluate(()=>formatDuration(59_900)),'59 秒');
+ assert.equal(await page.evaluate(()=>formatDuration(3_600_000+125_000)),'1 小时 2 分');
+ await show({...live,status:'queued',createdAt,progress:null});
+ assert.equal(await timeNote.textContent(),'排队中 · 已等待 5 分 0 秒');
+ await page.evaluate(()=>{const el=document.querySelector('#jobs-table-container .job-elapsed');el.dataset.elapsedFrom=String(Date.now()-61000);updateElapsedLabels();});
+ assert.equal(await timeNote.textContent(),'排队中 · 已等待 1 分 1 秒','the time is refreshed in place between redraws');
+ checks.push('a running task shows how long it has run and a queued task how long it has waited, and the time keeps moving');
+ await show({...finishedJob('pf-7'),startedAt,createdAt,finishedAt});
+ await page.evaluate(()=>selectJob('pf-7'));await page.waitForFunction(()=>state.selectedId==='pf-7'&&state.job?.status==='completed');
+ assert.match(await page.textContent('.pipeline-panel .panel-heading .subtle'),/^已完成 · 100% · 用时 2 分 11 秒$/);
+ await show({...live,id:'pf-1',startedAt,finishedAt:null,status:'failed',error:'Prediction executable exited with status 1.'});
+ await page.evaluate(end=>{state.job={...state.job,status:'failed',startedAt:state.jobs.find(job=>job.id==='pf-1').startedAt,finishedAt:end,progress:37};renderMain();},finishedAt);
+ assert.match(await page.textContent('.pipeline-panel .panel-heading .subtle'),/^失败 · 37% · 用时 2 分 11 秒$/);
+ checks.push('the pipeline header states the total time of a finished or failed task');
  assert.deepEqual(errors,[]);
  console.log(checks.map((check,index)=>`ok ${index+1} - ${check}`).join("\n"));
 }catch(error){console.error(checks.map((check,index)=>`ok ${index+1} - ${check}`).join('\n'));console.error(error);process.exitCode=1;}

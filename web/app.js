@@ -26,7 +26,7 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.molecule}</svg>`;
 const $ = selector => document.querySelector(selector);
 const escapeHTML = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const JOBS_SORTS=['recent','confidence','name-asc','name-desc','created-desc','created-asc'];
+const JOBS_SORTS=['recent','status','confidence','name-asc','name-desc','created-desc','created-asc'];
 // The list sort is a workspace preference: remember it across reloads, ignore
 // corrupted or unknown stored values, and clear storage when back to default.
 function readJobsSort() {try{const value=localStorage.getItem('foldspace.jobsSort');return JOBS_SORTS.includes(value)?value:'recent';}catch{return 'recent';}}
@@ -58,18 +58,46 @@ async function api(path, options={}) {
 // on hover or focus; errors use role=alert and stay until dismissed, since an
 // error that vanishes before it is read cannot be acted on. Every toast keeps
 // a real close button and the stack is capped so it never grows without bound.
+// The tab icon carries a dot while a task is running or queued, so a person in
+// another tab sees that Foldspace is still working without switching back
+// (Jupyter notebook marks a busy kernel the same way, and dropped the earlier
+// "(Busy)" title prefix because short tabs cut it off).
+let busyIcon=null,busyIconShown=null;
+function showBusyIcon(busy){
+  if(busy===busyIconShown)return;
+  const link=$('#app-icon');if(!link||!link.href)return;
+  busyIconShown=busy;
+  if(!busy){link.href=link.dataset.idle||link.href;return;}
+  const idle=link.dataset.idle||link.href;link.dataset.idle=idle;
+  if(busyIcon){link.href=busyIcon;return;}
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+  const context=canvas.getContext('2d');const image=new Image();
+  image.onload=()=>{try{
+    context.drawImage(image,0,0,64,64);
+    context.beginPath();context.arc(49,49,12,0,Math.PI*2);context.fillStyle='#c6ef86';context.fill();
+    context.lineWidth=4;context.strokeStyle='#112630';context.stroke();
+    busyIcon=canvas.toDataURL('image/png');if(busyIconShown)link.href=busyIcon;
+  }catch{/* the plain icon stays when the image cannot be drawn */}};
+  image.src=idle;
+}
 function documentTitle(title, jobName) {
   const shown=jobName?String(jobName).replace(/\s+/g,' ').trim().slice(0,36):'';
   return shown?`${title} · ${shown} · Foldspace`:`${title} · Foldspace`;
 }
-function toast(message, error=false) {
+function toast(message, error=false, action=null) {
   const container=$('#toast-container');if(!container)return;
   const el=document.createElement('div');el.className=`toast${error?' error':''}`;
   if(error)el.setAttribute('role','alert');
   const text=document.createElement('span');text.className='toast-message';text.textContent=message;
   const close=document.createElement('button');close.type='button';close.className='toast-close';close.setAttribute('aria-label','关闭提示');
   const glyph=document.createElement('span');glyph.setAttribute('aria-hidden','true');glyph.textContent='×';close.append(glyph);
-  el.append(text,close);
+  // A toast with an action stays until it is dismissed (Carbon: an actionable
+  // toast "should remain on screen until the user dismisses it").
+  if(action){
+    const button=document.createElement('button');button.type='button';button.className='toast-action';button.textContent=action.label;
+    button.addEventListener('click',()=>{remove();action.run();});
+    el.append(text,button,close);
+  }else el.append(text,close);
   const remove=()=>{clearTimeout(timer);el.remove();};
   let timer=null;
   close.addEventListener('click',remove);
@@ -80,9 +108,9 @@ function toast(message, error=false) {
     // role=alert announces on insertion; nothing else to schedule.
   }else{
     const status=$('#toast-status');
-    if(status){status.textContent='';requestAnimationFrame(()=>{if(status.isConnected)status.textContent=message;});}
+    if(status&&!action){status.textContent='';requestAnimationFrame(()=>{if(status.isConnected)status.textContent=message;});}
     const start=()=>{clearTimeout(timer);timer=setTimeout(remove,5500);};
-    start();
+    if(!action)start();
     el.addEventListener('pointerenter',()=>clearTimeout(timer));
     el.addEventListener('pointerleave',()=>{if(!el.contains(document.activeElement))start();});
     el.addEventListener('focusin',()=>clearTimeout(timer));
@@ -567,7 +595,46 @@ function renderSequence(job,result) {let list=sequenceResidueList(job,result);co
     return `<span class="residue ${marked?'iface-contact':''}" data-residue="${i}" title="${escapeHTML(r.chain||'A')}:${r.residueNumber??r.index??i+1} ${escapeHTML(r.aa||r.resName||'X')}${Number.isFinite(r.plddt)?' · pLDDT '+r.plddt.toFixed(1):''}${marked?' · 界面接触残基':''}${inClir?' · cLIR 残基（LIR 且 Cα≤8 Å 接触）':inLir?' · LIR 残基':''}" ${style?`style="${style}"`:''}>${escapeHTML(r.aa||'X')}</span>`;
   }).join('')}</div>${stripLegend}</div><div class="sequence-selection" id="sequence-selection">点击残基，在三维结构中定位</div></section>`;}
 
-function renderStageProgress(job) {const stages=[['validation','输入校验','序列','file'],['preparation','数据准备','MSA / 参考','search'],['features','特征处理','特征生成','layers'],['inference','结构计算','模型 / 回放','molecule'],['analysis','质量解析','置信度','chart'],['completed','结果交付','结果文件','check']];const stage=String(job.stage||'validation').toLowerCase();let index=stages.findIndex(s=>s[0]===stage);if(index<0)index=Math.max(0,Math.min(5,Math.floor(Number(job.progress||0)/20)));const finished=job.status==='completed';return `<section class="panel pipeline-panel"><div class="panel-heading"><h3>${icon('workflow')}任务执行流程</h3><span class="subtle">${finished?'已完成':escapeHTML(statusLabels[job.status]||'')} · ${Math.round(job.progress||0)}%</span></div><div class="pipeline-steps">${stages.map((s,i)=>`<div class="pipeline-step ${finished||i<index?'done':i===index?'current':''}"><div class="step-icon">${icon(finished||i<index?'check':s[3])}</div><div class="step-name">${s[1]}</div><div class="step-meta">${job.engine==='reference'&&i===3?'参考结构读取':s[2]}</div></div>`).join('')}</div><div class="panel-footer"><span>${job.engine==='reference'?'REFERENCE MODE · 读取已有公开结果':`任务 ${escapeHTML(job.id?.slice(0,10))}`}</span><button class="text-button" id="toggle-logs">查看执行日志 ↗</button></div><div id="inline-logs" class="hidden" style="padding:0 18px 18px">${renderLogs(job)}</div></section>`;}
+const JOB_STAGES=[['validation','输入校验','序列','file'],['preparation','数据准备','MSA / 参考','search'],['features','特征处理','特征生成','layers'],['inference','结构计算','模型 / 回放','molecule'],['analysis','质量解析','置信度','chart'],['completed','结果交付','结果文件','check']];
+// A running task shows the stage it is in and how far it has got, as the task page does.
+// How long a task has waited or run, or how long it took (NN/g on long waits:
+// progress should say the time elapsed, and a finished process should state
+// start, stop and total time). Server stamps are trusted only up to a zero.
+const timeMs=value=>typeof value==='number'?value:Date.parse(value||'')||0;
+function formatDuration(ms){
+  const seconds=Math.max(0,Math.floor(ms/1000));
+  if(seconds<1)return '不足 1 秒';
+  if(seconds<60)return `${seconds} 秒`;
+  const minutes=Math.floor(seconds/60);
+  return minutes<60?`${minutes} 分 ${seconds%60} 秒`:`${Math.floor(minutes/60)} 小时 ${minutes%60} 分`;
+}
+function elapsedText(kind,from,to,now=Date.now()){
+  if(!from)return '';
+  const word={waiting:'已等待',running:'已运行',total:'用时'}[kind];
+  const text=formatDuration((to||now)-from);
+  return text.startsWith('不足')?`${word}${text}`:`${word} ${text}`;
+}
+// A span with data-elapsed-from / data-elapsed-kind (/ data-elapsed-to) is
+// refreshed in place by updateElapsedLabels, so running times keep moving
+// between list redraws.
+function elapsedSpan(kind,from,to){
+  const text=elapsedText(kind,from,to);
+  return from&&text?`<span class="job-elapsed" data-elapsed-from="${from}"${to?` data-elapsed-to="${to}"`:''} data-elapsed-kind="${kind}">${escapeHTML(text)}</span>`:'';
+}
+function updateElapsedLabels(root=document){
+  const now=Date.now();
+  root.querySelectorAll('[data-elapsed-from]').forEach(el=>{const text=elapsedText(el.dataset.elapsedKind,Number(el.dataset.elapsedFrom),Number(el.dataset.elapsedTo)||0,now);if(text)el.textContent=text;});
+}
+setInterval(()=>{if(document.visibilityState==='visible')updateElapsedLabels();},30000);
+function jobStageNote(job){
+  if(job.status!=='running'&&job.status!=='queued')return '';
+  const stage=String(job.stage||'validation').toLowerCase(),name=JOB_STAGES.find(item=>item[0]===stage)?.[1],percent=job.progress==null||job.progress===''?NaN:Number(job.progress);
+  const started=timeMs(job.startedAt),created=timeMs(job.createdAt);
+  const elapsed=job.status==='queued'?elapsedSpan('waiting',created):elapsedSpan('running',started||created);
+  if(job.status==='queued')return `<div class="job-stage-note">排队中${elapsed?` · ${elapsed}`:''}</div>`;
+  return `<div class="job-stage-note">${escapeHTML(name||'执行中')}${Number.isFinite(percent)?` <span class="mono">${Math.round(percent)}%</span>`:''}${elapsed?` · ${elapsed}`:''}</div>`;
+}
+function renderStageProgress(job) {const stages=JOB_STAGES;const stage=String(job.stage||'validation').toLowerCase();let index=stages.findIndex(s=>s[0]===stage);if(index<0)index=Math.max(0,Math.min(5,Math.floor(Number(job.progress||0)/20)));const finished=job.status==='completed';return `<section class="panel pipeline-panel"><div class="panel-heading"><h3>${icon('workflow')}任务执行流程</h3><span class="subtle">${finished?'已完成':escapeHTML(statusLabels[job.status]||'')} · ${Math.round(job.progress||0)}%${(()=>{const span=job.status==='running'?elapsedSpan('running',timeMs(job.startedAt)):['completed','failed','cancelled'].includes(job.status)?elapsedSpan('total',timeMs(job.startedAt)||timeMs(job.createdAt),timeMs(job.finishedAt)):'';return span?` · ${span}`:'';})()}</span></div><div class="pipeline-steps">${stages.map((s,i)=>`<div class="pipeline-step ${finished||i<index?'done':i===index?'current':''}"><div class="step-icon">${icon(finished||i<index?'check':s[3])}</div><div class="step-name">${s[1]}</div><div class="step-meta">${job.engine==='reference'&&i===3?'参考结构读取':s[2]}</div></div>`).join('')}</div><div class="panel-footer"><span>${job.engine==='reference'?'REFERENCE MODE · 读取已有公开结果':`任务 ${escapeHTML(job.id?.slice(0,10))}`}</span><button class="text-button" id="toggle-logs">查看执行日志 ↗</button></div><div id="inline-logs" class="hidden" style="padding:0 18px 18px">${renderLogs(job)}</div></section>`;}
 function renderLogs(job) {return `<div class="event-log">${(job.events||[]).map(event=>`<div><span class="log-time">${escapeHTML(timeLabel(event.time||event.timestamp))}</span><span class="log-stage">${escapeHTML(event.stage||'event')}</span>${escapeHTML(event.message||'')}</div>`).join('')||'等待任务日志…'}</div>`;}
 
 function rankedScoreBars(models, viewIndex) {
@@ -614,6 +681,12 @@ function sortedJobsForTable(jobs) {
   // BLAST-style score-column sort: completed jobs with a mean pLDDT first
   // (descending), then unscored completions, then the rest. Never mutates the
   // source array; ties keep the list's recency order (stable sort).
+  // Status sort: the tasks that still need attention come first, in the order a
+  // queue is usually read (running, queued, failed, cancelled, completed).
+  if(sort==='status'){
+    const rank=job=>({running:0,queued:1,failed:2,cancelled:3})[job.status]??4;
+    return [...jobs].sort((a,b)=>rank(a)-rank(b));
+  }
   if(sort==='confidence'){
     const tier=job=>job.status==='completed'&&Number.isFinite(job.result?.meanPlddt)?0:job.status==='completed'?1:2;
     return [...jobs].sort((a,b)=>tier(a)-tier(b)||(Number(b.result?.meanPlddt||-1)-Number(a.result?.meanPlddt||-1)));
@@ -632,6 +705,7 @@ function sortedJobsForTable(jobs) {
 function jobsSortState(key){
   const cur=state.jobsSort||'recent';
   if(key==='confidence')return cur==='confidence'?['descending','↓']:['none','⇅'];
+  if(key==='status')return cur==='status'?['ascending','↓']:['none','⇅'];
   if(!cur.startsWith(key+'-'))return ['none','⇅'];
   return cur.endsWith('-asc')?['ascending','↑']:['descending','↓'];
 }
@@ -652,7 +726,7 @@ function highlightMatch(text,query){
   }
   return out+escapeHTML(source.slice(i));
 }
-function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':`<div class="export-actions"><button class="text-button" id="export-jobs-csv"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 CSV ↗</button><button class="text-button" id="export-jobs"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 JSON ↗</button></div>`}</div>${compact?'':bulkSelectionBar()}<div class="table-scroll"><table><thead><tr>${compact?'':'<th class="jobs-select"><input type="checkbox" id="jobs-select-all" aria-label="全选或取消全选当前列表中的任务"></th>'}${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th><th>状态</th>${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"${compact?'':` tabindex="${job===jobs[0]?0:-1}" aria-label="${escapeHTML(job.name)}，${statusLabels[job.status]||job.status}，回车打开，空格勾选"`}>${compact?'':`<td class="jobs-select"><input type="checkbox" data-select-job="${escapeHTML(job.id)}" aria-label="选择${escapeHTML(job.name)}"${jobSelection.has(job.id)?' checked':''}></td>`}<td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div>${job.status==='failed'?`<div class="job-failure-note" title="${escapeHTML(jobFailureLine(job))}">失败原因：${escapeHTML(jobFailureText(job).slice(0,90))}${jobFailureText(job).length>90?'…':''}</div>`:''}</td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td class="jobs-actions">${compact?'':`<button class="row-action job-favorite${job.favorite?' is-favorite':''}" data-favorite-row="${escapeHTML(job.id)}" title="${job.favorite?'取消收藏':'收藏任务'}" aria-label="${job.favorite?'取消收藏':'收藏'}${escapeHTML(job.name)}" aria-pressed="${job.favorite?'true':'false'}">${icon('star')}</button>`}${compact?'':`${job.status!=='running'?`<button class="row-action" data-delete-row="${escapeHTML(job.id)}" title="删除任务" aria-label="删除${escapeHTML(job.name)}">${icon('trash')}</button>`:''}<button class="row-action" data-rename-row="${escapeHTML(job.id)}" title="重命名" aria-label="重命名${escapeHTML(job.name)}">${icon('edit')}</button>`}<button class="row-action row-open" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="8"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p>'+unmatchedSearchTerms().slice(0,3).map(token=>`<p class="subtle">没有任务包含「${escapeHTML(token)}」</p>`).join('')+'<button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="8"><div class="jobs-empty"><p>还没有任务</p><p class="subtle">新建预测提交自定义序列，或点击右上角“导入结构”查看本地 PDB / mmCIF 文件。</p><button type="button" class="button button-primary" data-empty-new-job>新建预测</button></div></td></tr>')}</tbody></table></div></section>`;}
+function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':`<div class="export-actions"><button class="text-button" id="export-jobs-csv"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 CSV ↗</button><button class="text-button" id="export-jobs"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 JSON ↗</button></div>`}</div>${compact?'':bulkSelectionBar()}<div class="table-scroll"><table><thead><tr>${compact?'':'<th class="jobs-select"><input type="checkbox" id="jobs-select-all" aria-label="全选或取消全选当前列表中的任务"></th>'}${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th>${compact?'<th>状态</th>':jobsSortHeader('status','状态','按状态排序：运行中、排队中、失败、已取消、已完成；再点一次恢复默认顺序')}${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"${compact?'':` tabindex="${job===jobs[0]?0:-1}" aria-label="${escapeHTML(job.name)}，${statusLabels[job.status]||job.status}，回车打开，空格勾选"`}>${compact?'':`<td class="jobs-select"><input type="checkbox" data-select-job="${escapeHTML(job.id)}" aria-label="选择${escapeHTML(job.name)}"${jobSelection.has(job.id)?' checked':''}></td>`}<td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div>${job.status==='failed'?`<div class="job-failure-note" title="${escapeHTML(jobFailureLine(job))}">失败原因：${escapeHTML(jobFailureText(job).slice(0,90))}${jobFailureText(job).length>90?'…':''}</div>`:''}</td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}${jobStageNote(job)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td class="jobs-actions">${compact?'':`<button class="row-action job-favorite${job.favorite?' is-favorite':''}" data-favorite-row="${escapeHTML(job.id)}" title="${job.favorite?'取消收藏':'收藏任务'}" aria-label="${job.favorite?'取消收藏':'收藏'}${escapeHTML(job.name)}" aria-pressed="${job.favorite?'true':'false'}">${icon('star')}</button>`}${compact?'':`${job.status!=='running'?`<button class="row-action" data-delete-row="${escapeHTML(job.id)}" title="删除任务" aria-label="删除${escapeHTML(job.name)}">${icon('trash')}</button>`:''}<button class="row-action" data-rename-row="${escapeHTML(job.id)}" title="重命名" aria-label="重命名${escapeHTML(job.name)}">${icon('edit')}</button>`}<button class="row-action row-open" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="8"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p>'+unmatchedSearchTerms().slice(0,3).map(token=>`<p class="subtle">没有任务包含「${escapeHTML(token)}」</p>`).join('')+'<button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="8"><div class="jobs-empty"><p>还没有任务</p><p class="subtle">新建预测提交自定义序列，或点击右上角“导入结构”查看本地 PDB / mmCIF 文件。</p><button type="button" class="button button-primary" data-empty-new-job>新建预测</button></div></td></tr>')}</tbody></table></div></section>`;}
 // Space-separated terms are combined with AND, as GitHub and Linear do for
 // list search, so "alpha 参考" finds a reference-engine job named Alpha.
 const searchTokens=query=>String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -1987,7 +2061,7 @@ function bindViewEvents() {
   // document-level delegation listeners must register once or every render
   // stacks another copy and a single click fires N times.
   if(!bindViewEvents.bound){bindViewEvents.bound=true;
-  document.addEventListener('click',e=>{const sort=e.target.closest('[data-jobs-sort]');if(!sort)return;const key=sort.dataset.jobsSort,cur=state.jobsSort||'recent';if(key==='confidence'){state.jobsSort=cur==='confidence'?'recent':'confidence';}else{const first=key==='name'?key+'-asc':key+'-desc',second=key==='name'?key+'-desc':key+'-asc';if(cur===first)state.jobsSort=second;else if(cur===second)state.jobsSort='recent';else state.jobsSort=first;}saveJobsSort(state.jobsSort);refreshJobsTable();const statusEl=$('#jobs-result-status');if(statusEl){const next=state.jobsSort||'recent',label=key==='confidence'?'置信度':key==='name'?'任务名称':'创建时间';statusEl.textContent=next==='recent'?'已恢复任务默认顺序':`已按${label}${next.endsWith('-asc')?'升序':'降序'}排序`;}});
+  document.addEventListener('click',e=>{const sort=e.target.closest('[data-jobs-sort]');if(!sort)return;const key=sort.dataset.jobsSort,cur=state.jobsSort||'recent';if(key==='confidence'||key==='status'){state.jobsSort=cur===key?'recent':key;}else{const first=key==='name'?key+'-asc':key+'-desc',second=key==='name'?key+'-desc':key+'-asc';if(cur===first)state.jobsSort=second;else if(cur===second)state.jobsSort='recent';else state.jobsSort=first;}saveJobsSort(state.jobsSort);refreshJobsTable();const statusEl=$('#jobs-result-status');if(statusEl){const next=state.jobsSort||'recent',label=key==='confidence'?'置信度':key==='status'?'状态':key==='name'?'任务名称':'创建时间';statusEl.textContent=next==='recent'?'已恢复任务默认顺序':key==='status'?'已按状态排序：运行中、排队中、失败、已取消、已完成':`已按${label}${next.endsWith('-asc')?'升序':'降序'}排序`;}});
   document.addEventListener('click',e=>{const focus=e.target.closest('.iface-focus-btn');if(focus)focusInterfacePair(focus.dataset.a,focus.dataset.b,focus);});}
   $('#rotate-view')?.addEventListener('click',()=>{state.spinning=!state.spinning;state.viewer?.spin(state.spinning?'y':false,.3);$('#rotate-view').classList.toggle('active',state.spinning);$('#rotate-view').setAttribute('aria-pressed',String(state.spinning));});
   $('#reset-view')?.addEventListener('click',()=>{state.viewer?.zoomTo();state.viewer?.render();});
@@ -2361,8 +2435,30 @@ async function importStructure(event) {
   const dialog=$('#import-dialog');if(state.importing&&dialog&&!dialog.open){dialog.showModal();$('#import-error')?.focus();}}finally{state.importing=false;updatePendingRequest();$('#import-form').removeAttribute('aria-busy');button.disabled=false;}
 }
 
+// A task that ends while the person is somewhere else gets one message with a
+// way to open the result (Carbon and Fluent: a system message about something
+// that finished elsewhere carries a call to action). The first poll only
+// records what is running; a task open in the studio speaks for itself.
+let knownJobs=null;
+const TASK_ENDED=new Set(['completed','failed','cancelled']);
+function notifyFinishedTasks(before,jobs){
+  if(!before||!$('#toast-container'))return;
+  const ended=before.filter(old=>(old.status==='running'||old.status==='queued')).map(old=>jobs.find(job=>job.id===old.id))
+    .filter(job=>job&&TASK_ENDED.has(job.status)&&!(state.view==='studio'&&state.selectedId===job.id));
+  if(!ended.length)return;
+  if(ended.length>3){
+    const failed=ended.filter(job=>job.status==='failed').length;
+    toast(`${ended.length} 个任务已结束${failed?`，其中 ${failed} 个失败`:''}`,false,{label:'查看',run:()=>navigate('jobs')});
+    return;
+  }
+  const word={completed:'已完成',failed:'失败',cancelled:'已取消'};
+  for(const job of ended){
+    const name=job.name.length>40?job.name.slice(0,40)+'…':job.name;
+    toast(`任务「${name}」${word[job.status]}`,job.status==='failed',{label:'查看',run:()=>selectJob(job.id)});
+  }
+}
 async function refreshJobs() {
-  const response=await api('/api/jobs');const jobs=Array.isArray(response)?response:response.jobs||[];const listChanged=JSON.stringify(state.jobs.map(j=>[j.id,j.status,j.updatedAt,j.name]))!==JSON.stringify(jobs.map(j=>[j.id,j.status,j.updatedAt,j.name]));state.jobs=jobs;$('#nav-job-count').textContent=String(jobs.length);
+  const response=await api('/api/jobs');const jobs=Array.isArray(response)?response:response.jobs||[];const listChanged=JSON.stringify(state.jobs.map(j=>[j.id,j.status,j.updatedAt,j.name]))!==JSON.stringify(jobs.map(j=>[j.id,j.status,j.updatedAt,j.name]));state.jobs=jobs;$('#nav-job-count').textContent=String(jobs.length);notifyFinishedTasks(knownJobs,jobs);knownJobs=jobs;showBusyIcon(jobs.some(job=>job.status==='running'||job.status==='queued'));
   if(state.view==='jobs'&&listChanged)refreshJobsTable();
   if(state.selectedId){const listed=jobs.find(j=>j.id===state.selectedId);if(listed&&(!state.job||listed.updatedAt!==state.job.updatedAt||listed.status!==state.job.status)){const selectedId=state.selectedId,request=state.selectionRequest;// A task deleted while this refresh was in flight is simply no longer selected.
       const job=await api(`/api/jobs/${encodeURIComponent(selectedId)}`).catch(e=>{if(e.status===404)return null;throw e;});if(job&&state.selectedId===selectedId&&state.selectionRequest===request){state.job=job;if(state.view==='studio')renderMain();}}}

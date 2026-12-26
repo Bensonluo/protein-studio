@@ -104,6 +104,22 @@ try{
  assert.deepEqual(await order(),['js-g','js-a','js-b']);
  assert.equal(await ariaSort('name'),'none');
  checks.push('returning to recency clears storage and an unknown stored sort falls back to recency');
+ // Status sort: running and queued first, then failed and cancelled, completed last; one step back to recency.
+ jobs.push(job('js-q','排队 夹具','queued','2026-04-01T00:00:00Z'),job('js-c','取消 夹具','cancelled','2026-03-15T00:00:00Z'));
+ const extra=jobs.slice(-2),ids=()=>page.evaluate(()=>[...document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]')].map(row=>row.dataset.jobId));
+ await page.evaluate(list=>{state.jobs=[...state.jobs.filter(item=>!list.some(j=>j.id===item.id)),...list];refreshJobsTable();},extra);
+ await page.locator('#jobs-sort-status').click();
+ assert.deepEqual(await ids(),['js-g','js-q','js-a','js-c','js-b']);
+ assert.equal(await ariaSort('status'),'ascending');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('foldspace.jobsSort')),'status');
+ assert.match(await page.textContent('#jobs-result-status'),/已按状态排序：运行中、排队中、失败、已取消、已完成/);
+ assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.jobsSort),'status');
+ checks.push('the status header sorts running and queued first, then failed, cancelled and completed, is stored, and keeps focus');
+ await page.locator('#jobs-sort-status').click();
+ assert.deepEqual(await ids(),['js-g','js-a','js-b','js-q','js-c']);
+ assert.equal(await ariaSort('status'),'none');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('foldspace.jobsSort')),null);
+ checks.push('pressing the status header again restores recency and clears the stored sort');
  assert.deepEqual(errors,[]);
  await page.screenshot({path:path.join(artifacts,'jobs_sort.png'),fullPage:true});
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
