@@ -265,6 +265,15 @@ function renderMain() {
   if(state.view==='studio' && state.job?.status==='completed' && state.job?.result) {loadStructure();drawPAE();}
 }
 
+// The help opens at the section of the page being viewed, as a documentation
+// site lands on the page of the feature you came from. The other sections stay.
+function openHelp(){
+  const dialog=$('#help-dialog');if(!dialog)return;
+  dialog.querySelectorAll('.help-section').forEach(section=>section.classList.toggle('help-current',section.dataset.helpView===state.view));
+  if(!dialog.open)dialog.showModal();
+  dialog.querySelector('.help-section.help-current')?.scrollIntoView({block:'start'});
+}
+
 function renderStudio() {
   const job=state.job, result=job?.result||{}, confidence=getPlddt(result), avg=result.meanPlddt ?? mean(confidence), residues=getResidues(result);
   const length=result.sequenceLength||residues.length||job?.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||0;
@@ -2799,7 +2808,7 @@ async function initialize() {
    // for long operations): Escape and the close buttons wait for the request.
   // Dismissing a dialog mid-request hides its busy button, so say that the
   // request is still running; the result arrives as a toast or a reopened dialog.
-  document.querySelectorAll('[data-close-dialog]').forEach(el=>el.addEventListener('click',()=>$('#job-dialog').close()));$('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());$('[data-close-help]').addEventListener('click',()=>$('#help-dialog').close());
+  document.querySelectorAll('[data-close-dialog]').forEach(el=>el.addEventListener('click',()=>$('#job-dialog').close()));$('#help-button').addEventListener('click',openHelp);$('[data-close-help]').addEventListener('click',()=>$('#help-dialog').close());
   // Keyboard navigation following the Gmail / GitHub / Linear "g then key"
   // convention: G then 1-9 jumps to the matching sidebar view, ? opens this
   // help dialog. Ignored while typing, with modifiers, or with a dialog open.
@@ -2821,7 +2830,7 @@ async function initialize() {
     const step=event.key.length===1?event.key.toLowerCase():'';
     if((step==='j'||step==='k')&&state.view==='studio'&&state.job){event.preventDefault();stepTask(step==='j'?1:-1);return;}
     if(event.key==='n'&&!event.shiftKey){event.preventDefault();$('#new-job-button')?.click();return;}
-    if(event.key==='?'){event.preventDefault();$('#help-dialog').showModal();}
+    if(event.key==='?'){event.preventDefault();openHelp();}
   });
   $('#import-form').addEventListener('submit',importStructure);// Same rule as the job dialog: an import in flight keeps its dialog open.
   document.querySelectorAll('[data-close-import]').forEach(el=>el.addEventListener('click',()=>$('#import-dialog').close()));$('#import-button').addEventListener('click',()=>$('#structure-file').click());$('#structure-file').addEventListener('change',e=>prepareImport(e.target.files[0]));
