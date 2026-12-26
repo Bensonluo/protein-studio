@@ -201,6 +201,8 @@
 .job-compare{margin-bottom:12px}
 .job-compare th{white-space:nowrap}
 .job-compare-hint{margin:0 19px 8px}
+.job-compare-open{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}
+.job-compare-open:hover,.job-compare-open:focus-visible{text-decoration:underline}
 .job-compare .panel-heading{flex-wrap:nowrap}
 .job-compare [data-compare-close]{white-space:nowrap}
 .job-compare tbody th{font-weight:500;color:var(--muted);text-align:left}

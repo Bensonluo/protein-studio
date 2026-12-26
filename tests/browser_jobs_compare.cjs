@@ -47,13 +47,13 @@ server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://lo
  await tick('cq-a1');await tick('cq-a2');
  await page.waitForSelector('[data-bulk-compare]');assert.equal(await panel.count(),0);
  await page.locator('[data-bulk-compare]').click();await page.waitForSelector('.job-compare');
- assert.deepEqual(await page.locator('.job-compare thead th').allTextContents(),['指标','激酶 Alpha','激酶 Beta']);
+ assert.deepEqual(await page.locator('.job-compare thead th').allTextContents(),['指标','激酶 Alpha ↗','激酶 Beta ↗']);
  assert.equal(await page.locator('[data-bulk-compare]').getAttribute('aria-pressed'),'true');checks.push('two ticked tasks open a comparison with a column each');
  // 3. A task without a score shows a dash; a failed task shows why.
  assert.equal(await cell(3,2),'—');assert.equal(await cell(8,2),'显存不足');checks.push('a task without a score shows a dash and a failed task shows its reason');
  // 4. Four ticked tasks: the best score in a row is marked.
  await tick('cq-b1');await tick('cq-c1');
- assert.deepEqual((await page.locator('.job-compare thead th').allTextContents()).slice(1),['激酶 Alpha','激酶 Beta','受体 Gamma','Alpha Delta']);
+ assert.deepEqual((await page.locator('.job-compare thead th').allTextContents()).slice(1),['激酶 Alpha ↗','激酶 Beta ↗','受体 Gamma ↗','Alpha Delta ↗']);
  assert.deepEqual((await page.locator('.job-compare-best').allTextContents()).map(t=>t.trim()),['92.0 最高','0.80 最高','0.70 最高']);checks.push('the best score in each row is marked, one per row');
  assert.deepEqual((await page.locator('.job-compare tbody th').allTextContents()).map(t=>t.trim()).slice(3,6),['平均 pLDDT','pTM','ipTM']);
  assert.match(await cell(4,1),/0\.80/);assert.equal(await cell(4,4).then(t=>t.trim()),'0.55');assert.equal(await cell(5,1).then(t=>t.trim()),'—');assert.equal(await cell(2,4),'123');checks.push('scores and lengths read for the tasks that have them');
@@ -67,7 +67,12 @@ server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://lo
  assert.match(await page.locator('[data-bulk-compare]').getAttribute('title'),/显示最先勾选的 4 个/);
  await page.locator('[data-bulk-compare]').click();await page.waitForSelector('.job-compare');
  assert.match(await page.locator('.job-compare h3').textContent(),/对比最先勾选的 4 个任务（已选 5 个/);
- assert.equal(await page.locator('.job-compare thead th').count(),5);assert.equal(await page.locator('.job-compare-hint').textContent(),'表格可左右滑动，查看其余任务');assert.deepEqual((await page.locator('.job-compare thead th').allTextContents()).slice(1).map(t=>t.trim()),['激酶 Alpha','激酶 Beta','受体 Gamma','Alpha Delta']);checks.push('five ticked tasks compare the first four, and the title says so');
+ assert.equal(await page.locator('.job-compare thead th').count(),5);assert.equal(await page.locator('.job-compare-hint').textContent(),'表格可左右滑动，查看其余任务');assert.deepEqual((await page.locator('.job-compare thead th').allTextContents()).slice(1).map(t=>t.trim()),['激酶 Alpha ↗','激酶 Beta ↗','受体 Gamma ↗','Alpha Delta ↗']);checks.push('five ticked tasks compare the first four, and the title says so');
+ // 6b. A column head opens its task.
+ await page.locator('.job-compare-open').nth(1).click();
+ await page.waitForFunction(()=>location.hash==='#job/cq-a2'&&document.querySelector('[data-step-task]'));
+ assert.ok((await page.title()).includes('激酶 Beta'));checks.push('a column head opens its task page');
+ await page.goBack();await page.waitForSelector('.job-compare');
  // 7. A narrow screen keeps the comparison readable by scrolling sideways inside its table.
  await page.setViewportSize({width:390,height:844});
  const fits=await page.evaluate(()=>{const p=document.querySelector('.job-compare');return document.documentElement.scrollWidth<=window.innerWidth+1&&p.getBoundingClientRect().right<=window.innerWidth+1;});
