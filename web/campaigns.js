@@ -1,6 +1,6 @@
 'use strict';
 
-const batchState={campaigns:[],databases:[],config:{},selectedId:localStorage.getItem('foldspace.campaign'),campaign:null,page:{items:[],total:0},offset:0,stage:'',sort:'seq',minIptm:null,loading:false,refreshQueued:false,requestView:null,publishedView:null,loaded:false,error:'',cluster:null,importing:false,progress:null};
+const batchState={campaigns:[],databases:[],config:{},selectedId:localStorage.getItem('foldspace.campaign'),campaign:null,page:{items:[],total:0},offset:0,stage:'',query:'',sort:'seq',minIptm:null,loading:false,refreshQueued:false,requestView:null,publishedView:null,loaded:false,error:'',cluster:null,importing:false,progress:null};
 const batchOperation={pending:null,error:null,confirmation:null,notice:null};
 const batchInspection={campaign:null,item:null,itemId:null,generation:0,returnFocus:null};
 const batchInput={mode:'independent',fixedText:'',preview:null,previewGeneration:0,previewTimer:null};
@@ -37,7 +37,7 @@ function batchEngineAvailable(item){
   return !!global||batchState.databases.some(profile=>profile.engine===engine&&profile.ready&&profile.campaignCapability?.available===true);
 }
 
-function campaignViewKey(){return JSON.stringify([batchState.selectedId,batchState.stage,batchState.offset,batchState.sort,batchState.minIptm]);}
+function campaignViewKey(){return JSON.stringify([batchState.selectedId,batchState.stage,batchState.offset,batchState.sort,batchState.minIptm,batchState.query]);}
 function campaignControlBlocked(){return !!batchOperation.pending||!!batchOperation.confirmation||batchState.campaign?.id!==batchState.selectedId;}
 function setCampaignRefreshBusy(show){
   const monitor=$('#campaign-monitor');if(!monitor)return;
@@ -73,7 +73,7 @@ async function refreshCampaignData(force=false){
     requestedView=batchState.requestView=campaignViewKey();
     if(batchState.selectedId){
       const id=batchState.selectedId;
-      const [campaign,page]=await Promise.all([api(`/api/campaigns/${encodeURIComponent(id)}`),api(`/api/campaigns/${encodeURIComponent(id)}/items?limit=25&offset=${batchState.offset}${batchState.stage?'&stage='+encodeURIComponent(batchState.stage):''}${batchState.sort&&batchState.sort!=='seq'?'&sort='+encodeURIComponent(batchState.sort):''}${batchState.minIptm!=null?'&min_iptm='+batchState.minIptm:''}`)]);
+      const [campaign,page]=await Promise.all([api(`/api/campaigns/${encodeURIComponent(id)}`),api(`/api/campaigns/${encodeURIComponent(id)}/items?limit=25&offset=${batchState.offset}${batchState.stage?'&stage='+encodeURIComponent(batchState.stage):''}${batchState.sort&&batchState.sort!=='seq'?'&sort='+encodeURIComponent(batchState.sort):''}${batchState.minIptm!=null?'&min_iptm='+batchState.minIptm:''}${batchState.query?'&q='+encodeURIComponent(batchState.query):''}`)]);
       if(requestedView===campaignViewKey()){batchState.campaign=campaign;batchState.page=page;batchState.publishedView=requestedView;}
       else batchState.refreshQueued=true;
     }
@@ -89,6 +89,7 @@ async function refreshCampaignData(force=false){
   }
 }
 
+let campaignSearchTimer=null;
 let keptCampaignForm=null;
 /* A full page re-render rebuilds this form from markup. Keep what the reader
    was typing (and the selected file) so a background refresh cannot discard
@@ -328,7 +329,7 @@ function renderCampaignMonitor(){
   const rows=(pageCurrent?batchState.page.items||[]:[]).map(item=>`<tr><td><button class="campaign-target-link" data-inspect-target="${escapeHTML(item.id)}" aria-label="检查目标 ${escapeHTML(item.name||item.targetId)}">${escapeHTML(item.name||item.targetId)}</button><span class="job-subline mono">${escapeHTML(item.targetId)}</span></td><td><span class="batch-item-state ${escapeHTML(item.stage)}">${escapeHTML(batchStageNames[item.stage]||item.stage)}</span>${renderCampaignCachePills(item)}${window.renderMSAProgressPill?.(item)||''}</td><td class="campaign-score-td">${renderCampaignScoreCell(item)}</td><td class="mono">${formatCount(item.sequenceLength)} aa</td><td class="mono">${item.attempt??0}</td><td><div class="campaign-row-actions"><button class="text-button" data-inspect-target="${escapeHTML(item.id)}">详情</button>${item.stage==='completed'?`<button class="text-button" data-campaign-item="${escapeHTML(item.id)}">查看结构 ↗</button>`:''}</div>${item.error?`<span class="batch-item-note campaign-error-preview" title="${escapeHTML(item.error)}">${escapeHTML(item.error)}</span>`:''}</td></tr>`).join('');
   const scoreSort=`<select id="campaign-score-sort" aria-label="按置信度排序"><option value="seq" ${batchState.sort==='seq'?'selected':''}>默认顺序</option><option value="ranking" ${batchState.sort==='ranking'?'selected':''}>排名分 降序</option><option value="iptm" ${batchState.sort==='iptm'?'selected':''}>ipTM 降序</option><option value="ptm" ${batchState.sort==='ptm'?'selected':''}>pTM 降序</option><option value="plddt" ${batchState.sort==='plddt'?'selected':''}>平均 pLDDT 降序</option></select>`;
   const side=selector+renderCampaignOverview()+`<section class="panel batch-dashboard">${actions}${renderCampaignOperation(c)}${stats}${pools}${typeof renderPreparationResourcesPanel==='function'?renderPreparationResourcesPanel(config):''}${stages}<p class="batch-footnote">本批次准备中 + 就绪 ${formatCount((counts.preparing||0)+(counts.ready||0))} 项；高水位由所有批次共享。参考回放不执行真实 MSA 或 GPU 计算。</p>${residentInfo}${diagnosis}${c.engine!=='reference'?window.renderMSASearchStrategy?.(c.databaseProfile,'campaign')||'':''}${window.renderMSAOverview?.(c)||''}${renderPreparationReuseOverview(c)}</section>`;
-  const items=`<section class="panel batch-items"><div class="panel-heading"><h3>${icon('layers')}目标与阶段</h3><div class="campaign-list-controls">${scoreSort}<select id="campaign-stage-filter" aria-label="筛选管线阶段"><option value="">全部阶段</option>${Object.entries(batchStageNames).map(([id,label])=>`<option value="${id}" ${batchState.stage===id?'selected':''}>${label}</option>`).join('')}</select></div></div>${quickFilters}<div class="table-scroll"><table><thead><tr><th>预测目标</th><th>阶段</th><th title="排名分为 AF3 官方 ranking score 口径（越高越好）；ipTM/pTM 为 0–1 界面与拓扑置信；平均 pLDDT 为 0–100 局部置信">置信度</th><th>长度</th><th title="阶段领取及恢复累计计数，不是模型采样次数">阶段领取次数</th><th>检查 / 结构</th></tr></thead><tbody>${rows||`<tr><td colspan="6" class="campaign-table-empty">${pageCurrent?'当前筛选没有目标':batchState.error?'所选列表读取失败，点击刷新重试。':'正在读取所选目标列表…'}</td></tr>`}</tbody></table></div>${pagination}${exports}</section>`;
+  const items=`<section class="panel batch-items"><div class="panel-heading"><h3>${icon('layers')}目标与阶段</h3><div class="campaign-list-controls"><input type="search" id="campaign-target-search" class="campaign-target-search" placeholder="搜索目标名称或 ID" aria-label="搜索预测目标" value="${escapeHTML(batchState.query)}">${scoreSort}<select id="campaign-stage-filter" aria-label="筛选管线阶段"><option value="">全部阶段</option>${Object.entries(batchStageNames).map(([id,label])=>`<option value="${id}" ${batchState.stage===id?'selected':''}>${label}</option>`).join('')}</select></div></div>${quickFilters}<div class="table-scroll"><table><thead><tr><th>预测目标</th><th>阶段</th><th title="排名分为 AF3 官方 ranking score 口径（越高越好）；ipTM/pTM 为 0–1 界面与拓扑置信；平均 pLDDT 为 0–100 局部置信">置信度</th><th>长度</th><th title="阶段领取及恢复累计计数，不是模型采样次数">阶段领取次数</th><th>检查 / 结构</th></tr></thead><tbody>${rows||`<tr><td colspan="6" class="campaign-table-empty">${pageCurrent?(batchState.query?`没有名称或 ID 包含「${escapeHTML(batchState.query)}」的目标`:'当前筛选没有目标'):batchState.error?'所选列表读取失败，点击刷新重试。':'正在读取所选目标列表…'}</td></tr>`}</tbody></table></div>${pagination}${exports}</section>`;
   // The monitor sits beside the import form; only the target table spans the layout.
   return `<div class="batch-side">${side}</div>`+items;
 }
@@ -529,6 +530,13 @@ function bindCampaignMonitorEvents(){
   $('#campaign-cluster-link')?.addEventListener('click',()=>navigate('cluster'));
   $('#refresh-campaign')?.addEventListener('click',()=>refreshCampaignData(true));
   $('#campaign-select')?.addEventListener('change',async e=>{batchState.selectedId=e.target.value;batchState.offset=0;batchOperation.confirmation=null;localStorage.setItem('foldspace.campaign',batchState.selectedId);await refreshCampaignData();});
+  // Targets are searched on the server as the reader pauses (GitHub's issue
+  // search waits for a pause too); Enter asks at once. Stale replies are dropped
+  // by the view key above.
+  const targetSearch=$('#campaign-target-search');
+  if(targetSearch){const ask=()=>{clearTimeout(campaignSearchTimer);campaignSearchTimer=null;refreshCampaignData();};
+    targetSearch.addEventListener('input',()=>{batchState.query=targetSearch.value.trim();batchState.offset=0;clearTimeout(campaignSearchTimer);campaignSearchTimer=setTimeout(ask,300);});
+    targetSearch.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();ask();}});}
   $('#campaign-stage-filter')?.addEventListener('change',async e=>{batchState.stage=e.target.value;batchState.offset=0;await refreshCampaignData();});
   $('#campaign-score-sort')?.addEventListener('change',async e=>{batchState.sort=e.target.value;batchState.offset=0;await refreshCampaignData();});
   document.querySelectorAll('[data-score-filter]').forEach(el=>el.addEventListener('click',async()=>{const value=Number(el.dataset.scoreFilter);batchState.minIptm=batchState.minIptm===value?null:value;batchState.offset=0;await refreshCampaignData();}));

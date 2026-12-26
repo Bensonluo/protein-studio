@@ -148,6 +148,24 @@ def compact_result_scores(path):
         return None
 
 
+TARGET_SEARCH_LIMIT = 200
+# A target matches when its id or its name holds the text. LIKE compares ASCII
+# letters case-insensitively in SQLite, so a lowercase word still finds an ID.
+TARGET_SEARCH_SQL = "(target_id LIKE ? ESCAPE '\\' OR json_extract(input_json,'$.name') LIKE ? ESCAPE '\\')"
+
+
+def escape_like(text):
+    # A bound parameter keeps the text out of the SQL; this only stops % and _
+    # in the text from acting as wildcards.
+    return str(text).replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
+def target_search_text(value):
+    # Bound the length; an empty or blank search is no search.
+    text = str(value).strip()[:TARGET_SEARCH_LIMIT]
+    return text or None
+
+
 def parse_score_query(sort=None, min_ranking=None, min_iptm=None, min_ptm=None, min_plddt=None):
     """Validate one score sort/threshold query shared by the listing and export.
 
@@ -427,7 +445,7 @@ class CampaignStore:
         return result
 
     def items(self, campaign_id, limit=25, offset=0, stage=None, sort=None,
-              min_ranking=None, min_iptm=None, min_ptm=None, min_plddt=None):
+              min_ranking=None, min_iptm=None, min_ptm=None, min_plddt=None, q=None):
         order, thresholds = parse_score_query(sort, min_ranking, min_iptm, min_ptm, min_plddt)
         with self.connection() as conn:
             campaign = conn.execute('SELECT status FROM campaigns WHERE id=?', (campaign_id,)).fetchone()
@@ -448,6 +466,12 @@ class CampaignStore:
                 # Unscored rows never pass a score threshold.
                 conditions.append(column + '>=?')
                 params.append(value)
+            if q:
+                # Targets are searched in the database, so a batch of any size is
+                # covered; a page filtered in the browser could only search what it holds.
+                conditions.append(TARGET_SEARCH_SQL)
+                pattern = '%' + escape_like(q) + '%'
+                params.extend([pattern, pattern])
             where = ' AND '.join(conditions)
             total = conn.execute('SELECT COUNT(*) FROM campaign_items WHERE ' + where, params).fetchone()[0]
             # Do not select input_json on the list route: only a page of metadata.

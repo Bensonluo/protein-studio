@@ -975,8 +975,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                     limit = max(1, min(200, int(query.get("limit", ["25"])[0])))
                     offset = max(0, int(query.get("offset", ["0"])[0]))
                     score_query = score_query_params(query)
+                    from .campaigns import target_search_text
+                    search = target_search_text(query.get("q", [""])[0])
                     self._json(200, self.app.pipeline.store.items(campaign_id, limit, offset,
-                                query.get("stage", [None])[0], **score_query))
+                                query.get("stage", [None])[0], **score_query, q=search))
                     return
             if len(parts) in {5, 6} and parts[3] == "items" and method == "GET":
                 item_id = parts[4]

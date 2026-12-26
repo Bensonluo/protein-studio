@@ -197,6 +197,9 @@
 .jobs-actions{position:sticky;right:0;background:white;white-space:nowrap}tbody tr:hover .jobs-actions{background:#f8faf4}
 .job-favorite svg{fill:none}.job-favorite.is-favorite{color:#a97c10}.job-favorite.is-favorite svg{fill:currentColor}
 @media(max-width:1000px){.jobs-actions{box-shadow:-8px 0 8px -8px #16333a33}}.jobs-select input{accent-color:var(--teal);width:15px;height:15px;margin:0;vertical-align:middle}.jobs-bulk{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:11px 19px;border-bottom:1px solid var(--line);font-size:12px}
+.campaign-target-search{min-width:150px;max-width:260px;width:170px;flex:1 1 170px}
+.campaign-list-controls{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;flex:1 1 300px;min-width:0}
+@media(max-width:600px){.campaign-list-controls{flex-basis:100%}.campaign-target-search{flex:1 1 100%;max-width:none;width:auto}}
 .jobs-bulk [aria-pressed="true"]{font-weight:600;text-decoration:underline}
 .job-compare{margin-bottom:12px}
 .job-compare th{white-space:nowrap}
