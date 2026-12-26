@@ -7,28 +7,6 @@ const batchInput={mode:'independent',fixedText:'',preview:null,previewGeneration
 const pipelineStages=[['waiting_input','待准备','file'],['preparing','搜索 / 准备','search'],['ready','准备数据就绪','layers'],['predicting','GPU 预测','cpu'],['validating','结果验证','chart'],['completed','已交付','check']];
 const batchStageNames=Object.fromEntries([...pipelineStages.map(s=>s.slice(0,2)),['failed','失败'],['cancelled','已取消']]);
 const formatCount=value=>Number(value||0).toLocaleString('zh-CN');
-/* Batches made at different times get different default names; the reader can
-   still replace the name. Local time, minute precision. */
-/* The default name shown in the form; a file pick renames the batch only while
-   the reader has left this name in place. */
-let batchFormName='';
-function suggestBatchNameFromFile(file){
-  const input=$('#campaign-name');
-  if(!input||!file||input.value!==batchFormName)return;
-  const stem=String(file.name||'').replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
-  if(stem)input.value=stem;
-}
-function batchDefaultName(){
-  const now=new Date(),pad=value=>String(value).padStart(2,'0');
-  const base=`蛋白质结构筛选批次 ${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  const used=new Set(batchState.campaigns.map(campaign=>campaign?.name));
-  if(!used.has(base))return base;
-  // Same minute as an earlier batch: number the new one, capped well below the
-  // field's 120-character limit.
-  let n=2;
-  while(n<100&&used.has(`${base} (${n})`))n++;
-  return `${base} (${n})`;
-}
 function batchEngineCapabilities(){const value=batchState.config.capabilities||[];return Array.isArray(value)?value:Object.entries(value).map(([id,item])=>typeof item==='object'?{id,...item}:{id,available:!!item});}
 function batchEngineAvailable(item){
   const global=item.available??item.configured??item.supported??item.staged??false,engine=item.id||item.engine;
@@ -85,9 +63,8 @@ async function refreshCampaignData(force=false){
 }
 
 function renderCampaigns(){
-  const defaultName=batchFormName=batchDefaultName();
   return `<div class="batch-layout"><aside class="panel batch-ingest"><div class="panel-heading"><h3>${icon('upload')}导入预测批次</h3></div><form id="campaign-form" class="batch-form" novalidate>
-    <label class="field-label" for="campaign-name">批次名称</label><input id="campaign-name" required maxlength="120" value="${escapeHTML(defaultName)}">
+    <label class="field-label" for="campaign-name">批次名称</label><input id="campaign-name" required maxlength="120" value="蛋白质结构筛选批次">
     <label class="field-label" for="campaign-engine">执行引擎</label><select id="campaign-engine"><option value="reference">公开参考回放</option></select><p id="campaign-engine-note" class="batch-helper">读取当前引擎能力…</p>
     <label class="field-label" for="campaign-database">数据库配置</label><select id="campaign-database"><option value="">参考回放无需数据库</option></select><div id="campaign-search-strategy" class="campaign-search-strategy"></div>
     <label class="field-label" for="campaign-placement">执行位置</label><select id="campaign-placement"><option value="hybrid">本地 + 阿里云共同处理</option><option value="local">仅本地节点</option><option value="aliyun">仅阿里云节点</option></select>
@@ -445,7 +422,6 @@ function renderCampaignInputPreview(){
 }
 async function previewCampaignInput(){
   const generation=++batchInput.previewGeneration,file=$('#campaign-file')?.files[0],mode=batchInput.mode,fixedText=batchInput.fixedText;
-  suggestBatchNameFromFile(file);
   const paint=()=>{const el=$('#campaign-input-preview');if(el)el.innerHTML=renderCampaignInputPreview();};
   try{
     if(mode==='independent'&&!file){batchInput.preview=null;paint();return;}

@@ -96,45 +96,21 @@ try{
  assert.deepEqual(missing,{active:'sequence-input',invalid:'true',nameInvalid:null});
  checks.push('empty required fields report through the alert summary and focus each field instead of native bubbles');
  await page.locator('#sequence-input').fill('>Chain_A\nMQIFVKTLTGK');await page.locator('#job-seeds').fill('1');
- // 5c. A submission in flight may be dismissed: the reader can keep working
- // elsewhere. If it then fails, the dialog comes back with the error, because
- // the error would otherwise be written into a closed dialog and never seen.
- let releaseSubmit,releaseSubmit2,gateReject=false,posts=0;const gate=new Promise(r=>{releaseSubmit=r;}),gate2=new Promise(r=>{releaseSubmit2=r;});
- await page.route('**/api/jobs',async route=>{
-  if(route.request().method()!=='POST')return route.fallback();
-  const wait=posts++===0?gate:gate2;await wait;
-  if(gateReject)return route.fulfill({status:422,contentType:'application/json',body:JSON.stringify({error:'队列已满，请稍后重试'})});
-  return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({id:'fe-2',name:'新任务',engine:'reference',status:'queued',chains:[{id:'A',sequence:'MQ'}],result:null})});
- });
- gateReject=true;
+ // 5c. While the request is in flight the dialog ignores Escape and its close buttons.
+ let releaseSubmit;const gate=new Promise(r=>{releaseSubmit=r;});
+ await page.route('**/api/jobs',async route=>{if(route.request().method()!=='POST')return route.fallback();await gate;route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({id:'fe-2',name:'新任务',engine:'reference',status:'queued',chains:[{id:'A',sequence:'MQ'}],result:null})});});
  await page.locator('#submit-job-button').click();
  await page.waitForFunction(()=>document.querySelector('#job-form').getAttribute('aria-busy')==='true');
+ await page.keyboard.press('Escape');await page.locator('#job-dialog [data-close-dialog]').first().click();
+ assert.equal(await page.locator('#job-dialog').evaluate(el=>el.open),true);
  assert.equal(await page.locator('#submit-job-button').isDisabled(),true);
- await page.keyboard.press('Escape');
- assert.equal(await page.locator('#job-dialog').evaluate(el=>el.open),false);
- await page.waitForFunction(()=>/正在提交任务/.test(document.querySelector('#toast-container').textContent));
- assert.equal(await page.evaluate(()=>state.submitting),true);
  releaseSubmit();
- await page.waitForFunction(()=>document.querySelector('#job-dialog').open&&document.querySelector('#form-error').textContent.includes('队列已满'));
- assert.equal(await page.locator('#job-form').getAttribute('aria-busy'),null);
- assert.equal(await page.evaluate(()=>state.submitting),false);
- checks.push('Escape dismisses a dialog while its submission is in flight and a toast says the submission is still running');
- checks.push('a dismissed submission that fails brings the dialog back with its error');
-
- // 6. A dismissed submission that succeeds stays closed: the job is recorded
- // and the toast confirms it.
- gateReject=false;
- await page.locator('#submit-job-button').click();
- await page.waitForFunction(()=>document.querySelector('#job-form').getAttribute('aria-busy')==='true');
- await page.locator('#job-dialog [data-close-dialog]').first().click();
- assert.equal(await page.locator('#job-dialog').evaluate(el=>el.open),false);
- releaseSubmit2();
- await page.waitForFunction(()=>!state.submitting);
- assert.equal(await page.locator('#job-dialog').evaluate(el=>el.open),false);
+ checks.push('Escape and the close buttons cannot dismiss the dialog while a submission is in flight');
+ // 6. Once the held request succeeds the dialog closes on its own without leaving error state behind.
+ rejectSubmit=false;
+ await page.waitForFunction(()=>!document.querySelector('#job-dialog').open);
  assert.equal(await page.locator('#form-error').textContent(),'');
- assert.match(await page.locator('#toast-container').textContent(),/任务已提交/);
- assert.equal(await page.evaluate(()=>state.submitting),false);
- checks.push('a dismissed submission that succeeds stays closed and confirms with a toast');
+ checks.push('a successful submit closes the dialog cleanly');
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
  }catch(error){console.error(error);console.log(JSON.stringify({checks:checks.length,pageErrors:errors}));process.exitCode=1;}

@@ -52,25 +52,18 @@ try{
  await page.waitForFunction(()=>document.querySelector('#import-error').textContent.includes('conf.json 不是有效的 JSON 文件'));
  assert.equal(await page.evaluate(()=>document.activeElement.id),'import-error');
  checks.push('repeating the same error re-announces and refocuses the alert');
- // 4. An import in flight can be dismissed. If it then fails, the dialog comes
- // back with its error, which is otherwise written into a closed dialog.
+ // 4. While an import request is in flight, Escape and the close buttons leave the dialog open.
  await page.evaluate(()=>{document.querySelector('#confidence-files').value='';});
  let releaseImport;const gate=new Promise(r=>{releaseImport=r;});
- await page.route('**/api/import',async route=>{await gate;route.fulfill({status:422,contentType:'application/json',body:JSON.stringify({error:'结构文本无法解析，请检查文件格式'})});});
+ await page.route('**/api/import',async route=>{await gate;route.fulfill({status:201,contentType:'application/json',body:JSON.stringify(jobs[0])});});
  await page.locator('#confirm-import').click();
  await page.waitForFunction(()=>document.querySelector('#import-form').getAttribute('aria-busy')==='true');
- assert.equal(await page.locator('#confirm-import').isDisabled(),true);
- await page.keyboard.press('Escape');
- assert.equal(await page.locator('#import-dialog').evaluate(el=>el.open),false);
- await page.waitForFunction(()=>/正在导入/.test(document.querySelector('#toast-container').textContent));
- assert.equal(await page.evaluate(()=>state.importing),true);
+ await page.keyboard.press('Escape');await page.locator('#import-dialog [data-close-import]').first().click();
+ assert.equal(await page.locator('#import-dialog').evaluate(el=>el.open),true);
  releaseImport();
- await page.waitForFunction(()=>document.querySelector('#import-dialog').open&&document.querySelector('#import-error').textContent.includes('结构文本无法解析'));
+ await page.waitForFunction(()=>!document.querySelector('#import-dialog').open);
  assert.equal(await page.locator('#import-form').getAttribute('aria-busy'),null);
- assert.equal(await page.locator('#confirm-import').isDisabled(),false);
- assert.equal(await page.evaluate(()=>document.activeElement?.id),'import-error');
- checks.push('Escape dismisses the import dialog while an import is in flight and a toast says the import is still running');
- checks.push('a dismissed import that fails brings the dialog back with its error focused');
+ checks.push('Escape and the close buttons cannot dismiss the import dialog while an import is in flight');
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
  }catch(error){console.error(error);console.log(JSON.stringify({checks:checks.length,pageErrors:errors}));process.exitCode=1;}
