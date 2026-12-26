@@ -20,6 +20,7 @@ function payload(url){
  if(url.pathname==='/api/system')return {engines:[{id:'reference',available:true},{id:'alphafold3',available:true,defaultNumSamples:5,maxNumSamples:10},{id:'alphafold2',available:true},{id:'colabfold',available:false}]};
  if(url.pathname==='/api/jobs')return [...jobs].sort((a,b)=>b.updatedAt-a.updatedAt);
  if(/\/(running|queued)$/.test(url.pathname))return {engines:[{id:'reference',available:true}]};
+ const favorite=url.pathname.match(/^\/api\/jobs\/([^/]+)\/favorite$/);if(favorite){const job=jobs.find(job=>job.id===favorite[1]);job.favorite=!job.favorite;return {favorite:job.favorite};}
  const cancel=url.pathname.match(/^\/api\/jobs\/([^/]+)\/cancel$/);if(cancel){cancellations.push(cancel[1]);if(cancel[1]==='pf-9')return {__status:500};jobs.find(job=>job.id===cancel[1]).cancelRequested=true;return {ok:true};}
  const member=jobs.find(job=>url.pathname==='/api/jobs/'+job.id);if(member)return member;
  if(url.pathname==='/api/campaigns')return {campaigns:[]};if(url.pathname==='/api/databases')return {databases:[]};
@@ -50,11 +51,48 @@ try{
  const tabindexes=()=>page.evaluate(()=>[...document.querySelectorAll('#jobs-table-container tr[data-job-id]')].map(row=>row.getAttribute('tabindex')));
  // 1. Exactly one row sits in the tab order; rows are named for assistive technology.
  assert.deepEqual(await tabindexes(),['0','-1','-1','-1']);
- assert.match(await page.getAttribute('#jobs-table-container tr[data-job-id="pf-1"]','aria-label'),/^Alpha 夹具，已完成，回车打开，空格勾选$/);
- assert.equal(await page.locator('#jobs-table-container tbody [data-select-job][tabindex], #jobs-table-container tbody .row-action[tabindex]').count(),0);
+ assert.match(await page.getAttribute('#jobs-table-container tr[data-job-id="pf-1"]','aria-label'),/^Alpha 夹具，已完成，右方向键到操作按钮，回车打开，空格勾选$/);
+ assert.deepEqual([...new Set(await page.locator('#jobs-table-container tbody [data-select-job]').evaluateAll(els=>els.map(el=>el.getAttribute('tabindex'))))],['-1']);
+ assert.deepEqual([...new Set(await page.locator('#jobs-table-container tbody .row-action').evaluateAll(els=>els.map(el=>el.getAttribute('tabindex'))))],['-1']);
  assert.match(await page.textContent('.section-note'),/方向键在任务间移动，回车打开任务，空格勾选/);
  checks.push('ticking a task right after the list opens ticks it and stays on the list');
  checks.push('the task list keeps one row in the tab order, names each row with its task and status, and states the keys');
+ // 1b. Tab leaves the list from the row; the row's own buttons are reached with
+ // the right arrow key, one at a time, and the left arrow or Escape comes back.
+ await page.locator('#jobs-table-container tr[data-job-id="pf-1"]').focus();
+ await page.keyboard.press('Tab');
+ assert.equal(await page.evaluate(()=>!!document.activeElement.closest('#jobs-table-container tbody')),false,'Tab does not enter the row buttons');
+ await page.locator('#jobs-table-container tr[data-job-id="pf-1"]').focus();
+ await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.favoriteRow),'pf-1');
+ await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.deleteRow),'pf-1');
+ await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.renameRow),'pf-1');
+ await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.openRow),'pf-1');
+ await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.openRow),'pf-1','the last button keeps focus');
+ await page.keyboard.press('ArrowLeft');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.renameRow),'pf-1');
+ await page.keyboard.press('Escape');assert.equal(await focused(),'pf-1');
+ await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowLeft');
+ assert.equal(await focused(),'pf-1','left from the first button returns to the row');
+ await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');
+ await page.keyboard.press('ArrowDown');assert.equal(await focused(),'pf-2','down from a button moves to the next task');
+ assert.deepEqual(await tabindexes(),['-1','0','-1','-1']);
+ await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.favoriteRow),'pf-2');
+ await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.deleteRow),'pf-2');
+ await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(()=>state.view),'jobs','Enter on a button acts on the button, not the row');
+ assert.equal(await page.locator('.job-delete-confirm').count(),1,'Enter on the delete button asks the question');
+ await page.keyboard.press('Escape');
+ assert.equal(await page.locator('.job-delete-confirm').count(),0);
+ await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');
+ assert.equal(await focused(),'pf-1');
+ await page.locator('#jobs-table-container tr[data-job-id="pf-3"]').focus();await page.keyboard.press('ArrowRight');
+ assert.equal(await page.evaluate(()=>document.activeElement?.dataset.favoriteRow),'pf-3');
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('[data-favorite-row="pf-3"]')?.getAttribute('aria-pressed')==='true');
+ assert.equal(await page.evaluate(()=>document.activeElement?.dataset.favoriteRow),'pf-3','the button keeps focus after the list redraws');
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('[data-favorite-row="pf-3"]')?.getAttribute('aria-pressed')==='false');
+ assert.equal(await page.evaluate(()=>document.activeElement?.dataset.favoriteRow),'pf-3');
+ checks.push('the row buttons are reached with the right arrow key, one composite with a single tab stop, and the arrows and Escape move back');
  // 2. Arrow keys move by row and carry the tab stop along.
  await page.locator('#jobs-table-container tr[data-job-id="pf-1"]').focus();
  await page.keyboard.press('ArrowDown');assert.equal(await focused(),'pf-2');
@@ -135,7 +173,7 @@ try{
  await page.keyboard.press('?');
  await page.waitForSelector('#help-dialog[open]');
  const help=await page.textContent('#help-dialog .help-body');
- for(const part of ['任务列表','↑','↓','Home','End','回车','空格','失败原因','停止按钮','一次停止','「查看」','标签图标带圆点'])assert.ok(help.includes(part),'help mentions '+part);
+ for(const part of ['任务列表','↑','↓','Home','End','回车','空格','失败原因','停止按钮','一次停止','「查看」','标签图标带圆点','右方向键'])assert.ok(help.includes(part),'help mentions '+part);
  await page.keyboard.press('Escape');
  assert.equal(await page.evaluate(()=>$('#help-dialog').open),false);
  checks.push('the help opened with ? lists the task list keys and the search fields');

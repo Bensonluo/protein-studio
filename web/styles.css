@@ -199,3 +199,5 @@
 @media(max-width:1000px){.jobs-actions{box-shadow:-8px 0 8px -8px #16333a33}}.jobs-select input{accent-color:var(--teal);width:15px;height:15px;margin:0;vertical-align:middle}.jobs-bulk{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:11px 19px;border-bottom:1px solid var(--line);font-size:12px}
 .job-delete-confirm{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;color:#aa503b}
 .job-cancel-confirm{color:#8a5a1c}
+/* The show-more control under a long task list. */
+.jobs-more{text-align:center;padding:14px 12px;border-top:1px solid var(--line)}
