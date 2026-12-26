@@ -99,7 +99,7 @@ function captureCampaignForm(){
   keptCampaignForm=null;
   if(!form)return;
   const fields={};
-  form.querySelectorAll('input:not([type=file]):not([type=checkbox]),select,textarea').forEach(el=>{if(el.id)fields[el.id]=el.value;});
+  form.querySelectorAll('input:not([type=file]):not([type=checkbox]),select,textarea').forEach(el=>{if(el.id&&!el.id.startsWith('campaign-template'))fields[el.id]=el.value;});
   form.querySelectorAll('input[type=checkbox]').forEach(el=>{if(el.id)fields[el.id]=el.checked;});
   // A name the app itself supplied (the default or a file suggestion) stays replaceable.
   const current=$('#campaign-name')?.value||'';
@@ -111,18 +111,106 @@ function captureCampaignForm(){
 function restoreCampaignForm(){
   const kept=keptCampaignForm;keptCampaignForm=null;
   if(!kept)return;
+  // A fresh form has no engine options yet, so the lists are rebuilt for the kept engine first.
+  const engine=kept.fields['campaign-engine'],engineSelect=$('#campaign-engine');
+  if(engine!==undefined&&engineSelect&&![...engineSelect.options].some(option=>option.value===engine))updateCampaignEngineOptions();
   for(const [id,value] of Object.entries(kept.fields)){
     const el=document.getElementById(id);if(!el)continue;
     if(typeof value==='boolean')el.checked=value;else el.value=value;
   }
   if(kept.files?.length){const input=$('#campaign-file');if(input)input.files=kept.files;}
+  // The database list is built from the engine, so it is rebuilt once the engine is back.
+  const database=kept.fields['campaign-database'],select=$('#campaign-database');
+  if(database!==undefined&&select&&select.value!==database){updateCampaignDatabaseOptions();select.value=database;}
   if(kept.wasSuggested)batchSuggestedName=$('#campaign-name')?.value||'';
 }
+// Saved settings of the import form. A template holds the engine, the database
+// profile (and with it the search strategy), the execution location and the
+// sampling numbers, never the batch name or the input file. Applying one runs
+// the same availability checks as the form itself and says what could not be
+// applied, so a template saved against an old setup never fails in silence.
+const BATCH_TEMPLATES_KEY='foldspace.batchTemplates',BATCH_TEMPLATE_LIMIT=20;
+const BATCH_TEMPLATE_SKIP=new Set(['campaign-name','campaign-file','campaign-fixed-target','campaign-input-mode']);
+let batchTemplates=readBatchTemplates(),batchTemplateRemoveArmed='',batchTemplateSelected='';
+function readBatchTemplates(){
+  try{const raw=JSON.parse(localStorage.getItem(BATCH_TEMPLATES_KEY)||'[]');
+    return Array.isArray(raw)?raw.filter(item=>item&&typeof item.name==='string'&&item.fields&&typeof item.fields==='object').slice(0,BATCH_TEMPLATE_LIMIT):[];
+  }catch{return [];}
+}
+function batchTemplateFields(){
+  const fields={};
+  $('#campaign-form')?.querySelectorAll('input:not([type=file]):not([type=checkbox]),select,textarea').forEach(el=>{
+    if(el.id&&!BATCH_TEMPLATE_SKIP.has(el.id)&&!el.id.startsWith('campaign-template'))fields[el.id]=el.value;});
+  return fields;
+}
+function batchTemplateLabel(template){
+  const engine=template.fields['campaign-engine']||'',profile=batchState.databases.find(item=>item.id===template.fields['campaign-database']);
+  const parts=[engineNames[engine]||engine];if(profile?.name)parts.push(profile.name);
+  return parts.filter(Boolean).join(' · ');
+}
+function renderBatchTemplateControls(){
+  const select=$('#campaign-template');if(!select)return;
+  const picked=select.value||batchTemplateSelected;
+  const current=batchTemplates.some(item=>item.id===picked)?picked:'';batchTemplateSelected=current;
+  select.innerHTML='<option value="">套用已保存的设置…</option>'+batchTemplates.map(item=>`<option value="${escapeHTML(item.id)}">${escapeHTML(item.name)}${item.id===current?` · ${escapeHTML(batchTemplateLabel(item))}`:''}</option>`).join('');
+  select.value=current;
+  const remove=$('#campaign-template-remove');
+  if(remove){remove.hidden=!current;if(batchTemplateRemoveArmed!==current)remove.textContent='删除这个模板';}
+}
+function applyBatchTemplate(id){
+  const template=batchTemplates.find(item=>item.id===id);if(!template)return;
+  const kept=[];
+  const set=(key,value)=>{
+    const el=document.getElementById(key);if(!el||el.value===value)return;
+    const option=el.tagName==='SELECT'?[...el.options].find(item=>item.value===value&&!item.disabled):null;
+    if(el.tagName==='SELECT'&&!option){kept.push(el.labels?.[0]?.textContent.trim()||key);return;}
+    el.value=value;
+  };
+  // The database list follows the engine, so the engine goes first.
+  if(template.fields['campaign-engine']!==undefined){set('campaign-engine',template.fields['campaign-engine']);updateCampaignDatabaseOptions();}
+  for(const [key,value] of Object.entries(template.fields))if(key!=='campaign-engine')set(key,value);
+  updateCampaignSearchStrategy();
+  renderBatchTemplateControls();clearCampaignFormError();
+  toast(kept.length?`已套用「${template.name}」；${[...new Set(kept)].join('、')}当前不可用，保持原来的选择。`:`已套用「${template.name}」。`,kept.length>0);
+}
+function bindBatchTemplates(){
+  renderBatchTemplateControls();
+  $('#campaign-template')?.addEventListener('change',event=>{batchTemplateSelected=event.target.value;if(event.target.value)applyBatchTemplate(event.target.value);else renderBatchTemplateControls();});
+  $('#campaign-template-save')?.addEventListener('click',()=>{
+    $('#campaign-template-save-group').hidden=false;
+    const input=$('#campaign-template-name');input.value=batchTemplates.length?'':$('#campaign-engine')?.selectedOptions?.[0]?.textContent.trim()||'';
+    input.focus();input.select();
+  });
+  const close=()=>{$('#campaign-template-save-group').hidden=true;};
+  $('#campaign-template-cancel')?.addEventListener('click',close);
+  $('#campaign-template-confirm')?.addEventListener('click',()=>{
+    const name=($('#campaign-template-name')?.value||'').trim().slice(0,60);
+    if(!name){toast('请给模板起个名字。',true);$('#campaign-template-name')?.focus();return;}
+    if(batchTemplates.length>=BATCH_TEMPLATE_LIMIT){toast(`最多保存 ${BATCH_TEMPLATE_LIMIT} 个模板，请先删除不用的模板。`,true);return;}
+    const template={id:Date.now().toString(36),name,fields:batchTemplateFields()};
+    batchTemplates=[...batchTemplates,template];
+batchTemplateSelected=template.id;
+    try{localStorage.setItem(BATCH_TEMPLATES_KEY,JSON.stringify(batchTemplates));}catch{batchTemplates=batchTemplates.filter(item=>item!==template);toast('浏览器没有保存这个模板，请检查站点存储设置。',true);return;}
+    renderBatchTemplateControls();close();batchTemplateRemoveArmed='';
+    toast(`已保存模板「${name}」。`);
+  });
+  $('#campaign-template-remove')?.addEventListener('click',event=>{
+    const button=event.currentTarget,id=$('#campaign-template')?.value;
+    if(!batchTemplates.some(item=>item.id===id))return;
+    if(batchTemplateRemoveArmed!==id){batchTemplateRemoveArmed=id;button.textContent='再点一次确认删除';return;}
+    batchTemplates=batchTemplates.filter(item=>item.id!==id);
+    try{localStorage.setItem(BATCH_TEMPLATES_KEY,JSON.stringify(batchTemplates));}catch{}
+    batchTemplateRemoveArmed='';batchTemplateSelected='';renderBatchTemplateControls();toast('已删除这个模板。');
+  });
+}
+
 function renderCampaigns(){
   captureCampaignForm();
   const defaultName=batchFormName=batchDefaultName();
   batchSuggestedName='';
   return `<div class="batch-layout"><aside class="panel batch-ingest"><div class="panel-heading"><h3>${icon('upload')}导入预测批次</h3></div><form id="campaign-form" class="batch-form" novalidate>
+    <div class="batch-templates"><label class="field-label" for="campaign-template">套用模板</label><select id="campaign-template" aria-label="套用已保存的导入设置"><option value="">套用已保存的设置…</option></select><button type="button" class="text-button" id="campaign-template-save">把当前设置存为模板</button><button type="button" class="text-button" id="campaign-template-remove" hidden>删除这个模板</button></div>
+    <div id="campaign-template-save-group" class="batch-template-save" hidden><input id="campaign-template-name" maxlength="60" placeholder="模板名称" aria-label="模板名称"><button type="button" class="text-button" id="campaign-template-confirm">保存</button><button type="button" class="text-button" id="campaign-template-cancel">取消</button></div>
     <label class="field-label" for="campaign-name">批次名称</label><input id="campaign-name" required maxlength="120" value="${escapeHTML(defaultName)}">
     <label class="field-label" for="campaign-engine">执行引擎</label><select id="campaign-engine"><option value="reference">公开参考回放</option></select><p id="campaign-engine-note" class="batch-helper">读取当前引擎能力…</p>
     <label class="field-label" for="campaign-database">数据库配置</label><select id="campaign-database"><option value="">参考回放无需数据库</option></select><div id="campaign-search-strategy" class="campaign-search-strategy"></div>
@@ -506,7 +594,7 @@ function lockCampaignInputForm(locked){
 function bindCampaignViewEvents(){
   $('#refresh-databases')?.addEventListener('click',()=>refreshCampaignData());
   if(state.view!=='campaigns')return;
-  updateCampaignEngineOptions();bindCampaignMonitorEvents();
+  updateCampaignEngineOptions();bindCampaignMonitorEvents();bindBatchTemplates();
   $('#campaign-engine')?.addEventListener('change',()=>{updateCampaignDatabaseOptions();$('#campaign-samples').value=$('#campaign-engine').value==='alphafold3'?'5':'1';});
   $('#campaign-database')?.addEventListener('change',updateCampaignSearchStrategy);
   $('#campaign-input-mode')?.addEventListener('change',e=>{batchInput.mode=e.target.value;batchInput.preview=null;syncCampaignInputMode();previewCampaignInput();});
