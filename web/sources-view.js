@@ -52,11 +52,18 @@ function layout(items,card){
   return `<section class="source-section" data-group="${text(entry.group)}" aria-label="${text(entry.group)}"${shown.length===0&&filter.query?' hidden':''}><h3>${text(entry.group)}<span>${filter.query?shown.length:rows.length}</span></h3><div class="source-grid">${rows.map(item=>`<div class="source-slot"${visible.includes(item)?'':' hidden'}>${card(item)}</div>`).join('')}</div></section>`;
  }).join('');
  slotItems=rendered;
- const empty=visible.length?'':'<p class="section-note sources-empty">没有匹配的来源。</p>';
+ const empty=visible.length?'':'<div class="section-note sources-empty"><p>没有匹配的来源。</p><button type="button" class="text-button" data-source-clear>清除关键词与筛选</button></div>';
  return `<div class="source-filters"><div class="source-groups" role="group" aria-label="按项目筛选">${chips}</div><label class="source-search"><span>关键词</span><input type="search" id="source-search" placeholder="按标题、网址或许可证筛选，空格分隔多个关键词" value="${text(filter.query)}" autocomplete="off"></label></div><p class="sr-only" id="sources-filter-status" role="status" aria-live="polite">显示 ${visible.length} 条来源</p><div id="sources-list">${sections}${empty}</div>`;
 }
 function bind(){
  const onClick=event=>{
+  const clear=event.target.closest('[data-source-clear]');
+  if(clear&&document.getElementById('sources-list')){
+   memory.group='';memory.query='';
+   renderMain();
+   root.document.getElementById('source-search')?.focus();
+   return;
+  }
   const button=event.target.closest('.source-group');
   if(!button||!document.getElementById('sources-list'))return;
   const group=memory.group=button.dataset.group||'';

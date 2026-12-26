@@ -61,7 +61,7 @@
   function nodeCards() {
     const all=list(ui.data?.nodes), nodes=all.filter(nodeMatch);
     if (!all.length) return empty('还没有节点注册',`本地 ${number(ui.data?.planned?.localGpuCards)} 卡是规划资源。启动节点 agent 并收到心跳后，这里才会出现实际执行节点。`);
-    if (!nodes.length) return empty('没有符合筛选的节点','调整位置或节点名称筛选。');
+    if (!nodes.length) return empty('没有符合筛选的节点','调整位置或节点名称筛选。').replace('</div>','<button type="button" class="text-button" data-cluster-clear>清除位置与搜索</button></div>');
     return nodes.map(node=>{
       const demo=isDemo(node), devices=list(node.devices), groups=list(node.gpuGroups);
       const loads=node.modelInitCount ?? node.modelLoads;
@@ -74,7 +74,9 @@
   }
   function batches() {
     const rows=list(ui.data?.batches).filter(related);
-    if (!rows.length) return empty('还没有执行批次记录','准备完成的目标被常驻节点领取后，将显示所属节点、剩余目标与完成进度。');
+    // The location filter and search apply to batches too, so an empty table
+    // under a filter is not the same as there being no records.
+    if (!rows.length) return ui.filter==='all'&&!ui.query?empty('还没有执行批次记录','准备完成的目标被常驻节点领取后，将显示所属节点、剩余目标与完成进度。'):empty('没有符合筛选的批次','位置与搜索条件同时作用于节点、批次与传输记录。');
     return `<div class="cluster-table-wrap" data-cluster-scroll="batches"><table class="cluster-table"><thead><tr><th>批次 / 节点</th><th>状态</th><th>逐项目标进度</th><th>领取时间</th></tr></thead><tbody>${rows.map(batch=>{
       const total=Number.isFinite(batch.total)?batch.total:0, done=Number.isFinite(batch.completed)?batch.completed:0, percent=total>0?Math.min(100,Math.max(0,done/total*100)):0;
       return `<tr><td><button class="cv-batch-link" data-cv-batch="${esc(batch.id)}" title="查看批次 ${esc(batch.id)}">${esc(short(batch.id))} ↗</button><small>${esc(nodeName(batch.nodeId))}</small>${batch.gpuGroup?`<small>GPU 组 ${esc(JSON.stringify(batch.gpuGroup))}</small>`:''}</td><td>${pill(batch.status)}</td><td><div class="cluster-progress-label"><b>回传 ${number(batch.completed)} / ${number(batch.total)}</b><span>剩余 ${number(batch.remaining)}</span></div><div class="cluster-progress" role="progressbar" aria-label="已完成目标" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${total}"><span style="width:${percent}%"></span></div></td><td>${esc(date(batch.createdAt))}</td></tr>`;
@@ -82,7 +84,7 @@
   }
   function transfers() {
     const rows=list(ui.data?.transfers).filter(related);
-    if (!rows.length) return empty('等待真实数据传输','下发准备包和上传结果都会记录方向、字节数、SHA-256 与接收状态。');
+    if (!rows.length) return ui.filter==='all'&&!ui.query?empty('等待真实数据传输','下发准备包和上传结果都会记录方向、字节数、SHA-256 与接收状态。'):empty('没有符合筛选的传输记录','位置与搜索条件同时作用于节点、批次与传输记录。');
     return `<div class="cluster-table-wrap" data-cluster-scroll="transfers"><table class="cluster-table"><thead><tr><th>方向 / 节点</th><th>传输量</th><th>SHA-256 / 标识</th><th>状态</th></tr></thead><tbody>${rows.map(t=>`<tr><td><strong class="cluster-transfer-direction">${t.direction==='download'?'↓ 准备侧 → 节点':t.direction==='upload'?'↑ 节点 → 控制面':esc(t.direction||'未报告')}</strong><small>${esc(nodeName(t.nodeId))}</small><small>${esc(date(t.createdAt))}</small></td><td>${bytes(t.bytes)}</td><td><details data-cluster-detail="transfer-${esc(t.id)}"><summary><code>${esc(short(t.sha256,18))}</code></summary><dl><dt>完整 SHA-256</dt><dd><code>${esc(t.sha256||'未报告')}</code></dd><dt>批次 / 目标</dt><dd>${esc(t.batchId||'—')} / ${esc(t.itemId||'—')}</dd><dt>传输 ID</dt><dd>${esc(t.id)}</dd></dl></details></td><td>${pill(t.status)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function events() {
@@ -153,6 +155,13 @@
     page.querySelector('#cluster-search').oninput=event=>{ui.query=event.target.value;paint();};page.querySelector('#cluster-search').onkeydown=event=>{if(event.key==='Escape'&&event.target.value){event.preventDefault();event.target.value='';ui.query='';paint();}};
     page.querySelector('#cluster-auto').onchange=event=>{ui.auto=event.target.checked;};
     page.querySelector('#cluster-refresh').onclick=()=>window.refreshCluster();
+    page.addEventListener('click',event=>{
+      if(!event.target.closest('[data-cluster-clear]'))return;
+      ui.filter='all';ui.query='';
+      const search=page.querySelector('#cluster-search');if(search)search.value='';
+      page.querySelector('[data-cluster-location="all"]')?.click();
+      page.querySelector('#cluster-search')?.focus();
+    });
     if(ui.data)paint();window.refreshCluster();
     ui.timer=setInterval(()=>{if(!root()){window.stopClusterRefresh();return;}if(ui.auto && !document.hidden)window.refreshCluster();},4000);
   };

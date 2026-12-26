@@ -94,12 +94,23 @@ try{
  checks.push('keyword terms combine with AND ('+both+' cards for "alphafold licen")');
  await page.locator('#page-title').click();await page.keyboard.press('/');await page.waitForTimeout(120);
  assert.equal(await page.evaluate(()=>document.activeElement?.id),'source-search');
- await page.evaluate(()=>document.activeElement?.blur());
- checks.push('/ focuses the keyword box on the sources page');
+ await page.keyboard.type('alphafold');await page.waitForTimeout(150);
+ assert.ok(await page.locator('.source-card:visible').count()<52);
+ await page.keyboard.press('Escape');await page.waitForTimeout(150);
+ assert.equal(await page.locator('#source-search').inputValue(),'');
+ assert.equal(await page.locator('.source-card:visible').count(),52);
+ checks.push('/ focuses the keyword box on the sources page and Escape clears it and restores every card');
  // 4. No match and a narrow window.
  await page.fill('#source-search','zzzz-no-such-source');
  assert.equal(await page.locator('.source-card:visible').count(),0);
  assert.match(await page.locator('#sources-list').textContent(),/没有匹配的来源/);
+ await page.locator('.source-group[data-group="AlphaFold 2"]').click();
+ assert.equal(await page.locator('.source-card:visible').count(),0);
+ await page.locator('[data-source-clear]').click();await page.waitForTimeout(150);
+ assert.equal(await page.locator('.source-card:visible').count(),52);
+ assert.equal(await page.locator('#source-search').inputValue(),'');
+ assert.equal(await page.locator('.source-group[aria-pressed="true"]').getAttribute('data-group'),'');
+ assert.equal(await page.evaluate(()=>document.activeElement?.id),'source-search');
  await page.fill('#source-search','');
  // 3c. Keyboard focus stays on the pressed project chip after the re-render,
  // and the visible count is announced through a polite status region.
@@ -123,6 +134,7 @@ try{
  await page.setViewportSize({width:900,height:1000});
  assert.equal(await columnCount(),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ checks.push('the empty result offers a clear action that resets keyword and project and focuses the keyword box');
  checks.push('empty result message; two columns at 1100 px, one at 900 px');
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,pureAnchors:4}));
