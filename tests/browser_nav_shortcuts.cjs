@@ -70,6 +70,7 @@ try{
  await page.keyboard.press('?');
  await page.waitForFunction(()=>document.querySelector('#help-dialog')?.open===true);
  assert.match(await page.locator('#help-dialog').textContent(),/键盘导航/);
+ assert.match(await page.locator('#help-dialog').textContent(),/按 \/ 定位到当前页的搜索框/);
  await page.keyboard.press('Escape');
  await page.waitForFunction(()=>document.querySelector('#help-dialog')?.open===false);
  checks.push('? opens the help dialog and Escape closes it');

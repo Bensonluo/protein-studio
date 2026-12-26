@@ -26,6 +26,10 @@ function payload(url){
 fs.mkdirSync(artifacts,{recursive:true});
 server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');const target=path.resolve(projectRoot,'web',u.pathname==='/'?'index.html':u.pathname.slice(1));if(!target.startsWith(path.join(projectRoot,'web')+path.sep)){res.writeHead(403).end();return;}const data=await fsp.readFile(target);res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'})[path.extname(target)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404).end();}});
 (async()=>{
+// Jobs are added to the fixture list as well as the page state, so a background
+// poll that reloads /api/jobs cannot drop them mid-test.
+function removeJob(page,id){const index=jobs.findIndex(job=>job.id===id);if(index>=0)jobs.splice(index,1);return page.evaluate(id=>{state.jobs=state.jobs.filter(job=>job.id!==id);refreshJobsTable();},id);}
+async function addJob(page,job){jobs.push(job);await page.evaluate(j=>{state.jobs=[...state.jobs.filter(x=>x.id!==j.id),j];refreshJobsTable();},job);}
 try{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});
@@ -91,10 +95,17 @@ try{
  assert.equal(await page.locator('[data-clear-job-filters]').count(),1);
  checks.push('status filter and search combine without losing the recovery action');
  // 6. Counts refresh when the job list changes (polling path).
- await page.evaluate(()=>{state.jobs=[...state.jobs,{id:'jf-3',name:'Gamma 夹具',engine:'reference',status:'running',updatedAt:3,chains:[],result:null}];refreshJobsTable();});
+ await addJob(page,{id:'jf-3',name:'Gamma 夹具',engine:'reference',status:'running',updatedAt:3,chains:[],result:null});
+ await page.waitForTimeout(120);
+ // Counts are scoped to the search ("beta" here), and still refresh on change.
+ assert.equal(await page.locator('#job-search').inputValue(),'beta');
+ assert.equal((await page.locator('#job-filter option[value="running"]').textContent()),'运行中（0）');
+ assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（1）');
+ await addJob(page,{id:'jf-4',name:'beta delta',engine:'reference',status:'running',updatedAt:5,chains:[],result:null});
  await page.waitForTimeout(120);
  assert.equal((await page.locator('#job-filter option[value="running"]').textContent()),'运行中（1）');
- assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（3）');
+ assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（2）');
+ await removeJob(page,'jf-4');
  checks.push('status counts refresh when jobs change');
  // 7. Escape in a non-empty search clears the query and restores every row.
  await page.locator('[data-clear-job-filters]').click();await page.waitForTimeout(150);
@@ -115,12 +126,46 @@ try{
  assert.equal(await rowCount(),3);
  assert.deepEqual(await page.locator('#jobs-table-container mark.search-hit').allTextContents(),['参考','参考','参考']);
  await page.locator('#job-search').press('Escape');await page.waitForTimeout(120);
- await page.evaluate(()=>{state.jobs=[...state.jobs,{id:'jf-x',name:'<img src=x onerror=window.__xss=1> 夹具',engine:'reference',status:'completed',updatedAt:4,chains:[],result:null}];refreshJobsTable();});
+ await addJob(page,{id:'jf-x',name:'<img src=x onerror=window.__xss=1> 夹具',engine:'reference',status:'completed',updatedAt:4,chains:[],result:null});
  await page.locator('#job-search').fill('img');await page.waitForTimeout(150);
  assert.equal(await page.locator('#jobs-table-container img').count(),0);
  assert.equal(await page.locator('#jobs-table-container mark.search-hit').textContent(),'img');
  assert.equal(await page.evaluate(()=>window.__xss),undefined);
  checks.push('search matches are highlighted in place and HTML in job names stays escaped');
+ // 10. Space-separated terms combine with AND (GitHub/Linear list search convention).
+ await page.locator('#job-search').press('Escape');await page.waitForTimeout(120);
+ await page.locator('#job-search').fill('  ALPHA   参考 ');await page.waitForTimeout(150);
+ assert.equal(await rowCount(),1);
+ assert.equal(await page.locator('#jobs-table-container tbody tr').first().getAttribute('data-job-id'),'jf-1');
+ assert.deepEqual(await page.locator('#jobs-table-container mark.search-hit').allTextContents(),['Alpha','参考']);
+ await page.locator('#job-search').fill('alpha beta');await page.waitForTimeout(150);
+ assert.equal(await rowCount(),0);
+ assert.equal(await page.locator('#jobs-table-container [data-clear-job-filters]').count(),1);
+ await page.locator('#job-search').fill('alpha zzz-no-such-term');await page.waitForTimeout(150);
+ assert.equal(await rowCount(),0);
+ assert.match(await page.locator('#jobs-table-container .jobs-empty').textContent(),/没有任务包含「zzz-no-such-term」/);
+ assert.doesNotMatch(await page.locator('#jobs-table-container .jobs-empty').textContent(),/没有任务包含「alpha」/);
+ await page.locator('#job-search').fill('a.');await page.waitForTimeout(150);
+ assert.equal(await page.locator('#jobs-table-container mark.search-hit').count(),0);
+ await page.locator('#job-search').fill(' 失败 ');await page.waitForTimeout(150);
+ const failedIds=await page.evaluate(()=>state.jobs.filter(j=>j.status==='failed').map(j=>j.id).sort());
+ assert.ok(failedIds.length>0);
+ assert.deepEqual(await page.locator('#jobs-table-container tbody tr').evaluateAll(rows=>rows.map(r=>r.dataset.jobId).sort()),failedIds);
+ assert.match(await page.locator('#job-search').getAttribute('title'),/空格分隔/);
+ await page.locator('#job-search').press('Escape');await page.waitForTimeout(120);
+ checks.push('search matches the Chinese status label and the tooltip explains multi-term search');
+ checks.push('space-separated terms match with AND, highlight each term, and are treated literally');
+ // 11. Status counts are facet counts: they describe the jobs matching the
+ // search, so the reader can see which statuses the search leaves.
+ assert.equal(await page.locator('#job-search').inputValue(),'');
+ await page.locator('#job-search').fill('参考');await page.waitForTimeout(150);
+ assert.deepEqual(await page.locator('#job-filter option').evaluateAll(options=>Object.fromEntries(options.map(option=>[option.value,option.textContent]))),{all:'全部状态（4）',running:'运行中（1）',queued:'排队中（0）',completed:'已完成（2）',failed:'失败（1）',cancelled:'已取消（0）'});
+ await page.locator('#job-search').fill('alpha');await page.waitForTimeout(150);
+ assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（1）');
+ assert.equal((await page.locator('#job-filter option[value="failed"]').textContent()),'失败（0）');
+ await page.locator('#job-search').press('Escape');await page.waitForTimeout(150);
+ assert.equal((await page.locator('#job-filter option[value="all"]').textContent()),'全部状态（4）');
+ checks.push('status counts follow the search like facets');
  assert.deepEqual(errors,[]);
  await page.screenshot({path:path.join(artifacts,'jobs_filter.png'),fullPage:true});
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));

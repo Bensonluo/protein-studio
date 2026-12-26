@@ -634,19 +634,38 @@ function jobsSortHeader(key,label,title){
   return `<th aria-sort="${ariaSort}"><button type="button" class="text-button" data-jobs-sort="${key}" id="jobs-sort-${key}" title="${title}">${label} <span aria-hidden="true">${arrow}</span></button></th>`;
 }
 function highlightMatch(text,query){
-  const source=String(text??''),needle=String(query||'').trim();
-  if(!needle)return escapeHTML(source);
-  const lower=source.toLowerCase(),target=needle.toLowerCase();
-  let out='',i=0,pos,hits=0;
-  while(hits<20&&(pos=lower.indexOf(target,i))!==-1){
-    out+=escapeHTML(source.slice(i,pos))+'<mark class="search-hit">'+escapeHTML(source.slice(pos,pos+target.length))+'</mark>';
-    i=pos+target.length;hits++;
+  const source=String(text??''),tokens=searchTokens(query);
+  if(!tokens.length)return escapeHTML(source);
+  if(!tokens.some(token=>source.toLowerCase().includes(token)))return escapeHTML(source);
+  const pattern=tokens.map(token=>token.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
+  const matcher=new RegExp(pattern,'gi');
+  let out='',i=0,hits=0,match;
+  while(hits<20&&(match=matcher.exec(source))){
+    out+=escapeHTML(source.slice(i,match.index))+'<mark class="search-hit">'+escapeHTML(match[0])+'</mark>';
+    i=match.index+match[0].length;hits++;
   }
   return out+escapeHTML(source.slice(i));
 }
-function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':`<div class="export-actions"><button class="text-button" id="export-jobs-csv"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 CSV ↗</button><button class="text-button" id="export-jobs"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 JSON ↗</button></div>`}</div><div class="table-scroll"><table><thead><tr>${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th><th>状态</th>${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"><td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div></td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td><button class="row-action" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="7"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p><button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="7"><div class="jobs-empty"><p>还没有任务</p><p class="subtle">新建预测提交自定义序列，或点击右上角“导入结构”查看本地 PDB / mmCIF 文件。</p><button type="button" class="button button-primary" data-empty-new-job>新建预测</button></div></td></tr>')}</tbody></table></div></section>`;}
-function filteredJobs() {const q=state.search.trim().toLowerCase();return state.jobs.filter(j=>(state.filter==='all'||j.status===state.filter)&&`${j.name} ${j.id} ${j.engine} ${engineNames[j.engine]||''}`.toLowerCase().includes(q));}
-function jobFilterCounts(){const counts={all:state.jobs.length};for(const job of state.jobs)counts[job.status]=(counts[job.status]||0)+1;return counts;}
+function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':`<div class="export-actions"><button class="text-button" id="export-jobs-csv"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 CSV ↗</button><button class="text-button" id="export-jobs"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 JSON ↗</button></div>`}</div><div class="table-scroll"><table><thead><tr>${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th><th>状态</th>${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"><td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div></td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td><button class="row-action" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="7"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p>'+unmatchedSearchTerms().slice(0,3).map(token=>`<p class="subtle">没有任务包含「${escapeHTML(token)}」</p>`).join('')+'<button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="7"><div class="jobs-empty"><p>还没有任务</p><p class="subtle">新建预测提交自定义序列，或点击右上角“导入结构”查看本地 PDB / mmCIF 文件。</p><button type="button" class="button button-primary" data-empty-new-job>新建预测</button></div></td></tr>')}</tbody></table></div></section>`;}
+// Space-separated terms are combined with AND, as GitHub and Linear do for
+// list search, so "alpha 参考" finds a reference-engine job named Alpha.
+const searchTokens=query=>String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
+// Terms that no job contains at all, so an empty result can say which word
+// excluded everything instead of leaving the reader to guess.
+function unmatchedSearchTerms() {
+  const tokens=searchTokens(state.search);
+  return tokens.filter(token=>!state.jobs.some(job=>jobSearchText(job).includes(token)));
+}
+function filteredJobs() {const tokens=searchTokens(state.search);return state.jobs.filter(j=>(state.filter==='all'||j.status===state.filter)&&(!tokens.length||tokens.every(token=>jobSearchText(j).includes(token))));}
+/* The searchable text of a job: name, id, engine and the Chinese status label. */
+function jobSearchText(job){return `${job.name} ${job.id} ${job.engine} ${engineNames[job.engine]||''} ${statusLabels[job.status]||''}`.toLowerCase();}
+/* Status counts are facet counts: they describe the jobs the search leaves,
+   whatever status is selected, so the reader sees which statuses a search has. */
+function jobFilterCounts(){
+ const tokens=searchTokens(state.search);
+ const scoped=tokens.length?state.jobs.filter(job=>tokens.every(token=>jobSearchText(job).includes(token))):state.jobs;
+ const counts={all:scoped.length};for(const job of scoped)counts[job.status]=(counts[job.status]||0)+1;return counts;
+}
 function updateJobFilterCounts(){const filter=$('#job-filter');if(!filter)return;const counts=jobFilterCounts();for(const option of filter.options){const base=option.dataset.label||option.textContent.replace(/（\d+）$/,'');option.dataset.label=base;option.textContent=`${base}（${counts[option.value]||0}）`;}}
 function refreshJobsTable() {
   const root=$('#jobs-table-container');if(!root)return;
@@ -665,7 +684,7 @@ function refreshJobsTable() {
   else if(focusedSort)root.querySelector(`[data-jobs-sort="${focusedSort}"]`)?.focus({preventScroll:true});
 }
 function clearJobFilters(){state.search='';state.filter='all';const search=$('#job-search'),filter=$('#job-filter');if(search)search.value='';if(filter)filter.value='all';refreshJobsTable();search?.focus();}
-function renderJobs() {const jobs=sortedJobsForTable(filteredJobs());return `<div class="toolbar"><div class="search-input">${icon('search')}<input id="job-search" type="search" autocomplete="off" placeholder="搜索任务名称、ID 或引擎" title="按 / 聚焦搜索，按 Esc 清空" value="${escapeHTML(state.search)}" aria-label="搜索任务"></div><select id="job-filter" aria-label="筛选任务状态">${(()=>{const counts=jobFilterCounts();return [['all','全部状态'],['running','运行中'],['queued','排队中'],['completed','已完成'],['failed','失败'],['cancelled','已取消']].map(([k,v])=>`<option value="${k}" data-label="${v}" ${state.filter===k?'selected':''}>${v}（${counts[k]||0}）</option>`).join('');})()}</select></div><div id="jobs-table-container">${renderJobsTable(jobs,'全部实验')}</div><p id="jobs-result-status" class="sr-only" role="status"></p><div class="section-note" style="margin-top:16px">点击任务可查看结构、参数和日志。失败或取消的任务可以重新提交，已完成的结果可独立下载。</div>`;}
+function renderJobs() {const jobs=sortedJobsForTable(filteredJobs());return `<div class="toolbar"><div class="search-input">${icon('search')}<input id="job-search" type="search" autocomplete="off" placeholder="搜索任务名称、ID、引擎或状态" title="多个关键词用空格分隔；按 / 聚焦，按 Esc 清空" value="${escapeHTML(state.search)}" aria-label="搜索任务"></div><select id="job-filter" aria-label="筛选任务状态">${(()=>{const counts=jobFilterCounts();return [['all','全部状态'],['running','运行中'],['queued','排队中'],['completed','已完成'],['failed','失败'],['cancelled','已取消']].map(([k,v])=>`<option value="${k}" data-label="${v}" ${state.filter===k?'selected':''}>${v}（${counts[k]||0}）</option>`).join('');})()}</select></div><div id="jobs-table-container">${renderJobsTable(jobs,'全部实验')}</div><p id="jobs-result-status" class="sr-only" role="status"></p><div class="section-note" style="margin-top:16px">点击任务可查看结构、参数和日志。失败或取消的任务可以重新提交，已完成的结果可独立下载。</div>`;}
 function renderChainReuseArchitecture(){
   const blocks=[['32','48','168','68','固定靶标 T','精确链缓存 · 搜索一次','shared'],['32','150','168','68','候选 B₁ … Bₙ','缺失的链分别准备',''],['294','30','234','48','T + B₁','独立完整输入',''],['294','106','234','48','T + B₂','独立完整输入',''],['294','182','234','48','T + Bₙ','独立完整输入',''],['646','76','246','108','常驻 GPU 执行池','每个组合独立特征化与推理','execution']];
   return `<section class="panel chain-architecture"><div class="panel-heading"><h3>${icon('layers')}固定靶标的输入复用</h3><span class="subtle">AF3 自动准备 · 机制示意</span></div><div class="chain-architecture-canvas"><svg viewBox="0 0 930 264" role="img" aria-label="固定靶标链搜索一次，与不同候选组装完整输入后分别提交常驻GPU执行池。"><defs><marker id="chain-flow-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor"/></marker></defs><g class="chain-diagram-path"><path d="M200 82H242V54H294M242 82V130H294M242 130V206H294"/><path d="M200 184H265V64H294M265 140H294M265 184V216H294"/><path d="M528 54H584V105H646M528 130H646M528 206H584V155H646"/></g>${blocks.map(([x,y,w,h,title,note,kind])=>`<g class="chain-diagram-block ${kind}" transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="12"/><text x="16" y="${kind==='execution'?38:25}" class="chain-diagram-title">${title}</text><text x="16" y="${kind==='execution'?64:43}" class="chain-diagram-note">${note}</text>${kind==='execution'?'<text x="16" y="85" class="chain-diagram-note">本地 / 阿里云兼容节点领取批次</text>':''}</g>`).join('')}</svg></div><div class="chain-architecture-foot"><p><strong>N+1 个唯一链搜索身份 → N 个完整组合预测。</strong> 原始 MSA 与模板按版本复用，完整复合物重新完成配对。共享链等待时释放准备槽位，独立候选继续流动；批次详情展示 MSA 深度、覆盖率和首次准备程序耗时。</p><a href="https://github.com/google-deepmind/alphafold3/blob/v3.0.4/docs/performance.md" target="_blank" rel="noreferrer">AF3 官方依据 ↗</a></div></section>`;
@@ -1890,7 +1909,10 @@ const numSamples=Number($('#job-samples').value),numRecycles=Number($('#job-recy
 if(!Number.isInteger(numSamples)||numSamples<1||numSamples>maxSamples)throw new Error(`每种子采样数需为 1–${maxSamples} 的整数`);
 if(state.selectedEngine==='alphafold2'&&chains.length===1&&numSamples!==1)throw new Error('AlphaFold 2 单体预测每次只生成 1 个模型，请将每模型预测数设为 1，并通过多个随机种子增加结果');
 if(!Number.isInteger(numRecycles)||numRecycles<1||numRecycles>50)throw new Error('Recycles 需为 1–50 的整数');
-const payload={name,engine:state.selectedEngine,chains,seeds,numSamples,numRecycles,priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
+const payload={name,engine:state.selectedEngine,chains,seeds,numSamples,numRecycles,priority:$('#job-priority').value,preset:chains.length>1?'multimer':'monomer',example:'ubiquitin-afdb'};let job;if($('#input-mode').value==='batch'){if(chains.length>200)throw new Error('此表单每批最多 200 条序列，请使用“打开批次管线”流式导入文件');const batch=await api('/api/jobs/batch',{method:'POST',body:JSON.stringify({jobs:chains.map((chain,index)=>({...payload,name:`${payload.name.slice(0,80)} · ${chain.label?.slice(0,30)||index+1}`,chains:[{id:'A',sequence:chain.sequence}],preset:'monomer'}))})});job=batch.jobs[0];toast(`已提交 ${batch.count} 个独立预测任务`);}else{job=await api('/api/jobs',{method:'POST',body:JSON.stringify(payload)});toast('任务已提交，开始跟踪执行进展');}$('#job-dialog').close();await showAcceptedJob(job,submissionRequest);}catch(error){showJobFormError(error.message);
+  // The error lives in the dialog. If the reader dismissed it while the request
+  // was in flight, bring it back so the failure is not written where nobody sees it.
+  const dialog=$('#job-dialog');if(state.submitting&&dialog&&!dialog.open)dialog.showModal();}finally{state.submitting=false;$('#job-form').removeAttribute('aria-busy');button.innerHTML=icon('play')+'提交任务';renderEngineOptions();}}
 
 const IMPORT_STRUCTURE_EXT=/\.(pdb|cif|mmcif)$/i,IMPORT_CONFIDENCE_EXT=/\.(json|npz|npy)$/i,IMPORT_ENTRY_LIMIT=10*1024*1024,IMPORT_DECOMPRESSED_TOTAL=40*1024*1024;
 async function decompressBytes(bytes,format) {
@@ -2045,7 +2067,7 @@ function showImportError(message) {
   error.focus();
 }
 async function importStructure(event) {
-  event.preventDefault();const file=state.importFile;if(!file)return;const button=$('#confirm-import'),submissionRequest=state.selectionRequest;if(button.disabled)return;button.disabled=true;const errorEl=$('#import-error');if(errorEl)errorEl.textContent='';
+  event.preventDefault();const file=state.importFile;if(!file)return;const button=$('#confirm-import'),submissionRequest=state.selectionRequest;if(button.disabled)return;button.disabled=true;state.importing=true;$('#import-form').setAttribute('aria-busy','true');const errorEl=$('#import-error');if(errorEl)errorEl.textContent='';
   try {
     const text=await file.text(),format=/\.(cif|mmcif)$/i.test(file.name)?'mmcif':'pdb';
     let confidence=null;const binaries=[];
@@ -2078,7 +2100,10 @@ async function importStructure(event) {
     const payload={name:file.name,structureText:text,format,source:$('#import-source').value,...(confidence?{confidence}:{}),...(binaries.length?{confidenceBinary:binaries}:{})};
     const body=JSON.stringify(payload);if(new Blob([body]).size>12*1024*1024)throw new Error('结构与置信度的合计请求超过12 MiB，请通过模型运行器接入');
     const job=await api('/api/import',{method:'POST',body});$('#import-dialog').close();state.importFile=null;state.importConfidenceFiles=null;toast('结构与可用分析结果已导入');await showAcceptedJob(job,submissionRequest);
-  }catch(error){showImportError(error.message);}finally{button.disabled=false;}
+  }catch(error){showImportError(error.message);
+  // As for the job dialog: an error after the reader dismissed the dialog would
+  // otherwise be written where nobody sees it.
+  const dialog=$('#import-dialog');if(state.importing&&dialog&&!dialog.open){dialog.showModal();$('#import-error')?.focus();}}finally{state.importing=false;$('#import-form').removeAttribute('aria-busy');button.disabled=false;}
 }
 
 async function refreshJobs() {
@@ -2114,6 +2139,11 @@ async function initialize() {
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.view)));document.querySelector('.skip-link')?.addEventListener('click',e=>{e.preventDefault();$('#content')?.focus();});
   $('#new-job-button').addEventListener('click',()=>{if(['campaigns','cluster'].includes(state.view)){navigate('campaigns');$('#campaign-name')?.focus();}else openJobDialog();});
   $('#job-form').addEventListener('input',event=>{if(event.target?.getAttribute?.('aria-invalid')==='true')clearJobFormError();});$('#job-form').addEventListener('submit',submitJob);$('#load-example-button').addEventListener('click',loadExample);$('#sequence-input').addEventListener('input',updateResidueCount);$('#input-mode').addEventListener('change',()=>{updateResidueCount();renderSubmissionRoute();});
+  // While a submission is in flight the dialog stays open (form-pattern guidance
+   // for long operations): Escape and the close buttons wait for the request.
+  // Dismissing a dialog mid-request hides its busy button, so say that the
+  // request is still running; the result arrives as a toast or a reopened dialog.
+  $('#job-dialog').addEventListener('close',()=>{if(state.submitting)toast('正在提交任务，可继续其他操作');});
   document.querySelectorAll('[data-close-dialog]').forEach(el=>el.addEventListener('click',()=>$('#job-dialog').close()));$('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());$('[data-close-help]').addEventListener('click',()=>$('#help-dialog').close());
   // Keyboard navigation following the Gmail / GitHub / Linear "g then key"
   // convention: G then 1-9 jumps to the matching sidebar view, ? opens this
@@ -2131,11 +2161,13 @@ async function initialize() {
       return;
     }
     if(event.key==='g'&&!event.shiftKey){goPending=true;goTimer=setTimeout(resetGo,1500);return;}
-    if(event.key==='/'&&!event.shiftKey){event.preventDefault();if(state.view!=='jobs')navigate('jobs');const input=$('#job-search');if(input){input.focus();if(input.value)input.select();}return;}
+    if(event.key==='/'&&!event.shiftKey){event.preventDefault();const localSearch=document.getElementById(state.view==='cluster'?'cluster-search':state.view==='sources'?'source-search':'');if(localSearch){localSearch.focus();localSearch.select();return;}if(state.view!=='jobs')navigate('jobs');const input=$('#job-search');if(input){input.focus();if(input.value)input.select();}return;}
     if(event.key==='n'&&!event.shiftKey){event.preventDefault();$('#new-job-button')?.click();return;}
     if(event.key==='?'){event.preventDefault();$('#help-dialog').showModal();}
   });
-  $('#import-form').addEventListener('submit',importStructure);document.querySelectorAll('[data-close-import]').forEach(el=>el.addEventListener('click',()=>$('#import-dialog').close()));$('#import-button').addEventListener('click',()=>$('#structure-file').click());$('#structure-file').addEventListener('change',e=>prepareImport(e.target.files[0]));
+  $('#import-form').addEventListener('submit',importStructure);// Same rule as the job dialog: an import in flight keeps its dialog open.
+  $('#import-dialog').addEventListener('close',()=>{if(state.importing)toast('正在导入结构，可继续其他操作');});
+  document.querySelectorAll('[data-close-import]').forEach(el=>el.addEventListener('click',()=>$('#import-dialog').close()));$('#import-button').addEventListener('click',()=>$('#structure-file').click());$('#structure-file').addEventListener('change',e=>prepareImport(e.target.files[0]));
   bindStructureDrop();
   window.addEventListener('hashchange',()=>{const jobHash=jobIdFromHash();if(jobHash){if(state.selectedId!==jobHash)selectJob(jobHash);return;}const view=location.hash.slice(1);if(views[view]&&state.view!==view){state.selectionRequest++;state.view=view;renderMain();focusPageHeading();if(view==='campaigns'||view==='databases')refreshCampaignData().catch(e=>toast(e.message,true));}});
   try {

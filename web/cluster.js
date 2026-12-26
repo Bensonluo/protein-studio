@@ -28,7 +28,10 @@
   const pill = status => `<span class="cluster-pill ${['online','completed','verified','accepted'].includes(status)?'good':['offline','failed','rejected','expired'].includes(status)?'warn':''}"><i></i>${esc(states[status]||status||'未报告')}</span>`;
   const empty = (title,text) => `<div class="cluster-empty">${symbol('node')}<strong>${esc(title)}</strong><p>${esc(text)}</p></div>`;
   const isDemo = node => node.demo === true || node.mode === 'fixture' || node.engine === 'reference';
-  const nodeMatch = node => (ui.filter === 'all' || node.location === ui.filter) && (!ui.query || [node.id,node.name,node.engine,list(node.devices).join(' ')].join(' ').toLowerCase().includes(ui.query.toLowerCase()));
+  // Terms are separated by whitespace and combined with AND, and Chinese
+// labels (location, engine, status) are searchable alongside raw ids.
+  const terms = query => String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const nodeMatch = node => (ui.filter === 'all' || node.location === ui.filter) && terms(ui.query).every(term=>[node.id,node.name,node.engine,locations[node.location],engines[node.engine],states[node.status],list(node.devices).join(' ')].join(' ').toLowerCase().includes(term));
   const nodeName = id => {const node=list(ui.data?.nodes).find(n=>n.id===id);return node?.name||id||'未分配';};
   const short = (value,length=14) => typeof value === 'string' && value.length > length ? value.slice(0,length)+'…' : value||'—';
 
@@ -58,7 +61,7 @@
   function nodeCards() {
     const all=list(ui.data?.nodes), nodes=all.filter(nodeMatch);
     if (!all.length) return empty('还没有节点注册',`本地 ${number(ui.data?.planned?.localGpuCards)} 卡是规划资源。启动节点 agent 并收到心跳后，这里才会出现实际执行节点。`);
-    if (!nodes.length) return empty('没有符合筛选的节点','调整位置或节点名称筛选。');
+    if (!nodes.length) return empty('没有符合筛选的节点','调整位置或节点名称筛选。').replace('</div>','<button type="button" class="text-button" data-cluster-clear>清除位置与搜索</button></div>');
     return nodes.map(node=>{
       const demo=isDemo(node), devices=list(node.devices), groups=list(node.gpuGroups);
       const loads=node.modelInitCount ?? node.modelLoads;
@@ -71,7 +74,9 @@
   }
   function batches() {
     const rows=list(ui.data?.batches).filter(related);
-    if (!rows.length) return empty('还没有执行批次记录','准备完成的目标被常驻节点领取后，将显示所属节点、剩余目标与完成进度。');
+    // The location filter and search apply to batches too, so an empty table
+    // under a filter is not the same as there being no records.
+    if (!rows.length) return ui.filter==='all'&&!ui.query?empty('还没有执行批次记录','准备完成的目标被常驻节点领取后，将显示所属节点、剩余目标与完成进度。'):empty('没有符合筛选的批次','位置与搜索条件同时作用于节点、批次与传输记录。');
     return `<div class="cluster-table-wrap" data-cluster-scroll="batches"><table class="cluster-table"><thead><tr><th>批次 / 节点</th><th>状态</th><th>逐项目标进度</th><th>领取时间</th></tr></thead><tbody>${rows.map(batch=>{
       const total=Number.isFinite(batch.total)?batch.total:0, done=Number.isFinite(batch.completed)?batch.completed:0, percent=total>0?Math.min(100,Math.max(0,done/total*100)):0;
       return `<tr><td><button class="cv-batch-link" data-cv-batch="${esc(batch.id)}" title="查看批次 ${esc(batch.id)}">${esc(short(batch.id))} ↗</button><small>${esc(nodeName(batch.nodeId))}</small>${batch.gpuGroup?`<small>GPU 组 ${esc(JSON.stringify(batch.gpuGroup))}</small>`:''}</td><td>${pill(batch.status)}</td><td><div class="cluster-progress-label"><b>回传 ${number(batch.completed)} / ${number(batch.total)}</b><span>剩余 ${number(batch.remaining)}</span></div><div class="cluster-progress" role="progressbar" aria-label="已完成目标" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${total}"><span style="width:${percent}%"></span></div></td><td>${esc(date(batch.createdAt))}</td></tr>`;
@@ -79,7 +84,7 @@
   }
   function transfers() {
     const rows=list(ui.data?.transfers).filter(related);
-    if (!rows.length) return empty('等待真实数据传输','下发准备包和上传结果都会记录方向、字节数、SHA-256 与接收状态。');
+    if (!rows.length) return ui.filter==='all'&&!ui.query?empty('等待真实数据传输','下发准备包和上传结果都会记录方向、字节数、SHA-256 与接收状态。'):empty('没有符合筛选的传输记录','位置与搜索条件同时作用于节点、批次与传输记录。');
     return `<div class="cluster-table-wrap" data-cluster-scroll="transfers"><table class="cluster-table"><thead><tr><th>方向 / 节点</th><th>传输量</th><th>SHA-256 / 标识</th><th>状态</th></tr></thead><tbody>${rows.map(t=>`<tr><td><strong class="cluster-transfer-direction">${t.direction==='download'?'↓ 准备侧 → 节点':t.direction==='upload'?'↑ 节点 → 控制面':esc(t.direction||'未报告')}</strong><small>${esc(nodeName(t.nodeId))}</small><small>${esc(date(t.createdAt))}</small></td><td>${bytes(t.bytes)}</td><td><details data-cluster-detail="transfer-${esc(t.id)}"><summary><code>${esc(short(t.sha256,18))}</code></summary><dl><dt>完整 SHA-256</dt><dd><code>${esc(t.sha256||'未报告')}</code></dd><dt>批次 / 目标</dt><dd>${esc(t.batchId||'—')} / ${esc(t.itemId||'—')}</dd><dt>传输 ID</dt><dd>${esc(t.id)}</dd></dl></details></td><td>${pill(t.status)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function events() {
@@ -115,7 +120,7 @@
     const protocol=document.getElementById('cluster-transport-note');if(protocol)protocol.textContent=ui.data?.topology?.transport||'等待控制面返回传输协议';
   }
   window.renderCluster = function renderCluster() {
-    return `<div id="cluster-page"><section class="cluster-hero"><div><h2>本地与云端节点状态</h2><p>本地资源与阿里云节点分片执行，逐项回传可校验的结构结果。</p><span id="cluster-mode-note" class="cluster-mode-note">正在读取真实节点状态</span></div><div class="cluster-hero-orbit" aria-hidden="true"><span>${symbol('node')}</span><i></i><span>${symbol('cloud')}</span></div></section><div id="cluster-error" class="cluster-error" role="status" hidden></div><div id="cluster-topology"></div><div id="cluster-overview"></div><div class="cluster-metrics" id="cluster-metrics">${metric('本地规划资源','—','等待控制面配置')}${metric('本地在线节点','—','等待实际心跳')}${metric('阿里云位置在线节点','—','等待实际心跳')}${metric('常驻进程已处理目标','—','等待节点上报')}</div><details class="panel cluster-flow-panel cv-contract"><summary>五阶段数据契约与传输窗口</summary><div class="cluster-section-heading"><div><h3>一条可追溯的执行链</h3></div><span class="cluster-transport" id="cluster-transport-note">准备包与结果包均校验哈希</span></div><div class="cluster-flow" id="cluster-flow">${flow()}</div><p class="cluster-note">执行批次是在同一个驻留进程中连续处理多个目标；是否支持模型张量 minibatch 或组内多卡，由实际引擎决定。</p></details><div class="cluster-toolbar"><div class="cluster-location-tabs" role="group" aria-label="节点位置筛选"><button data-cluster-location="all">全部位置</button><button data-cluster-location="local">本地</button><button data-cluster-location="aliyun">阿里云</button></div><label class="cluster-search">${symbol('search')}<input id="cluster-search" type="search" placeholder="节点名称 / 引擎" aria-label="搜索节点" value="${esc(ui.query)}"></label><label class="cluster-auto"><input id="cluster-auto" type="checkbox" ${ui.auto?'checked':''}>自动刷新</label><button class="button cluster-refresh" id="cluster-refresh">${symbol('refresh')}刷新</button></div><section class="cluster-node-section"><div class="cluster-section-heading"><h3>已注册执行节点 <span id="cluster-node-count">0 个节点</span></h3><time id="cluster-last-updated">等待更新</time></div><div class="cluster-node-grid" id="cluster-nodes">${empty('正在读取节点注册表','不会把规划卡数画成已上线的设备。')}</div></section><div class="cluster-ledger-grid"><section class="panel"><div class="cluster-section-heading"><div><h3>节点执行批次</h3></div><span class="cluster-window-note">最近 50 条</span></div><div id="cluster-batches"></div></section><section class="panel"><div class="cluster-section-heading"><div><h3>数据传输与校验</h3></div><span class="cluster-window-note">最近 100 条</span></div><div id="cluster-transfers"></div></section></div><section class="panel cluster-events-panel"><div class="cluster-section-heading"><div><h3>失联恢复与重试</h3></div><span class="cluster-window-note">保留已完成目标，恢复未完成工作</span></div><div id="cluster-events"></div></section><p class="cluster-footnote">在线状态来自心跳；设备、PID 与模型驻留次数来自节点上报。标记为“演示节点”的 local / aliyun 记录只用于验证真实 HTTP 传输与公开结构回放，不代表已经在阿里云购买实例或执行 GPU 模型。</p></div>`;
+    return `<div id="cluster-page"><section class="cluster-hero"><div><h2>本地与云端节点状态</h2><p>本地资源与阿里云节点分片执行，逐项回传可校验的结构结果。</p><span id="cluster-mode-note" class="cluster-mode-note">正在读取真实节点状态</span></div><div class="cluster-hero-orbit" aria-hidden="true"><span>${symbol('node')}</span><i></i><span>${symbol('cloud')}</span></div></section><div id="cluster-error" class="cluster-error" role="status" hidden></div><div id="cluster-topology"></div><div id="cluster-overview"></div><div class="cluster-metrics" id="cluster-metrics">${metric('本地规划资源','—','等待控制面配置')}${metric('本地在线节点','—','等待实际心跳')}${metric('阿里云位置在线节点','—','等待实际心跳')}${metric('常驻进程已处理目标','—','等待节点上报')}</div><details class="panel cluster-flow-panel cv-contract"><summary>五阶段数据契约与传输窗口</summary><div class="cluster-section-heading"><div><h3>一条可追溯的执行链</h3></div><span class="cluster-transport" id="cluster-transport-note">准备包与结果包均校验哈希</span></div><div class="cluster-flow" id="cluster-flow">${flow()}</div><p class="cluster-note">执行批次是在同一个驻留进程中连续处理多个目标；是否支持模型张量 minibatch 或组内多卡，由实际引擎决定。</p></details><div class="cluster-toolbar"><div class="cluster-location-tabs" role="group" aria-label="节点位置筛选"><button data-cluster-location="all">全部位置</button><button data-cluster-location="local">本地</button><button data-cluster-location="aliyun">阿里云</button></div><label class="cluster-search">${symbol('search')}<input id="cluster-search" type="search" placeholder="节点名称 / 引擎 / 位置 / 状态，空格分隔多个关键词" aria-label="搜索节点" value="${esc(ui.query)}"></label><label class="cluster-auto"><input id="cluster-auto" type="checkbox" ${ui.auto?'checked':''}>自动刷新</label><button class="button cluster-refresh" id="cluster-refresh">${symbol('refresh')}刷新</button></div><section class="cluster-node-section"><div class="cluster-section-heading"><h3>已注册执行节点 <span id="cluster-node-count">0 个节点</span></h3><time id="cluster-last-updated">等待更新</time></div><div class="cluster-node-grid" id="cluster-nodes">${empty('正在读取节点注册表','不会把规划卡数画成已上线的设备。')}</div></section><div class="cluster-ledger-grid"><section class="panel"><div class="cluster-section-heading"><div><h3>节点执行批次</h3></div><span class="cluster-window-note">最近 50 条</span></div><div id="cluster-batches"></div></section><section class="panel"><div class="cluster-section-heading"><div><h3>数据传输与校验</h3></div><span class="cluster-window-note">最近 100 条</span></div><div id="cluster-transfers"></div></section></div><section class="panel cluster-events-panel"><div class="cluster-section-heading"><div><h3>失联恢复与重试</h3></div><span class="cluster-window-note">保留已完成目标，恢复未完成工作</span></div><div id="cluster-events"></div></section><p class="cluster-footnote">在线状态来自心跳；设备、PID 与模型驻留次数来自节点上报。标记为“演示节点”的 local / aliyun 记录只用于验证真实 HTTP 传输与公开结构回放，不代表已经在阿里云购买实例或执行 GPU 模型。</p></div>`;
   };
   window.refreshCluster = async function refreshCluster() {
     if (!root() || ui.busy) return;
@@ -147,9 +152,16 @@
       const on=button.dataset.clusterLocation===ui.filter;button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));
       button.onclick=()=>{ui.filter=button.dataset.clusterLocation;page.querySelectorAll('[data-cluster-location]').forEach(b=>{const pressed=b.dataset.clusterLocation===ui.filter;b.classList.toggle('active',pressed);b.setAttribute('aria-pressed',String(pressed));});paint();};
     });
-    page.querySelector('#cluster-search').oninput=event=>{ui.query=event.target.value;paint();};
+    page.querySelector('#cluster-search').oninput=event=>{ui.query=event.target.value;paint();};page.querySelector('#cluster-search').onkeydown=event=>{if(event.key==='Escape'&&event.target.value){event.preventDefault();event.target.value='';ui.query='';paint();}};
     page.querySelector('#cluster-auto').onchange=event=>{ui.auto=event.target.checked;};
     page.querySelector('#cluster-refresh').onclick=()=>window.refreshCluster();
+    page.addEventListener('click',event=>{
+      if(!event.target.closest('[data-cluster-clear]'))return;
+      ui.filter='all';ui.query='';
+      const search=page.querySelector('#cluster-search');if(search)search.value='';
+      page.querySelector('[data-cluster-location="all"]')?.click();
+      page.querySelector('#cluster-search')?.focus();
+    });
     if(ui.data)paint();window.refreshCluster();
     ui.timer=setInterval(()=>{if(!root()){window.stopClusterRefresh();return;}if(ui.auto && !document.hidden)window.refreshCluster();},4000);
   };

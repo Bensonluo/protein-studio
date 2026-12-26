@@ -44,6 +44,30 @@ try{
  const preview=await page.locator('#campaign-input-preview').textContent();
  assert.ok(preview.includes('picked_target'),preview);
  checks.push('a file chosen from the empty state is previewed in the import form');
+ // 4. The file name becomes the batch name while the name is still the default;
+ // a name the reader typed is never replaced.
+ assert.equal(await page.locator('#campaign-name').inputValue(),'picked');
+ await page.evaluate(()=>{document.querySelector('#campaign-name').value='我的批次';document.querySelector('#campaign-file').dispatchEvent(new Event('change',{bubbles:true}));});
+ await page.waitForTimeout(150);
+ assert.equal(await page.locator('#campaign-name').inputValue(),'我的批次');
+ await page.evaluate(()=>renderMain());
+ checks.push('the chosen file names the batch unless the name was already edited');
+ // The default batch name carries a local date-time, so batches made at
+ // different times stay distinguishable in the monitor.
+ const defaultName=await page.locator('#campaign-name').inputValue();
+ assert.match(defaultName,/^蛋白质结构筛选批次 \d{2}-\d{2} \d{2}:\d{2}$/);
+ assert.ok(defaultName.length<120);
+ checks.push('the default batch name includes the local date and time');
+ // Two batches started in the same minute must not share a default name.
+ const uniqueName=await page.evaluate(()=>{const base=batchDefaultName();batchState.campaigns=[{id:'c1',name:base},{id:'c2',name:base+' (2)'}];renderMain();return {base,name:document.querySelector('#campaign-name').value};});
+ assert.equal(uniqueName.name,uniqueName.base+' (3)');
+ assert.equal(await page.locator('#campaign-name').evaluate(el=>el.checkValidity()),true);
+ checks.push('the default batch name avoids the names of existing batches');
+ // 6. A file dropped on the page takes the same path as a picked file.
+ await page.evaluate(()=>{batchState.campaigns=[];renderMain();});
+ await page.evaluate(()=>{const dt=new DataTransfer();dt.items.add(new File(['>dropped_target\nACDEFGHIK\n'],'dropped_target.fasta',{type:'text/plain'}));document.body.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));});
+ await page.waitForFunction(()=>document.querySelector('#campaign-name').value==='dropped_target');
+ checks.push('a batch file dropped on the page names the batch after the file');
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({checks:checks.length,passed:checks.length,pageErrors:errors,detail:checks}));
  }catch(error){console.error(error);console.log(JSON.stringify({checks:checks.length,pageErrors:errors}));process.exitCode=1;}
