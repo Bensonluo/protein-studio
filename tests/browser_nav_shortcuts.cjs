@@ -52,9 +52,9 @@ try{
  // 4. Single keys inside a text field never navigate.
  await page.keyboard.press('g');await page.keyboard.press('2');await page.waitForFunction(()=>location.hash==='#jobs');
  await page.locator('#job-search').click();await page.keyboard.type('g8');
- await page.waitForTimeout(200);
+ await page.waitForFunction(()=>location.hash==='#jobs?q=g8');
  assert.equal(await page.inputValue('#job-search'),'g8');
- assert.equal(await page.evaluate(()=>location.hash),'#jobs');
+ assert.equal(await page.evaluate(()=>location.hash),'#jobs?q=g8');
  await page.locator('#job-search').fill('');
  checks.push('g + digit typed in a search field stays text');
  // 5. A pending G expires after 1.5s.

@@ -277,7 +277,7 @@ function renderStudio() {
   const summary=`<div class="summary-grid">${summaryMetric('序列长度',length||'—','个残基','chain',`${chains} 条蛋白链`)}${summaryMetric('平均置信度',avg!=null?Number(avg).toFixed(1):'—',avg!=null?'pLDDT':'等待预测指标','target',avg>=90?'高置信度':'',true)}${summaryMetric('工作空间任务',String(state.jobs.length),'项实验','layers',`${complete} 个已完成`)}${summaryMetric('当前运行引擎',job?engineNames[job.engine]||job.engine:'就绪','','cpu',job?.engine==='reference'?'公开结果回放':'')}</div>`;
   if(!job) return summary+`<div class="panel empty-page"><div class="loader"></div><h2>${state.error?'暂时未连接到服务':'正在准备结构工作台'}</h2><p>${escapeHTML(state.error||'首次启动将载入有来源的公开结构，展示完整分析体验。')}</p><button class="button button-primary" data-new-job>新建预测</button></div>`;
   const name=escapeHTML(job.name), source=result.provenance||{};
-  const detail=`<div class="job-detail-bar"><div><strong>${name}</strong>${statusPill(job.status)}<span class="model-badge" style="margin-left:8px">${escapeHTML(engineNames[job.engine]||job.engine)}</span></div><div class="task-actions">${job.status==='running'||job.status==='queued'?`<button class="text-button" data-cancel="${job.id}">取消任务</button>`:''}${job.status==='failed'||job.status==='cancelled'?`<button class="text-button" data-retry="${job.id}">重新运行</button>`:''}${job.status!=='running'?`<button class="text-button" data-delete="${job.id}">删除任务</button>`:''}<button class="text-button" data-favorite-bar="${job.id}" aria-pressed="${job.favorite?'true':'false'}">${job.favorite?'取消收藏':'收藏任务'}</button>${canRefill(job)?`<button class="text-button" data-prefill="${job.id}" title="把这条任务的序列和参数填进新建预测表单，改完后另存为新任务">以此参数新建</button>`:''}<button class="text-button" data-rename="${job.id}">重命名</button><button class="text-button" id="copy-job-link" title="复制指向当前任务的链接（#job/<任务 ID>），打开后直接定位到该结构">复制链接</button><button class="text-button" id="export-job">导出任务 ${icon('download')}</button></div></div>`;
+  const step=taskStepper(job);const detail=`<div class="job-detail-bar"><div><strong>${name}</strong>${statusPill(job.status)}<span class="model-badge" style="margin-left:8px">${escapeHTML(engineNames[job.engine]||job.engine)}</span></div><div class="task-actions">${job.status==='running'||job.status==='queued'?`<button class="text-button" data-cancel="${job.id}">取消任务</button>`:''}${job.status==='failed'||job.status==='cancelled'?`<button class="text-button" data-retry="${job.id}">重新运行</button>`:''}${job.status!=='running'?`<button class="text-button" data-delete="${job.id}">删除任务</button>`:''}<button class="text-button" data-favorite-bar="${job.id}" aria-pressed="${job.favorite?'true':'false'}">${job.favorite?'取消收藏':'收藏任务'}</button>${canRefill(job)?`<button class="text-button" data-prefill="${job.id}" title="把这条任务的序列和参数填进新建预测表单，改完后另存为新任务">以此参数新建</button>`:''}<button class="text-button" data-rename="${job.id}">重命名</button><button class="text-button" id="copy-job-link" title="复制指向当前任务的链接（#job/<任务 ID>），打开后直接定位到该结构">复制链接</button>${step}<button class="text-button" id="export-job">导出任务 ${icon('download')}</button></div></div>`;
   if(job.resultAvailability?.status==='legacy-large-result')return summary+detail+window.renderResultAvailability(job);
   const viewerPanel=`<div class="panel viewer-panel"><div class="panel-heading"><h2>${icon('molecule')}三维结构<span class="structure-name">${name}</span></h2><div class="viewer-tabline">${renderViewerTabline(job)}</div></div><div class="viewer-container ${state.light?'light-viewer':''}" id="viewer-container"><div class="viewer-grid"></div><div id="molecule-viewer" class="viewer-canvas" role="img" aria-label="三维结构视图：${name}，${length} 个残基，${chains} 条链。可在下方残基序列列表中用键盘选择残基。"></div><div class="viewer-loading" id="viewer-loading">${job.status==='completed'?'<div class="loader"></div><span>构建三维视图</span>':`<div class="${job.status==='running'?'loader':''}"></div><span>${escapeHTML(job.error||statusLabels[job.status]||'等待计算结果')}</span>`}</div><div class="viewer-topline"><span class="viewer-badge"><i></i>${job.engine==='reference'?'公开参考结构':job.engine==='import'?'导入结构':'预测结构'}</span><span class="viewer-chip">${length} 个残基 · ${chains} 条链</span></div><div class="viewer-actions"><button class="viewer-action ${state.spinning?'active':''}" id="rotate-view" title="自动旋转" aria-label="自动旋转" aria-pressed="${state.spinning}">${icon('rotate')}</button><button class="viewer-action" id="reset-view" title="重置视角" aria-label="重置视角">${icon('target')}</button><button class="viewer-action" id="light-view" title="切换背景" aria-label="切换背景">${icon('sun')}</button><button class="viewer-action" id="snapshot-view" title="导出图片" aria-label="导出三维图片">${icon('camera')}</button><button class="viewer-action" id="fullscreen-view" title="全屏查看" aria-label="全屏查看">${icon('expand')}</button></div><div class="viewer-overlay-bottom"><svg class="axis" viewBox="0 0 40 40" aria-hidden="true"><path d="M13 27V6M13 27h23M13 27 3 36" stroke-width="1" stroke="#8aa6a7"/><text x="10" y="5" font-size="6" fill="#a2c4b1">Y</text><text x="35" y="25" font-size="6" fill="#adc391">X</text><text x="1" y="39" font-size="6" fill="#7fa1b9">Z</text></svg><span class="viewer-instructions">拖动旋转 · 滚轮缩放 · 点击残基</span></div></div><div class="viewer-toolbar"><div class="segmented" role="group" aria-label="分子显示方式"><button data-style="cartoon" class="${state.style==='cartoon'?'active':''}" aria-pressed="${state.style==='cartoon'}">Cartoon</button><button data-style="stick" class="${state.style==='stick'?'active':''}" aria-pressed="${state.style==='stick'}">Ball & stick</button><button data-style="surface" class="${state.style==='surface'?'active':''}" aria-pressed="${state.style==='surface'}">Surface</button></div><select class="color-select" id="color-mode" aria-label="结构着色"><option value="confidence" ${state.color==='confidence'?'selected':''}>${confidence.length?'按 pLDDT 着色':'按链着色'}</option><option value="spectrum" ${state.color==='spectrum'?'selected':''}>N → C 光谱</option><option value="chain" ${state.color==='chain'||(state.color==='interface'&&!ifaceData)||(state.color==='lir'&&!lirData)?'selected':''}>按链着色</option>${ifaceData?`<option value="interface" ${state.color==='interface'?'selected':''} title="界面着色（LIVIA Gray non-LIR 惯例）：非界面残基灰化、界面残基保持链色，界面即视觉焦点；ChimeraX interfaces 亦以浅灰剪影呈现非接触部分。仅依据后端已计算的高置信接触区间，前端不自行推距离；仅主模型可用，其余情况按链着色">界面着色</option>`:''}${lirData?`<option value="lir" ${state.color==='lir'?'selected':''} title="LIR/cLIR 着色（LIVIA gradient 惯例）：LIR 残基=链色浅色调、cLIR 接触残基=链色深色调、其余非 LIR 残基灰化——一图读出「可信界面在哪、其中真正接触在哪」（AFM-LIS/LIVIA，Kim &amp; Perrimon 2026；cLIS 接触以 Cα≤8 Å 代 Cβ 口径）。仅依据主模型 interfaceScores 的后端区间，前端不自行推距离；其余情况按链着色">LIR/cLIR 着色</option>`:''}</select><button class="text-button lowconf-toggle" id="lowconf-toggle" title="低置信区域显示（AF DB FAQ / PDBe-KB / PyMOL 惯例）：pLDDT<50 常为无结构带状、不应解读；PDBe-KB 查看器默认 <70 低不透明度；PyMOL 惯例隐藏 b<50。仅 Cartoon / Ball & stick 生效">低置信显示：${state.lowConf===1?'淡化 <70':state.lowConf===2?'隐藏 <50':'关'}</button>${ifaceData?`<button class="text-button" id="iface-toggle" title="界面接触残基高亮（PyMOL show sticks, byres … within N of 惯例：界面残基以强调色棍状显示）：高亮后端已计算的 PAE&lt;10 Å 且 Cα&lt;15 Å 高置信接触参与残基，前端不另行猜测距离。仅主模型、Cartoon / Ball & stick 生效">界面残基：${state.iface?'高亮':'关'}</button>`:''}${linesData?`<button class="text-button" id="contactlines-toggle" title="界面接触线（ChimeraX alphafold contacts 惯例：跨链 Cα&lt;8 Å 残基对之间画线，按该对较低方向 PAE 着色，0/5/10/15/20 Å 五档蓝→黄）：距离不过滤 PAE，PAE 着色传达置信；PAE 缺失的对不上色、不画；上限 2048 对。仅主模型、Cartoon / Ball & stick 生效">接触线：${state.contactLines?'显示':'关'}</button>`:''}${lirData?`<span class="lir-display-params" id="lir-display-params" style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#7a8a7f" title="LIR 显示精修（LIVIA display options）：补隙 ≤N 桥接 LIR 段间 ≤N 个非 LIR 残基的断口（连续显示）；最短段 ≥N 剔除长度不足的孤立 LIR 碎片、段内 cLIR 一并剔除。仅影响 3D LIR/cLIR 着色与序列条双色条，分数与 CSV 区间保持原始口径"><label>补隙 ≤<input type="number" id="lir-fill-gaps" min="0" max="50" step="1" value="${clampLirParam(state.lirFillGaps,0,50,10)}" style="width:3.2em"></label><label>最短段 ≥<input type="number" id="lir-min-seg" min="1" max="50" step="1" value="${clampLirParam(state.lirMinSeg,1,50,3)}" style="width:3.2em"></label><button class="text-button" id="lir-apply">应用</button>${cutoffsReady?`<label title="PAE 截断（LIVIA Cutoffs 惯例，默认 12 Å）：小于该值的跨链 PAE 格计入 LIS 族与 LIR">截断 PAE &lt;<input type="number" id="lir-pae-cutoff" min="1" max="30" step="0.5" value="${state.lirCutoffPae}" style="width:3.2em"> Å</label><label title="接触距离（默认 Cα≤8 Å，LIVIA 原文 Cβ≤8 Å）：cLIS/cLIR 仅计入 Cα 距离不大于该值的格">接触 Cα ≤<input type="number" id="lir-contact-cutoff" min="1" max="20" step="0.5" value="${state.lirCutoffContact}" style="width:3.2em"> Å</label><button class="text-button" id="${state.lirCutoffActive?'lir-cutoff-reset':'lir-cutoff-apply'}" title="截断口径复算（LIVIA Cutoffs 惯例）：按内联 PAE 矩阵 + 结构 Cα 在前端以与后端相同公式复算 LIS 族指标与 LIR/cLIR 显示集（有向格置信 1−v/截断、双向均值、接触格限距）；仅影响 3D 着色/序列条/脚本导出与重算读数，存储分数与 CSV 保持 12/8 原始口径；需结构 Cα 与残基一一对齐，失败则保持默认口径">${state.lirCutoffActive?`恢复默认口径`:'按口径重算'}</button>`:''}<button class="text-button" id="lir-cxc" title="导出 ChimeraX 可视化脚本（LIVIA .cxc 惯例）：非 LIR 残基灰 #B0B0B0、LIR 链色浅色调、cLIR 链色深色调，与三维 LIR/cLIR 着色同色；残基号为 1 起结构序号；结构与脚本放同目录或改 open 行；补隙/最短段参数同样生效">.cxc ↧</button><button class="text-button" id="lir-pml" title="导出 PyMOL 可视化脚本（LIVIA .pml 惯例）：set_color 浮点色 + chain/resi 选区，非 LIR 全灰、LIR 浅色、cLIR 深色；残基号为 1 起结构序号；结构与脚本放同目录或改 load 行；补隙/最短段参数同样生效">.pml ↧</button><select id="lir-export-mode" aria-label="脚本导出范围" title="导出范围（LIVIA full/partial 变体）：全结构=脚本指向完整结构文件并显示全部 cartoon；仅 LIR=脚本指向裁剪结构（-lir 文件名）、只显示 LIR 段，需同时下载裁剪结构文件；补隙/最短段参数同样生效"><option value="full" ${state.lirExportMode!=='partial'?'selected':''}>全结构</option><option value="partial" ${state.lirExportMode==='partial'?'selected':''}>仅 LIR</option></select>${state.lirExportMode==='partial'?`<button class="text-button" id="lir-struct" title="下载裁剪结构（LIVIA partial 变体）：仅保留各链精修后 LIR 残基（cLIR 为其子集），无 LIR 的链整链不保留；残基号保持原序号，PDB/CIF 按当前结构格式">裁剪结构 ↧</button>`:''}</span>`:''}</div><div class="viewer-legend">${confidence.length?`<div class="legend-stops"><span><i style="background:#65a5e8"></i>≥90</span><span><i style="background:#66d0d8"></i>70–90</span><span><i style="background:#e7ce68"></i>50–70</span><span><i style="background:#e59263"></i>&lt;50</span><span>pLDDT</span><span title="缺失置信度或无法精确对应残基"><i style="background:#8e9ca6"></i>未匹配</span></div>`:'<span>颜色表示链或序列位置</span>'}<span class="viewer-origin">${safeSourceLink(source)}</span></div></div>`;
   const failure=job.status==='failed'?`<div class="error-banner job-failure" role="alert"><strong>任务失败：</strong><span title="${escapeHTML(job.error||'')}">${escapeHTML(job.error?jobFailureText(job):'引擎未返回错误详情，可重新运行或查看任务日志')}</span></div>`:'';
@@ -720,8 +720,9 @@ function jobsSortHeader(key,label,title){
   const [ariaSort,arrow]=jobsSortState(key);
   return `<th aria-sort="${ariaSort}"><button type="button" class="text-button" data-jobs-sort="${key}" id="jobs-sort-${key}" title="${title}">${label} <span aria-hidden="true">${arrow}</span></button></th>`;
 }
+// Field values light up too, so "name:激酶" shows where each row matched.
 function highlightMatch(text,query){
-  const source=String(text??''),tokens=searchTokens(query);
+  const parsed=jobQuery(query),source=String(text??''),tokens=[...new Set([...parsed.terms,...parsed.words])];
   if(!tokens.length)return escapeHTML(source);
   if(!tokens.some(token=>source.toLowerCase().includes(token)))return escapeHTML(source);
   const pattern=tokens.map(token=>token.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
@@ -750,10 +751,47 @@ const searchTokens=query=>String(query||'').trim().toLowerCase().split(/\s+/).fi
 // Terms that no job contains at all, so an empty result can say which word
 // excluded everything instead of leaving the reader to guess.
 function unmatchedSearchTerms() {
-  const tokens=searchTokens(state.search);
-  return tokens.filter(token=>!state.jobs.some(job=>jobSearchText(job).includes(token)));
+  const query=jobQuery();
+  return [...query.unknown,...query.terms.filter(token=>!state.jobs.some(job=>jobSearchText(job).includes(token)))];
 }
-function filteredJobs() {const tokens=searchTokens(state.search);return state.jobs.filter(j=>(state.filter==='all'||state.filter==='favorite'&&j.favorite||statusFilters.has(state.filter)&&j.status===state.filter)&&(!tokens.length||tokens.every(token=>jobSearchText(j).includes(token))));}
+function filteredJobs() {const query=jobQuery();return state.jobs.filter(j=>(state.filter==='all'||state.filter==='favorite'&&j.favorite||statusFilters.has(state.filter)&&j.status===state.filter)&&jobMatchesQuery(j,query));}
+// A word of the form field:value narrows one field, as GitHub's is:failed and
+// Linear's status:Failed do; every other word stays free text. The keys accept
+// English and Chinese, the colon may be full width, and an unknown field is
+// left as free text so that "12:30" or a URL still searches as typed.
+//   status:failed  is:运行中  is:收藏   engine:af3  name:激酶  id:ab12
+//   created:>2026-01-01  created:<=2026-03-31
+const JOB_QUERY_FIELDS={status:'status',is:'status',状态:'status',engine:'engine',引擎:'engine',name:'name',名称:'name',id:'id',created:'created',创建:'created',favorite:'favorite',收藏:'favorite',fav:'favorite'};
+const FAVORITE_WORDS=['收藏','已收藏','favorite','fav','starred'];
+function jobQuery(text=state.search) {
+  const query={terms:[],words:[],status:null,engines:new Set(),favorite:null,names:new Set(),ids:new Set(),created:null,unknown:[]};
+  for(const token of searchTokens(text)){
+    const match=/^([a-z\u4e00-\u9fff]+)[:：](.+)$/.exec(token),field=match?JOB_QUERY_FIELDS[match[1]]:null,value=match?match[2]:'';
+    if(!field){query.terms.push(token);continue;}
+    if(field==='status'){
+      if(FAVORITE_WORDS.some(word=>word.includes(value)))query.favorite=true;
+      else{const status=Object.keys(statusLabels).find(key=>key.includes(value)||String(statusLabels[key]).includes(value));if(status)query.status=status;else query.unknown.push(token);}
+    }else if(field==='engine'){
+      const engine=[...new Set(state.jobs.map(job=>job.engine))].find(key=>key.toLowerCase().includes(value)||String(engineNames[key]||'').toLowerCase().includes(value));
+      if(engine){query.engines.add(engine);query.words.push(value);}else query.unknown.push(token);
+    }else if(field==='favorite')query.favorite=value!=='false';
+    else if(field==='name')query.names.add(value),query.words.push(value);
+    else if(field==='id')query.ids.add(value),query.words.push(value);
+    else{const range=/^([<>]=?)?(\d{4}-\d{2}-\d{2})$/.exec(value);if(range)query.created={op:range[1]||'>=',day:range[2]};else query.unknown.push(token);}
+  }
+  return query;
+}
+const CREATED_TESTS={'<':(a,b)=>a<b,'<=':(a,b)=>a<=b,'>':(a,b)=>a>b,'>=':(a,b)=>a>=b};
+function jobMatchesQuery(job,query) {
+  if(query.unknown.length||!query.terms.every(token=>jobSearchText(job).includes(token)))return false;
+  if(query.status&&job.status!==query.status)return false;
+  if(query.favorite!==null&&!!job.favorite!==query.favorite)return false;
+  if(query.engines.size&&!query.engines.has(job.engine))return false;
+  if(query.names.size&&![...query.names].some(value=>String(job.name).toLowerCase().includes(value)))return false;
+  if(query.ids.size&&![...query.ids].some(value=>String(job.id).toLowerCase().startsWith(value)))return false;
+  if(query.created&&!CREATED_TESTS[query.created.op](String(job.createdAt||'').slice(0,10),query.created.day))return false;
+  return true;
+}
 /* The first line of a failed task's error, so the list can say why it failed
    without opening it. Without an error the task reports that the engine gave none. */
 function jobFailureLine(job){return (String(job.error||'').split(/\r?\n/).map(line=>line.trim()).find(Boolean)||'引擎未返回错误详情').replace(/\s+/g,' ');}
@@ -771,13 +809,13 @@ const failurePhrases=[
 function failureText(text){const value=String(text||'');for(const [pattern,translate] of failurePhrases){const match=value.match(pattern);if(match)return translate(...match);}return value;}
 /* The searchable text of a job: name, id, engine, the Chinese status label and
    the failure reason, so tasks that failed the same way can be found together. */
-function jobSearchText(job){return `${job.name} ${job.id} ${job.engine} ${engineNames[job.engine]||''} ${statusLabels[job.status]||''} ${job.status==='failed'?`${jobFailureLine(job)} ${jobFailureText(job)}`:''}`.toLowerCase();}
+function jobSearchText(job){return `${job.name} ${job.id} ${job.engine} ${engineNames[job.engine]||''} ${job.status} ${statusLabels[job.status]||''} ${job.status==='failed'?`${jobFailureLine(job)} ${jobFailureText(job)}`:''}`.toLowerCase();}
 const statusFilters=new Set(['running','queued','completed','failed','cancelled']);
 /* Status counts are facet counts: they describe the jobs the search leaves,
    whatever status is selected, so the reader sees which statuses a search has. */
 function jobFilterCounts(){
- const tokens=searchTokens(state.search);
- const scoped=tokens.length?state.jobs.filter(job=>tokens.every(token=>jobSearchText(job).includes(token))):state.jobs;
+ const query=jobQuery();
+ const scoped=state.jobs.filter(job=>jobMatchesQuery(job,query));
  const counts={all:scoped.length,favorite:scoped.filter(job=>job.favorite).length};for(const job of scoped)counts[job.status]=(counts[job.status]||0)+1;return counts;
 }
 function updateJobFilterCounts(){const filter=$('#job-filter');if(!filter)return;const counts=jobFilterCounts();for(const option of filter.options){const base=option.dataset.label||option.textContent.replace(/（\d+）$/,'');option.dataset.label=base;option.textContent=`${base}（${counts[option.value]||0}）`;}}
@@ -844,8 +882,67 @@ function refreshJobsTable() {
   else if(moreFocused)root.querySelector('[data-jobs-more]')?.focus({preventScroll:true});
 }
 function showMoreJobs(){jobsShown+=JOBS_PAGE;refreshJobsTable();}
-function clearJobFilters(){state.search='';state.filter='all';const search=$('#job-search'),filter=$('#job-filter');if(search)search.value='';if(filter)filter.value='all';refreshJobsTable();search?.focus();}
-function renderJobs() {const jobs=sortedJobsForTable(filteredJobs());return `<div class="toolbar"><div class="search-input">${icon('search')}<input id="job-search" type="search" autocomplete="off" placeholder="搜索任务名称、ID、引擎、状态或失败原因" title="多个关键词用空格分隔；按 / 聚焦，按 Esc 清空" value="${escapeHTML(state.search)}" aria-label="搜索任务"></div><select id="job-filter" aria-label="筛选任务状态">${(()=>{const counts=jobFilterCounts();return [['all','全部状态'],['favorite','已收藏'],['running','运行中'],['queued','排队中'],['completed','已完成'],['failed','失败'],['cancelled','已取消']].map(([k,v])=>`<option value="${k}" data-label="${v}" ${state.filter===k?'selected':''}>${v}（${counts[k]||0}）</option>`).join('');})()}</select></div><div id="jobs-table-container">${renderJobsTable(jobs,'全部实验')}</div><p id="jobs-result-status" class="sr-only" role="status"></p><div class="section-note" style="margin-top:16px">点击任务可查看结构、参数和日志。失败或取消的任务可以重新提交，已完成的结果可独立下载；点击星标可收藏常用任务，在“已收藏”中集中查看；勾选任务可批量删除。方向键在任务间移动，回车打开任务，空格勾选。任务较多时列表先显示前 50 个，点“显示更多”继续展开。运行中或排队中的任务可点行尾的停止按钮取消。</div>`;}
+// Saved views: a name for a search, filter and sort that is used again, as
+// Linear's views and Gmail's saved searches do. A view stores the list part of
+// the address, so applying it is the same as opening a shared address.
+const JOB_VIEWS_KEY='foldspace.jobViews',JOB_VIEWS_LIMIT=20;
+function readJobViews() {try{const value=JSON.parse(localStorage.getItem(JOB_VIEWS_KEY)||'[]');return Array.isArray(value)?value.filter(item=>item&&typeof item.name==='string'&&typeof item.query==='string').slice(0,JOB_VIEWS_LIMIT):[];}catch{return [];}}
+function writeJobViews(views) {try{localStorage.setItem(JOB_VIEWS_KEY,JSON.stringify(views));return true;}catch{return false;}}
+function jobViewQuery() {return jobsListHash().slice('jobs?'.length);}
+function jobViewsHtml() {
+  const views=readJobViews(),current=jobViewQuery();
+  return views.map((view,index)=>{const active=view.query===current,label=escapeHTML(view.name);return `<span class="view-chip${active?' is-active':''}"><button type="button" class="view-chip-apply" data-job-view="${index}" aria-pressed="${active}" title="打开这个视图">${label}</button><button type="button" class="view-chip-remove" data-job-view-remove="${index}" aria-label="删除视图 ${label}" title="删除视图">×</button></span>`;}).join('')+
+    `<button type="button" class="text-button" id="save-job-view"${views.length>=JOB_VIEWS_LIMIT?' disabled title="最多保存 20 个视图"':!current?' disabled title="先搜索、筛选或排序，再保存为视图"':''}>保存当前视图</button>`;
+}
+function renderJobViews() {const host=document.querySelector('.job-views');if(host)host.innerHTML=jobViewsHtml();}
+function saveJobView(button) {
+  if(!button||button.disabled)return;
+  const group=document.createElement('span');group.className='job-view-save';group.setAttribute('role','group');group.setAttribute('aria-label','保存视图');
+  group.innerHTML=`<input type="text" class="job-view-name" aria-label="视图名称" maxlength="40" placeholder="视图名称，例如：失败的预测"><button type="button" class="text-button" data-view-save>保存</button><button type="button" class="text-button" data-view-keep>取消</button>`;
+  button.hidden=true;button.after(group);group.querySelector('input').focus();
+}
+function finishJobView(save) {
+  const group=document.querySelector('.job-view-save');if(!group)return;
+  const input=group.querySelector('input'),name=input.value.trim(),button=document.querySelector('#save-job-view');
+  const again=()=>{group.remove();if(button)button.hidden=false;};
+  if(!save){again();button?.focus();return;}
+  if(!name){input.setAttribute('aria-invalid','true');input.placeholder='请输入视图名称';input.focus();return;}
+  const views=readJobViews();
+  if(views.length>=JOB_VIEWS_LIMIT){toast('最多保存 20 个视图，请先删除不用的视图。',true);input.focus();return;}
+  if(!writeJobViews([...views,{name,query:jobViewQuery()}])){toast('视图未能保存，请重试。',true);input.focus();return;}
+  renderJobViews();toast(`已保存视图「${name}」`);
+  document.querySelectorAll('.job-views [data-job-view]')[views.length]?.focus({preventScroll:true});
+}
+function applyJobView(index) {
+  const view=readJobViews()[index];if(!view)return;
+  const next='jobs?'+view.query;if('#'+next!==location.hash)location.hash=next;
+}
+function removeJobView(index) {
+  const views=readJobViews();if(!views[index])return;
+  if(!writeJobViews(views.filter((_,i)=>i!==index))){toast('视图未能删除，请重试。',true);return;}
+  renderJobViews();
+  const chips=[...document.querySelectorAll('.job-views [data-job-view]')];
+  (chips[Math.min(index,chips.length-1)]||document.querySelector('#save-job-view'))?.focus({preventScroll:true});
+}
+let jobViewsBound=false;
+function bindJobViews() {
+  if(jobViewsBound)return;jobViewsBound=true;
+  document.addEventListener('keydown',event=>{
+    if(!event.target.closest?.('.job-view-save'))return;
+    if(event.key==='Enter'&&!event.isComposing){event.preventDefault();finishJobView(true);}
+    else if(event.key==='Escape'){event.preventDefault();finishJobView(false);}
+  });
+  // The row is redrawn with the list state, so its buttons are handled by delegation.
+  document.addEventListener('click',event=>{
+    const saveButton=event.target.closest('#save-job-view');if(saveButton){saveJobView(saveButton);return;}
+    const remove=event.target.closest('[data-job-view-remove]');if(remove){removeJobView(Number(remove.dataset.jobViewRemove));return;}
+    const chip=event.target.closest('[data-job-view]');if(chip){applyJobView(Number(chip.dataset.jobView));return;}
+    if(event.target.closest('[data-view-save]'))finishJobView(true);
+    else if(event.target.closest('[data-view-keep]'))finishJobView(false);
+  });
+}
+function clearJobFilters(){state.search='';state.filter='all';const search=$('#job-search'),filter=$('#job-filter');if(search)search.value='';if(filter)filter.value='all';refreshJobsTable();syncJobsListHash(false);refreshJobViews();search?.focus();}
+function renderJobs() {const jobs=sortedJobsForTable(filteredJobs());return `<div class="toolbar"><div class="search-input">${icon('search')}<input id="job-search" type="search" autocomplete="off" placeholder="搜索任务名称、ID、引擎、状态或失败原因" title="多个关键词用空格分隔；status:failed、engine:alphafold3、created:>2026-01-01 可限定字段；按 / 聚焦，按 Esc 清空" value="${escapeHTML(state.search)}" aria-label="搜索任务"></div><select id="job-filter" aria-label="筛选任务状态">${(()=>{const counts=jobFilterCounts();return [['all','全部状态'],['favorite','已收藏'],['running','运行中'],['queued','排队中'],['completed','已完成'],['failed','失败'],['cancelled','已取消']].map(([k,v])=>`<option value="${k}" data-label="${v}" ${state.filter===k?'selected':''}>${v}（${counts[k]||0}）</option>`).join('');})()}</select></div><div class="job-views" role="group" aria-label="已保存的视图">${jobViewsHtml()}</div><div id="jobs-table-container">${renderJobsTable(jobs,'全部实验')}</div><p id="jobs-result-status" class="sr-only" role="status"></p><div class="section-note" style="margin-top:16px">点击任务可查看结构、参数和日志。失败或取消的任务可以重新提交，已完成的结果可独立下载；点击星标可收藏常用任务，在“已收藏”中集中查看；勾选任务可批量删除。方向键在任务间移动，回车打开任务，空格勾选。任务较多时列表先显示前 50 个，点“显示更多”继续展开。运行中或排队中的任务可点行尾的停止按钮取消。</div>`;}
 function renderChainReuseArchitecture(){
   const blocks=[['32','48','168','68','固定靶标 T','精确链缓存 · 搜索一次','shared'],['32','150','168','68','候选 B₁ … Bₙ','缺失的链分别准备',''],['294','30','234','48','T + B₁','独立完整输入',''],['294','106','234','48','T + B₂','独立完整输入',''],['294','182','234','48','T + Bₙ','独立完整输入',''],['646','76','246','108','常驻 GPU 执行池','每个组合独立特征化与推理','execution']];
   return `<section class="panel chain-architecture"><div class="panel-heading"><h3>${icon('layers')}固定靶标的输入复用</h3><span class="subtle">AF3 自动准备 · 机制示意</span></div><div class="chain-architecture-canvas"><svg viewBox="0 0 930 264" role="img" aria-label="固定靶标链搜索一次，与不同候选组装完整输入后分别提交常驻GPU执行池。"><defs><marker id="chain-flow-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor"/></marker></defs><g class="chain-diagram-path"><path d="M200 82H242V54H294M242 82V130H294M242 130V206H294"/><path d="M200 184H265V64H294M265 140H294M265 184V216H294"/><path d="M528 54H584V105H646M528 130H646M528 206H584V155H646"/></g>${blocks.map(([x,y,w,h,title,note,kind])=>`<g class="chain-diagram-block ${kind}" transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="12"/><text x="16" y="${kind==='execution'?38:25}" class="chain-diagram-title">${title}</text><text x="16" y="${kind==='execution'?64:43}" class="chain-diagram-note">${note}</text>${kind==='execution'?'<text x="16" y="85" class="chain-diagram-note">本地 / 阿里云兼容节点领取批次</text>':''}</g>`).join('')}</svg></div><div class="chain-architecture-foot"><p><strong>N+1 个唯一链搜索身份 → N 个完整组合预测。</strong> 原始 MSA 与模板按版本复用，完整复合物重新完成配对。共享链等待时释放准备槽位，独立候选继续流动；批次详情展示 MSA 深度、覆盖率和首次准备程序耗时。</p><a href="https://github.com/google-deepmind/alphafold3/blob/v3.0.4/docs/performance.md" target="_blank" rel="noreferrer">AF3 官方依据 ↗</a></div></section>`;
@@ -1766,6 +1863,40 @@ function downloadInterfaceCsv(job) {
   downloadBlob(new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),`${(job?.name||'protein').replace(/[^\w.-]+/g,'-')}-interface-metrics.csv`);
 }
 function focusPageHeading() { window.scrollTo({top:0,behavior:'instant'});$('#page-title')?.focus({preventScroll:true}); }
+// The task list keeps its search, status filter and sort in the URL
+// (#jobs?q=..&status=..&sort=..), as GitHub and Linear keep list filters in
+// the address, so a filtered list can be bookmarked, shared and stepped back
+// through with the browser's back button.
+function jobsListHash() {
+  const params=new URLSearchParams();
+  if(state.search.trim())params.set('q',state.search.trim());
+  if(state.filter!=='all')params.set('status',state.filter);
+  if(state.jobsSort&&state.jobsSort!=='recent')params.set('sort',state.jobsSort);
+  const query=params.toString();return 'jobs'+(query?'?'+query:'');
+}
+// Typing replaces the current entry; picking a filter or a sort adds one.
+// The list has already been redrawn for a change made here, so its own
+// address change is not drawn a second time (that would drop the focus).
+let ownJobsListHash='';
+function syncJobsListHash(addEntry) {
+  if(state.view!=='jobs')return;const next='#'+jobsListHash();
+  if(next===location.hash)return;
+  if(addEntry){ownJobsListHash=next;location.hash=next;}else history.replaceState(null,'',next);
+}
+// The saved-view row follows the list state, unless the reader is working in it.
+function refreshJobViews() {
+  if(document.querySelector('.job-view-save'))return;
+  const active=document.activeElement;if(active&&active.closest?.('.job-views'))return;
+  renderJobViews();
+}
+function readJobsListHash(hash=location.hash) {
+  const match=/^#jobs\?(.*)$/.exec(hash||'');if(!match)return false;
+  const params=new URLSearchParams(match[1]),status=params.get('status')||'all',sort=params.get('sort')||'recent';
+  state.search=(params.get('q')||'').slice(0,200);
+  state.filter=status==='all'||status==='favorite'||statusFilters.has(status)?status:'all';
+  state.jobsSort=JOBS_SORTS.includes(sort)?sort:'recent';
+  return true;
+}
 function jobIdFromHash(hash=location.hash){const match=/^#job\/([^/]+)$/.exec(hash||'');return match?decodeURIComponent(match[1]):null;}
 async function selectJob(id) {
   const request=++state.selectionRequest;
@@ -1780,6 +1911,9 @@ async function selectJob(id) {
 }
 function navigate(view) {
   if(!views[view])return;
+  // The sidebar keeps the list's current filters, unlike the back button, so its own
+  // address change is skipped the same way.
+  if(view==='jobs'&&location.hash!=='#jobs')ownJobsListHash='#jobs';
   state.selectionRequest++;state.view=view;location.hash=view;renderMain();focusPageHeading();
   if(view==='campaigns'||view==='databases')refreshCampaignData().catch(e=>toast(e.message,true));
 }
@@ -1795,6 +1929,24 @@ window.openCampaignFromCluster=async function(campaignId,stage=''){
   if(campaignId){batchState.selectedId=campaignId;localStorage.setItem('foldspace.campaign',campaignId);}
   batchState.stage=stage;batchState.offset=0;navigate('campaigns');
 };
+// Stepping through the tasks in the order the list last showed them, as
+// Linear's J and K move between issues: no trip back to the list to review
+// one result after another. A task outside the current list has no neighbours.
+function taskNeighbours() {
+  const order=sortedJobsForTable(filteredJobs()).map(item=>item.id),index=state.job?order.indexOf(state.job.id):-1;
+  return {order,index,previous:index>0?order[index-1]:null,next:index>=0&&index<order.length-1?order[index+1]:null};
+}
+function taskStepper(job) {
+  const {order,index,previous,next}=taskNeighbours();
+  const name=id=>{const item=state.jobs.find(entry=>entry.id===id);return item?item.name:'';};
+  if(!job||order.length<2||index<0)return '';
+  return `<div class="task-stepper" role="group" aria-label="在任务间切换"><button type="button" class="text-button" data-step-task="-1"${previous?'':' disabled'}${previous?` title="上一个任务（快捷键 k）：${escapeHTML(name(previous))}"`:''}>← 上一个</button><span class="task-step-position">${index+1} / ${order.length}</span><button type="button" class="text-button" data-step-task="1"${next?'':' disabled'}${next?` title="下一个任务（快捷键 j）：${escapeHTML(name(next))}"`:''}>下一个 →</button></div>`;
+}
+function stepTask(direction) {
+  const {previous,next}=taskNeighbours(),target=direction<0?previous:next;
+  if(target)selectJob(target);
+  return target;
+}
 async function refreshEnvironment() {try{state.system=await api('/api/system');state.engines=state.system.engines||[];if(state.view==='environment')renderMain();}catch(e){toast(e.message,true);}}
 // One request per click: cancel and retry actions disable themselves while
 // in flight (the same busy-state guard campaign actions use) so a double
@@ -2051,6 +2203,7 @@ function bindViewEvents() {
   $('#sequence-download')?.addEventListener('click',()=>{const job=state.job;if(!job)return;downloadBlob(new Blob([sequenceFastaText(job)+'\n'],{type:'text/plain;charset=utf-8'}),`${job.id||'foldspace'}.fasta`);toast('已下载 FASTA 文件');});
   $('#sequence-copy')?.addEventListener('click',async()=>{const button=$('#sequence-copy'),status=$('#sequence-copy-status');const ok=await copyTextToClipboard(sequenceFastaText());if(!ok){toast('复制失败，请手动选择序列',true);return;}button.textContent='已复制';if(status)status.textContent='序列已复制为 FASTA';toast('已复制 FASTA 序列');setTimeout(()=>{button.textContent='复制 FASTA';if(status)status.textContent='';},1600);});
   $('#export-job')?.addEventListener('click',()=>downloadJSON(state.job,`${state.job.id}.json`));
+  document.querySelectorAll('[data-step-task]').forEach(el=>listenOnce(el,'click',()=>stepTask(Number(el.dataset.stepTask))));
   $('#copy-job-link')?.addEventListener('click',async()=>{const job=state.job,button=$('#copy-job-link');if(!job)return;const link=`${location.origin}${location.pathname}#job/${encodeURIComponent(job.id)}`;const ok=await copyTextToClipboard(link);if(!ok){toast('复制失败，请手动复制地址栏链接',true);return;}button.textContent='已复制';toast('已复制任务链接');setTimeout(()=>{if(button.isConnected)button.textContent='复制链接';},1600);});
   $('#export-interface-csv')?.addEventListener('click',()=>{if(state.job?.result)downloadInterfaceCsv(state.job);});
   window.SampleAgreement?.bind();
@@ -2079,11 +2232,12 @@ function bindViewEvents() {
   });
   $('#export-jobs')?.addEventListener('click',()=>downloadJSON(filteredJobs(),'foldspace-filtered-jobs.json'));
   $('#export-jobs-csv')?.addEventListener('click',()=>downloadCSV(jobsCsv(filteredJobs()),'foldspace-filtered-jobs.csv'));
-  $('#job-search')?.addEventListener('input',e=>{state.search=e.target.value;refreshJobsTable();});
-  $('#job-search')?.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.value){e.preventDefault();e.target.value='';state.search='';refreshJobsTable();}});
+  $('#job-search')?.addEventListener('input',e=>{state.search=e.target.value;refreshJobsTable();syncJobsListHash(false);refreshJobViews();});
+  $('#job-search')?.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.value){e.preventDefault();e.target.value='';state.search='';refreshJobsTable();syncJobsListHash(false);refreshJobViews();}});
   $('[data-clear-job-filters]')?.addEventListener('click',clearJobFilters);
   $('[data-empty-new-job]')?.addEventListener('click',openJobDialog);
-  $('#job-filter')?.addEventListener('change',e=>{state.filter=e.target.value;refreshJobsTable();});
+  $('#job-filter')?.addEventListener('change',e=>{state.filter=e.target.value;refreshJobsTable();syncJobsListHash(true);refreshJobViews();});
+  bindJobViews();
   document.querySelectorAll('[data-style]').forEach(el=>el.addEventListener('click',()=>{state.style=el.dataset.style;if(state.style==='surface'&&state.lowConf)toast('Surface 模式不参与低置信区域显示');document.querySelectorAll('[data-style]').forEach(b=>{b.classList.toggle('active',b===el);b.setAttribute('aria-pressed',String(b===el));});applyViewerStyle();}));
   $('#color-mode')?.addEventListener('change',e=>{state.color=e.target.value;applyViewerStyle();});
   $('#lir-apply')?.addEventListener('click',()=>{
@@ -2160,7 +2314,7 @@ function bindViewEvents() {
   // document-level delegation listeners must register once or every render
   // stacks another copy and a single click fires N times.
   if(!bindViewEvents.bound){bindViewEvents.bound=true;
-  document.addEventListener('click',e=>{const sort=e.target.closest('[data-jobs-sort]');if(!sort)return;const key=sort.dataset.jobsSort,cur=state.jobsSort||'recent';if(key==='confidence'||key==='status'){state.jobsSort=cur===key?'recent':key;}else{const first=key==='name'?key+'-asc':key+'-desc',second=key==='name'?key+'-desc':key+'-asc';if(cur===first)state.jobsSort=second;else if(cur===second)state.jobsSort='recent';else state.jobsSort=first;}saveJobsSort(state.jobsSort);refreshJobsTable();const statusEl=$('#jobs-result-status');if(statusEl){const next=state.jobsSort||'recent',label=key==='confidence'?'置信度':key==='status'?'状态':key==='name'?'任务名称':'创建时间';statusEl.textContent=next==='recent'?'已恢复任务默认顺序':key==='status'?'已按状态排序：运行中、排队中、失败、已取消、已完成':`已按${label}${next.endsWith('-asc')?'升序':'降序'}排序`;}});
+  document.addEventListener('click',e=>{const sort=e.target.closest('[data-jobs-sort]');if(!sort)return;const key=sort.dataset.jobsSort,cur=state.jobsSort||'recent';if(key==='confidence'||key==='status'){state.jobsSort=cur===key?'recent':key;}else{const first=key==='name'?key+'-asc':key+'-desc',second=key==='name'?key+'-desc':key+'-asc';if(cur===first)state.jobsSort=second;else if(cur===second)state.jobsSort='recent';else state.jobsSort=first;}saveJobsSort(state.jobsSort);refreshJobsTable();syncJobsListHash(true);refreshJobViews();const statusEl=$('#jobs-result-status');if(statusEl){const next=state.jobsSort||'recent',label=key==='confidence'?'置信度':key==='status'?'状态':key==='name'?'任务名称':'创建时间';statusEl.textContent=next==='recent'?'已恢复任务默认顺序':key==='status'?'已按状态排序：运行中、排队中、失败、已取消、已完成':`已按${label}${next.endsWith('-asc')?'升序':'降序'}排序`;}});
   document.addEventListener('click',e=>{const focus=e.target.closest('.iface-focus-btn');if(focus)focusInterfacePair(focus.dataset.a,focus.dataset.b,focus);});}
   $('#rotate-view')?.addEventListener('click',()=>{state.spinning=!state.spinning;state.viewer?.spin(state.spinning?'y':false,.3);$('#rotate-view').classList.toggle('active',state.spinning);$('#rotate-view').setAttribute('aria-pressed',String(state.spinning));});
   $('#reset-view')?.addEventListener('click',()=>{state.viewer?.zoomTo();state.viewer?.render();});
@@ -2586,7 +2740,7 @@ async function pollWorkspace() {
   }catch(error){setServiceState(error.message);}finally{state.polling=false;reconnect.disabled=false;}
 }
 async function initialize() {
-  hydrateIcons();state.view=views[location.hash.slice(1)]?location.hash.slice(1):'studio';renderMain();
+  hydrateIcons();state.view=views[location.hash.slice(1)]?location.hash.slice(1):/^#jobs\?/.test(location.hash||'')&&readJobsListHash()?'jobs':'studio';renderMain();
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.view)));document.querySelector('.skip-link')?.addEventListener('click',e=>{e.preventDefault();$('#content')?.focus();});
   $('#new-job-button').addEventListener('click',()=>{if(['campaigns','cluster'].includes(state.view)){navigate('campaigns');$('#campaign-name')?.focus();}else openJobDialog();});
   $('#job-form').addEventListener('input',event=>{if(event.target?.getAttribute?.('aria-invalid')==='true')clearJobFormError();});$('#job-form').addEventListener('submit',submitJob);$('#load-example-button').addEventListener('click',loadExample);$('#sequence-input').addEventListener('input',updateResidueCount);$('#input-mode').addEventListener('change',()=>{updateResidueCount();renderSubmissionRoute();});
@@ -2612,13 +2766,29 @@ async function initialize() {
     }
     if(event.key==='g'&&!event.shiftKey){goPending=true;goTimer=setTimeout(resetGo,1500);return;}
     if(event.key==='/'&&!event.shiftKey){event.preventDefault();const localSearch=document.getElementById(state.view==='cluster'?'cluster-search':state.view==='sources'?'source-search':state.view==='campaigns'?'campaign-overview-search':'');if(localSearch){localSearch.focus();localSearch.select();return;}if(state.view!=='jobs')navigate('jobs');const input=$('#job-search');if(input){input.focus();if(input.value)input.select();}return;}
+    // J and K step to the next and previous task on a task page, as in Linear.
+    const step=event.key.length===1?event.key.toLowerCase():'';
+    if((step==='j'||step==='k')&&state.view==='studio'&&state.job){event.preventDefault();stepTask(step==='j'?1:-1);return;}
     if(event.key==='n'&&!event.shiftKey){event.preventDefault();$('#new-job-button')?.click();return;}
     if(event.key==='?'){event.preventDefault();$('#help-dialog').showModal();}
   });
   $('#import-form').addEventListener('submit',importStructure);// Same rule as the job dialog: an import in flight keeps its dialog open.
   document.querySelectorAll('[data-close-import]').forEach(el=>el.addEventListener('click',()=>$('#import-dialog').close()));$('#import-button').addEventListener('click',()=>$('#structure-file').click());$('#structure-file').addEventListener('change',e=>prepareImport(e.target.files[0]));
   bindStructureDrop();
-  window.addEventListener('hashchange',()=>{const jobHash=jobIdFromHash();if(jobHash){if(state.selectedId!==jobHash||state.view!=='studio')selectJob(jobHash);return;}const view=location.hash.slice(1);if(views[view]&&state.view!==view){state.selectionRequest++;state.view=view;renderMain();focusPageHeading();if(view==='campaigns'||view==='databases')refreshCampaignData().catch(e=>toast(e.message,true));}});
+  window.addEventListener('hashchange',()=>{const jobHash=jobIdFromHash();
+    const list=/^#jobs(\?.*)?$/.exec(location.hash||'');
+    if(list){
+      // The event reports the address as it is now, so typing just before it
+      // arrives must not turn our own change into a foreign one.
+      const own=ownJobsListHash&&(location.hash===ownJobsListHash||ownJobsListHash==='#jobs'||location.hash.startsWith(ownJobsListHash+'&'));
+      if(own){ownJobsListHash="";return;}
+      // An address without a query shows the whole list; one with a query restores it.
+      let changed=list[1]!==undefined&&readJobsListHash();
+      if(list[1]===undefined){changed=!!state.search||state.filter!=='all';state.search='';state.filter='all';}
+      const entering=state.view!=='jobs';if(entering){state.selectionRequest++;state.view='jobs';}
+      if(entering||changed){renderMain();focusPageHeading();}
+      return;
+    }if(jobHash){if(state.selectedId!==jobHash||state.view!=='studio')selectJob(jobHash);return;}const view=location.hash.slice(1);if(views[view]&&state.view!==view){state.selectionRequest++;state.view=view;renderMain();focusPageHeading();if(view==='campaigns'||view==='databases')refreshCampaignData().catch(e=>toast(e.message,true));}});
   try {
     const [,system]=await Promise.all([api('/api/health'),api('/api/system')]);state.system=system;state.engines=system.engines||[];window.configurePublicDemo?.(system.publicDemo);setServiceState();
     fetch(appUrl('/sources.json')).then(r=>r.ok?r.json():null).then(data=>{const list=Array.isArray(data)?data:data?.sources;state.sources=Array.isArray(list)?list:[];if(state.view==='sources')renderMain();}).catch(()=>{});
