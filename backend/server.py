@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import binascii
 import copy
+import hashlib
 import importlib
 import json
 import logging
@@ -745,7 +746,15 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _json(self, status, payload):
         body = json.dumps(public_urls(payload, self.app.base_path), ensure_ascii=False, allow_nan=False).encode("utf-8")
-        self._headers(status, "application/json; charset=utf-8", len(body))
+        extra = {}
+        if status == 200 and self.command == "GET":
+            # Conditional requests (RFC 9110 section 13: ETag + If-None-Match, as the
+            # GitHub API offers for polled resources): an unchanged reply costs headers only.
+            extra["ETag"] = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+            if self.headers.get("If-None-Match") == extra["ETag"]:
+                self._headers(304, "application/json; charset=utf-8", 0, **extra)
+                return
+        self._headers(status, "application/json; charset=utf-8", len(body), **extra)
         if self.command != "HEAD":
             self.wfile.write(body)
 

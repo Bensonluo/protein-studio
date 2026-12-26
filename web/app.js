@@ -47,9 +47,17 @@ function appUrl(path) {
   return appBasePath && (path.startsWith('/api/') || path.startsWith('/worker/') || path === '/sources.json') ? appBasePath + path : path;
 }
 
+const ETAG_CACHE_LIMIT=30,etagCache=new Map();
 async function api(path, options={}) {
-  const response = await fetch(appUrl(path), {...options, headers:{'Content-Type':'application/json',...options.headers}});
+  // The server stamps each unchanged reply with the same ETag and answers a repeat
+  // request with an empty 304 (the GitHub API's conditional requests), so the task
+  // poll costs headers instead of the whole list while nothing moves.
+  const url=appUrl(path),cacheable=!options.method&&!options.body&&options.cache!=='no-store',known=cacheable&&etagCache.get(url);
+  const response = await fetch(url, {...options, headers:{'Content-Type':'application/json',...(known?{'If-None-Match':known.etag}:{}),...options.headers}});
+  if(response.status===304&&known)return structuredClone(known.data);
   const data = await response.json().catch(() => ({}));
+  const etag=cacheable&&response.ok&&response.headers.get('ETag');
+  if(etag){etagCache.delete(url);etagCache.set(url,{etag,data});if(etagCache.size>ETAG_CACHE_LIMIT)etagCache.delete(etagCache.keys().next().value);}
   if (!response.ok) throw Object.assign(new Error(typeof data.error === 'string' ? data.error : data.message || `请求失败 (${response.status})`),{status:response.status});
   return data;
 }
