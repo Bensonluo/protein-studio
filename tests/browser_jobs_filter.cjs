@@ -52,11 +52,11 @@ try{
  await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===2);
  const rowCount=()=>page.evaluate(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length);
  const statusText=()=>page.evaluate(()=>document.querySelector('#jobs-result-status')?.textContent||'');
- // 1. The live status region exists and starts silent; no recovery button while rows show.
+ // 1. The live status region exists and reports the count from the moment the list opens; no recovery button while rows show.
  assert.equal(await page.locator('#jobs-result-status').getAttribute('role'),'status');
- assert.equal(await statusText(),'');
+ assert.equal(await statusText(),'任务列表：2 个任务');
  assert.equal(await page.locator('[data-clear-job-filters]').count(),0);
- checks.push('jobs view exposes an empty polite status region and no clear action while results exist');
+ checks.push('jobs view exposes a polite status region with the task count and no clear action while results exist');
  // 1b. Filter options show how many jobs fall in each status.
  const labels=await page.evaluate(()=>Object.fromEntries([...document.querySelectorAll('#job-filter option')].map(o=>[o.value,o.textContent])));
  assert.deepEqual(labels,{all:'全部状态（2）',favorite:'已收藏（0）',running:'运行中（0）',queued:'排队中（0）',completed:'已完成（1）',failed:'失败（1）',cancelled:'已取消（0）'});

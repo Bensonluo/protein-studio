@@ -10,7 +10,7 @@ const base={status:'failed',result:null,updatedAt:1};
 const jobs=[
  Object.assign({id:'pf-1',name:'Alpha 夹具',engine:'reference',status:'completed',updatedAt:4,chains:[{id:'A',sequence:'ACD'}],seeds:[1],numSamples:1,numRecycles:3,priority:'normal',preset:'monomer',result:{structureUrl:'/api/jobs/pf-1/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues}}),
  Object.assign({id:'pf-2',name:'Alpha 夹具 副本',engine:'reference',status:'completed',updatedAt:3,chains:[{id:'A',sequence:'ACD'}],seeds:[1],numSamples:1,numRecycles:3,priority:'normal',preset:'monomer',result:{structureUrl:'/api/jobs/pf-1/structure',structureFormat:'pdb',provenance:{mode:'reference'},residues}}),
- Object.assign({},base,{id:'pf-3',name:'二聚体 复制前',engine:'alphafold3',updatedAt:2,chains:[{id:'A',sequence:'MKV'},{id:'B',sequence:'WY'}],seeds:[7,8],numSamples:4,numRecycles:12,priority:'high',preset:'multimer'}),
+ Object.assign({},base,{id:'pf-3',error:'Prediction executable exited with status 1. See run.log.',name:'二聚体 复制前',engine:'alphafold3',updatedAt:2,chains:[{id:'A',sequence:'MKV'},{id:'B',sequence:'WY'}],seeds:[7,8],numSamples:4,numRecycles:12,priority:'high',preset:'multimer'}),
  Object.assign({},base,{id:'pf-4',name:'导入 夹具',engine:'import',updatedAt:1,chains:[{id:'A',sequence:'MKV'}],seeds:[1],numSamples:1,numRecycles:1})
 ];
 const files={'pf-1/structure':read('1CRN.pdb')};
@@ -34,7 +34,15 @@ try{
   const key=url.pathname.replace('/api/jobs/','');if(files[key]!==undefined)return route.fulfill({contentType:'text/plain',body:files[key]});
   const body=payload(url);return route.fulfill({status:body?.__status||200,contentType:'application/json',body:JSON.stringify(body)});});
  await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});
- await page.waitForSelector('#job-name',{state:'attached'});await page.waitForSelector('#new-job-button');await page.evaluate(()=>navigate('jobs'));await page.waitForSelector('#jobs-table-container tbody tr[data-job-id="pf-1"]');await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===4);
+ await page.waitForSelector('#job-name',{state:'attached'});await page.waitForFunction(()=>state.jobs.length===4&&state.job);
+ await page.waitForSelector('#new-job-button');await page.evaluate(()=>navigate('jobs'));await page.waitForSelector('#jobs-table-container tbody tr[data-job-id="pf-1"]');await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===4);
+ // 1a. The list works the moment it opens: a tick right after navigating ticks,
+  // without waiting for the background poll that used to be the first to wire the rows.
+ await page.locator('[data-select-job="pf-2"]').check();
+ assert.equal(await page.evaluate(()=>state.view),'jobs');
+ assert.equal(await page.isChecked('[data-select-job="pf-2"]'),true);
+ await page.locator('[data-select-job="pf-2"]').uncheck();
+ assert.equal(await page.evaluate(()=>state.view),'jobs');
  const focused=()=>page.evaluate(()=>document.activeElement?.dataset?.jobId||document.activeElement?.id||document.activeElement?.tagName);
  const tabindexes=()=>page.evaluate(()=>[...document.querySelectorAll('#jobs-table-container tr[data-job-id]')].map(row=>row.getAttribute('tabindex')));
  // 1. Exactly one row sits in the tab order; rows are named for assistive technology.
@@ -42,6 +50,7 @@ try{
  assert.match(await page.getAttribute('#jobs-table-container tr[data-job-id="pf-1"]','aria-label'),/^Alpha 夹具，已完成，回车打开，空格勾选$/);
  assert.equal(await page.locator('#jobs-table-container tbody [data-select-job][tabindex], #jobs-table-container tbody .row-action[tabindex]').count(),0);
  assert.match(await page.textContent('.section-note'),/方向键在任务间移动，回车打开任务，空格勾选/);
+ checks.push('ticking a task right after the list opens ticks it and stays on the list');
  checks.push('the task list keeps one row in the tab order, names each row with its task and status, and states the keys');
  // 2. Arrow keys move by row and carry the tab stop along.
  await page.locator('#jobs-table-container tr[data-job-id="pf-1"]').focus();
@@ -71,6 +80,62 @@ try{
  await page.locator('[data-jobs-sort="name"]').focus();await page.keyboard.press('Enter');
  await page.waitForFunction(()=>document.activeElement?.dataset?.jobsSort==='name');
  checks.push('the sort buttons keep their own focus after sorting');
+ // 5b. After the list has been redrawn, a row action opens exactly one editor or question.
+ await page.locator('[data-rename-row="pf-2"]').click();
+ assert.equal(await page.locator('.job-rename').count(),1);
+ await page.locator('.job-rename-input').press('Escape');
+ assert.equal(await page.locator('.job-rename').count(),0);
+ await page.locator('[data-delete-row="pf-2"]').click();
+ assert.equal(await page.locator('.job-delete-confirm').count(),1);
+ await page.locator('[data-delete-keep]').click();
+ assert.equal(await page.locator('.job-delete-confirm').count(),0);
+ // Opening a task takes a round trip, so the view is checked after it could have happened.
+ await page.waitForTimeout(700);
+ assert.equal(await page.evaluate(()=>state.view),'jobs');
+ await page.locator('[data-rename-row="pf-2"]').click();await page.locator('.job-rename [data-rename-keep]').click();
+ await page.waitForTimeout(700);
+ assert.equal(await page.evaluate(()=>state.view),'jobs');
+ checks.push('after the list has been sorted and redrawn, rename opens one editor and delete one question, and keeping the task closed leaves the list');
+ // 6. A failed task says why in the list, and its reason can be searched.
+ await page.waitForSelector('#jobs-table-container tr[data-job-id="pf-3"]');
+ const note=id=>page.locator(`#jobs-table-container tr[data-job-id="${id}"] .job-failure-note`);
+ assert.equal(await page.locator('#jobs-table-container .job-failure-note').count(),2);
+ assert.equal(await note('pf-3').getAttribute('title'),'Prediction executable exited with status 1. See run.log.');
+ assert.equal(await note('pf-4').textContent(),'失败原因：引擎未返回错误详情');
+ await page.fill('#job-search','run.log');
+ await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===1);
+ assert.equal(await focused().then(()=>page.evaluate(()=>document.querySelector('#jobs-table-container tbody tr[data-job-id]')?.dataset.jobId)),'pf-3');
+ await page.fill('#job-search','');
+ await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===4);
+ checks.push('a failed task shows the first line of its error under its name, or says the engine gave none, and the reason is searchable by its stored text');
+ // 7. A long reason is cut to one line in the list and kept in full on hover.
+ jobs.push(Object.assign({},base,{id:'pf-6',name:'长错误',updatedAt:0,error:' '.repeat(3)+'E '+'x'.repeat(140)}));
+ await page.evaluate(()=>refreshJobsTable());
+ assert.equal(await note('pf-6').textContent(),'失败原因：E '+'x'.repeat(88)+'…');
+ assert.equal((await note('pf-6').getAttribute('title')).length,142);
+ assert.equal(await page.locator('#jobs-table-container tr[data-job-id="pf-2"] .job-failure-note, #jobs-table-container tr[data-job-id="pf-1"] .job-failure-note').count(),0);
+ checks.push('a long reason is shortened in the list, keeps its full text on hover, and finished tasks show none');
+ // 8. Known engine messages are shown in Chinese; the stored text is kept.
+ assert.equal(await note('pf-3').textContent(),'失败原因：预测程序异常退出（退出码 1），详情见日志 run.log。');
+ assert.equal(await note('pf-3').getAttribute('title'),'Prediction executable exited with status 1. See run.log.');
+ await page.fill('#job-search','退出码');
+ await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===1);
+ await page.fill('#job-search','');
+ await page.waitForFunction(()=>document.querySelectorAll('#jobs-table-container tbody tr[data-job-id]').length===5);
+ assert.equal(await note('pf-4').textContent(),'失败原因：引擎未返回错误详情');
+ assert.equal(await note('pf-6').textContent(),'失败原因：E '+'x'.repeat(88)+'…');
+ await page.evaluate(()=>selectJob('pf-3'));
+ await page.waitForSelector('.job-failure');
+ assert.match(await page.textContent('.job-failure'),/任务失败：预测程序异常退出（退出码 1），详情见日志 run\.log。$/);
+ checks.push('known engine failures are worded in Chinese in the list and on the task, the stored text is kept on hover, and unknown text is shown as is');
+ // 9. The help text, opened with ?, describes the list keys.
+ await page.keyboard.press('?');
+ await page.waitForSelector('#help-dialog[open]');
+ const help=await page.textContent('#help-dialog .help-body');
+ for(const part of ['任务列表','↑','↓','Home','End','回车','空格','失败原因'])assert.ok(help.includes(part),'help mentions '+part);
+ await page.keyboard.press('Escape');
+ assert.equal(await page.evaluate(()=>$('#help-dialog').open),false);
+ checks.push('the help opened with ? lists the task list keys and the search fields');
  assert.deepEqual(errors,[]);
  console.log(checks.map((check,index)=>`ok ${index+1} - ${check}`).join("\n"));
 }catch(error){console.error(checks.map((check,index)=>`ok ${index+1} - ${check}`).join('\n'));console.error(error);process.exitCode=1;}
