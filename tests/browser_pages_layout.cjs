@@ -195,6 +195,8 @@ try{
  checks.push('Tab stops with a >=3:1 focus ring across 5 views ('+ringSeen.size+' stops visited)');
  // 10. Skip link (WCAG 2.4.1): first Tab stop, visible only when focused,
  // Enter moves focus into <main> without changing the route.
+ // The sweep above switched views in place, so put the address back on the structure page, as the sidebar would.
+ await page.evaluate(()=>{state.view='studio';state.job=state.jobs[0];history.replaceState(null,'','#studio');renderMain();});
  await page.reload();await page.waitForFunction(()=>Array.isArray(state.jobs)&&state.jobs.length===1);await page.waitForTimeout(200);
  const firstFocusable=await page.evaluate(()=>{const f=document.querySelector('body a[href],body button,body input,body select,body textarea,body [tabindex]:not([tabindex="-1"])');return f?f.className:null;});
  assert.equal(firstFocusable,'skip-link','first focusable element is the skip link');

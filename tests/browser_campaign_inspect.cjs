@@ -55,7 +55,7 @@ async function downloadJsonl(page,selector){
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   page=await browser.newPage({viewport:{width:1500,height:1050},acceptDownloads:true});page.on('pageerror',error=>{errors.push(error.message);console.error('PAGE ERROR',error.message);});
   await page.goto(base+'/#campaigns',{waitUntil:'domcontentloaded'});await page.waitForSelector('#campaign-select');
-  await page.waitForFunction(()=>state.selectedId&&state.job);assert.equal(new URL(page.url()).hash,'#campaigns');checks.push('An empty workspace opened directly at #campaigns stays on the campaign page after reference initialization');
+  await page.waitForFunction(()=>state.selectedId&&state.job);assert.match(new URL(page.url()).hash,/^#campaigns(\?.*)?$/);checks.push('An empty workspace opened directly at #campaigns stays on the campaign page after reference initialization');
   await page.waitForFunction(id=>Array.from(document.querySelector('#campaign-select')?.options||[]).some(o=>o.value===id),queued.id);
   await page.selectOption('#campaign-select',queued.id);await page.waitForFunction(()=>document.querySelector('.batch-stats strong')?.textContent==='28');
   await page.locator('#campaign-name').fill('Unsubmitted form must survive refresh');

@@ -69,6 +69,7 @@ async function refreshCampaignData(force=false){
     const [campaigns,databases,config,cluster]=await Promise.all([api('/api/campaigns'),api('/api/databases'),api('/api/pipeline/config'),api('/api/cluster').catch(()=>null)]);batchState.cluster=cluster;
     batchState.campaigns=Array.isArray(campaigns)?campaigns:campaigns.campaigns||[];
     batchState.databases=Array.isArray(databases)?databases:databases.profiles||[];batchState.config=config;
+    if(batchState.linkedBatch){batchState.linkedBatch=false;if(batchState.selectedId&&!batchState.campaigns.some(c=>c.id===batchState.selectedId)&&batchState.campaigns.length){batchState.selectedId=batchState.campaigns[0].id;toast('链接指向的批次不存在，已显示最近的批次。',true);}}
     if(!batchState.selectedId&&batchState.campaigns.length)batchState.selectedId=batchState.campaigns[0].id;
     requestedView=batchState.requestView=campaignViewKey();
     if(batchState.selectedId){
@@ -81,12 +82,43 @@ async function refreshCampaignData(force=false){
   }catch(error){if(requestedView===campaignViewKey())batchState.error=error.message;else batchState.refreshQueued=true;}
   finally{batchState.loading=false;}
   if(batchState.refreshQueued){batchState.refreshQueued=false;return refreshCampaignData();}
+  syncBatchListHash();
   if(state.view==='databases')renderMain();
   if(state.view==='campaigns'){
     // Update the monitor alone so ongoing uploads keep their File and form values.
     if($('#campaign-monitor'))renderCampaignMonitorRegion();else renderMain();
     updateCampaignEngineOptions();
   }
+}
+
+// The batch list keeps its place in the address, as the task list does, so a
+// searched, filtered or paged list can be bookmarked, shared or reached again
+// with the back button. Changes made here replace the address without adding
+// an entry; only an address written from outside is read back.
+const BATCH_PAGE_SIZE=25,BATCH_SORTS=['seq','ranking','iptm'],batchStages=new Set([...pipelineStages.map(stage=>stage[0]),'failed','cancelled']);
+function batchListHash(){
+  const params=new URLSearchParams();
+  if(batchState.selectedId)params.set('batch',batchState.selectedId);
+  if(batchState.query)params.set('q',batchState.query);
+  if(batchState.stage)params.set('stage',batchState.stage);
+  if(batchState.sort!=='seq')params.set('sort',batchState.sort);
+  if(batchState.offset)params.set('page',String(batchState.offset/BATCH_PAGE_SIZE+1));
+  if(batchState.minIptm)params.set('min_iptm',String(batchState.minIptm));
+  const query=params.toString();return 'campaigns'+(query?'?'+query:'');
+}
+function syncBatchListHash(){
+  if(state.view!=='campaigns')return;const next='#'+batchListHash();
+  if(next!==location.hash)history.replaceState(null,'',next);
+}
+function readBatchListHash(query,report=false){
+  const params=new URLSearchParams(query),campaign=(params.get('batch')||'').slice(0,80),sort=params.get('sort'),stage=params.get('stage'),page=Number(params.get('page')),minIptm=Number(params.get('min_iptm'));
+  if(campaign&&campaign!==batchState.selectedId){batchState.selectedId=campaign;batchState.campaign=null;batchState.linkedBatch=true;}
+  batchState.query=(params.get('q')||'').trim().slice(0,200);
+  batchState.stage=batchStages.has(stage)?stage:'';
+  batchState.sort=BATCH_SORTS.includes(sort)?sort:'seq';
+  batchState.offset=Number.isFinite(page)&&page>1?Math.floor(page-1)*BATCH_PAGE_SIZE:0;
+  batchState.minIptm=params.has('min_iptm')&&Number.isFinite(minIptm)?minIptm:null;
+  if(report)return true;
 }
 
 let campaignSearchTimer=null;

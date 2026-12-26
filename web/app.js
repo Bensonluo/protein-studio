@@ -2800,7 +2800,7 @@ async function pollWorkspace() {
   }catch(error){setServiceState(error.message);}finally{state.polling=false;reconnect.disabled=false;}
 }
 async function initialize() {
-  hydrateIcons();state.view=views[location.hash.slice(1)]?location.hash.slice(1):/^#jobs\?/.test(location.hash||'')&&readJobsListHash()?'jobs':'studio';renderMain();
+  hydrateIcons();state.view=views[location.hash.slice(1)]?location.hash.slice(1):/^#jobs\?/.test(location.hash||'')&&readJobsListHash()?'jobs':/^#campaigns\?/.test(location.hash||'')&&readBatchListHash(location.hash.slice(11),true)?'campaigns':'studio';renderMain();
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.view)));document.querySelector('.skip-link')?.addEventListener('click',e=>{e.preventDefault();$('#content')?.focus();});
   $('#new-job-button').addEventListener('click',()=>{if(['campaigns','cluster'].includes(state.view)){navigate('campaigns');$('#campaign-name')?.focus();}else openJobDialog();});
   $('#job-form').addEventListener('input',event=>{if(event.target?.getAttribute?.('aria-invalid')==='true')clearJobFormError();});$('#job-form').addEventListener('submit',submitJob);$('#load-example-button').addEventListener('click',loadExample);$('#sequence-input').addEventListener('input',updateResidueCount);$('#input-mode').addEventListener('change',()=>{updateResidueCount();renderSubmissionRoute();});
@@ -2848,7 +2848,13 @@ async function initialize() {
       const entering=state.view!=='jobs';if(entering){state.selectionRequest++;state.view='jobs';}
       if(entering||changed){renderMain();focusPageHeading();}
       return;
-    }if(jobHash){if(state.selectedId!==jobHash||state.view!=='studio')selectJob(jobHash);return;}const view=location.hash.slice(1);if(views[view]&&state.view!==view){state.selectionRequest++;state.view=view;renderMain();focusPageHeading();if(view==='campaigns'||view==='databases')refreshCampaignData().catch(e=>toast(e.message,true));}});
+    }const batch=/^#campaigns(\?.*)?$/.exec(location.hash||'');
+     if(batch){
+       // An address with a query restores the list it was written from; the sidebar's plain one keeps the list as it is.
+       if(batch[1]!==undefined){readBatchListHash(batch[1].slice(1));if(state.view==='campaigns')return refreshCampaignData().catch(e=>toast(e.message,true));}
+       const entering=state.view!=='campaigns';if(entering){state.selectionRequest++;state.view='campaigns';renderMain();focusPageHeading();}
+       if(entering)refreshCampaignData().catch(e=>toast(e.message,true));return;
+     }if(jobHash){if(state.selectedId!==jobHash||state.view!=='studio')selectJob(jobHash);return;}const view=location.hash.slice(1);if(views[view]&&state.view!==view){state.selectionRequest++;state.view=view;renderMain();focusPageHeading();if(view==='campaigns'||view==='databases')refreshCampaignData().catch(e=>toast(e.message,true));}});
   try {
     const [,system]=await Promise.all([api('/api/health'),api('/api/system')]);state.system=system;state.engines=system.engines||[];window.configurePublicDemo?.(system.publicDemo);setServiceState();
     fetch(appUrl('/sources.json')).then(r=>r.ok?r.json():null).then(data=>{const list=Array.isArray(data)?data:data?.sources;state.sources=Array.isArray(list)?list:[];if(state.view==='sources')renderMain();}).catch(()=>{});
