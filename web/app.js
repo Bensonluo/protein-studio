@@ -205,7 +205,13 @@ if(typeof MutationObserver!=='undefined'&&document.body){
   }).observe(document.body,{childList:true,subtree:true});
 }
 function timeLabel(value) {if(!value)return '—';const d=new Date(typeof value==='number' && value<1e12?value*1000:value);return Number.isNaN(d.getTime())?'—':d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});}
-function statusPill(status) {return `<span class="status-pill ${escapeHTML(status)}"><i></i>${statusLabels[status]||escapeHTML(status)}</span>`;}
+function statusPill(status, note='') {return `<span class="status-pill ${escapeHTML(status)}"${note?` title="${escapeHTML(note)}"`:''}><i></i>${statusLabels[status]||escapeHTML(status)}</span>`;}
+// Seconds a finished task took; empty for a task that has not ended or left no stamps.
+function jobDurationSeconds(job){
+  if(!['completed','failed','cancelled'].includes(job.status))return NaN;
+  const seconds=(timeMs(job.finishedAt)-(timeMs(job.startedAt)||timeMs(job.createdAt)))/1000;
+  return seconds>=0?Math.round(seconds*10)/10:NaN;
+}
 function getResidues(result=state.job?.result) {return Array.isArray(result?.residues)?result.residues:[];}
 function getPlddt(result=state.job?.result) {if(Array.isArray(result?.plddt)&&result.plddt.length&&result.plddt.some(Number.isFinite))return result.plddt;const rs=getResidues(result);return rs.length&&rs.some(r=>Number.isFinite(r.plddt))?rs.map(r=>r.plddt):[];}
 function viewerModels(job=state.job) {const models=job?.result?.rankedModels||[];if(state.modelJobId!==job?.id){state.modelJobId=job?.id;state.modelIndex=0;}return models;}
@@ -629,6 +635,7 @@ setInterval(()=>{if(document.visibilityState==='visible')updateElapsedLabels();}
 function jobStageNote(job){
   if(job.status!=='running'&&job.status!=='queued')return '';
   const stage=String(job.stage||'validation').toLowerCase(),name=JOB_STAGES.find(item=>item[0]===stage)?.[1],percent=job.progress==null||job.progress===''?NaN:Number(job.progress);
+  if(job.cancelRequested)return '<div class="job-stage-note">正在取消…</div>';
   const started=timeMs(job.startedAt),created=timeMs(job.createdAt);
   const elapsed=job.status==='queued'?elapsedSpan('waiting',created):elapsedSpan('running',started||created);
   if(job.status==='queued')return `<div class="job-stage-note">排队中${elapsed?` · ${elapsed}`:''}</div>`;
@@ -726,7 +733,7 @@ function highlightMatch(text,query){
   }
   return out+escapeHTML(source.slice(i));
 }
-function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':`<div class="export-actions"><button class="text-button" id="export-jobs-csv"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 CSV ↗</button><button class="text-button" id="export-jobs"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 JSON ↗</button></div>`}</div>${compact?'':bulkSelectionBar()}<div class="table-scroll"><table><thead><tr>${compact?'':'<th class="jobs-select"><input type="checkbox" id="jobs-select-all" aria-label="全选或取消全选当前列表中的任务"></th>'}${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th>${compact?'<th>状态</th>':jobsSortHeader('status','状态','按状态排序：运行中、排队中、失败、已取消、已完成；再点一次恢复默认顺序')}${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"${compact?'':` tabindex="${job===jobs[0]?0:-1}" aria-label="${escapeHTML(job.name)}，${statusLabels[job.status]||job.status}，回车打开，空格勾选"`}>${compact?'':`<td class="jobs-select"><input type="checkbox" data-select-job="${escapeHTML(job.id)}" aria-label="选择${escapeHTML(job.name)}"${jobSelection.has(job.id)?' checked':''}></td>`}<td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div>${job.status==='failed'?`<div class="job-failure-note" title="${escapeHTML(jobFailureLine(job))}">失败原因：${escapeHTML(jobFailureText(job).slice(0,90))}${jobFailureText(job).length>90?'…':''}</div>`:''}</td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status)}${jobStageNote(job)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td class="jobs-actions">${compact?'':`<button class="row-action job-favorite${job.favorite?' is-favorite':''}" data-favorite-row="${escapeHTML(job.id)}" title="${job.favorite?'取消收藏':'收藏任务'}" aria-label="${job.favorite?'取消收藏':'收藏'}${escapeHTML(job.name)}" aria-pressed="${job.favorite?'true':'false'}">${icon('star')}</button>`}${compact?'':`${job.status!=='running'?`<button class="row-action" data-delete-row="${escapeHTML(job.id)}" title="删除任务" aria-label="删除${escapeHTML(job.name)}">${icon('trash')}</button>`:''}<button class="row-action" data-rename-row="${escapeHTML(job.id)}" title="重命名" aria-label="重命名${escapeHTML(job.name)}">${icon('edit')}</button>`}<button class="row-action row-open" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="8"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p>'+unmatchedSearchTerms().slice(0,3).map(token=>`<p class="subtle">没有任务包含「${escapeHTML(token)}」</p>`).join('')+'<button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="8"><div class="jobs-empty"><p>还没有任务</p><p class="subtle">新建预测提交自定义序列，或点击右上角“导入结构”查看本地 PDB / mmCIF 文件。</p><button type="button" class="button button-primary" data-empty-new-job>新建预测</button></div></td></tr>')}</tbody></table></div></section>`;}
+function renderJobsTable(jobs,title,compact=false) {const query=compact?'':state.search.trim();return `<section class="panel"><div class="panel-heading"><h3 class="jobs-heading">${icon('layers')}${title}<span class="count-pill">${jobs.length}</span></h3>${compact?'<button class="text-button" data-goto="jobs">全部任务 ↗</button>':`<div class="export-actions"><button class="text-button" id="export-jobs-csv"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 CSV ↗</button><button class="text-button" id="export-jobs"${jobs.length?'':' disabled title="暂无可导出的任务"'}>导出 JSON ↗</button></div>`}</div>${compact?'':bulkSelectionBar()}<div class="table-scroll"><table><thead><tr>${compact?'':'<th class="jobs-select"><input type="checkbox" id="jobs-select-all" aria-label="全选或取消全选当前列表中的任务"></th>'}${compact?'<th>任务名称</th>':jobsSortHeader('name','任务名称','按任务名称排序（点击切换升序、降序与默认顺序）')}<th>模型 / 来源</th>${compact?'<th>状态</th>':jobsSortHeader('status','状态','按状态排序：运行中、排队中、失败、已取消、已完成；再点一次恢复默认顺序')}${compact?'<th>置信度</th>':jobsSortHeader('confidence','置信度','按平均 pLDDT 降序排列（BLAST 结果表分值列排序惯例）')}<th>序列长度</th>${compact?'<th>创建时间</th>':jobsSortHeader('created','创建时间','按创建时间排序（点击切换降序、升序与默认顺序）')}<th></th></tr></thead><tbody>${jobs.map(job=>`<tr data-job-id="${escapeHTML(job.id)}"${compact?'':` tabindex="${job===jobs[0]?0:-1}" aria-label="${escapeHTML(job.name)}，${statusLabels[job.status]||job.status}，回车打开，空格勾选"`}>${compact?'':`<td class="jobs-select"><input type="checkbox" data-select-job="${escapeHTML(job.id)}" aria-label="选择${escapeHTML(job.name)}"${jobSelection.has(job.id)?' checked':''}></td>`}<td><div class="job-name">${icon('file')}${highlightMatch(job.name,query)}</div><div class="job-subline mono">${highlightMatch(job.id.slice(0,12),query)}</div>${job.status==='failed'?`<div class="job-failure-note" title="${escapeHTML(jobFailureLine(job))}">失败原因：${escapeHTML(jobFailureText(job).slice(0,90))}${jobFailureText(job).length>90?'…':''}</div>`:''}</td><td>${highlightMatch(engineNames[job.engine]||job.engine,query)}</td><td>${statusPill(job.status,Number.isFinite(jobDurationSeconds(job))?`用时 ${formatDuration(jobDurationSeconds(job)*1000)}`:'')}${jobStageNote(job)}</td><td class="mono">${jobConfidenceCell(job)}</td><td class="mono">${job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||'—'} <span class="muted">aa</span></td><td class="mono">${escapeHTML(timeLabel(job.createdAt))}</td><td class="jobs-actions">${compact?'':`<button class="row-action job-favorite${job.favorite?' is-favorite':''}" data-favorite-row="${escapeHTML(job.id)}" title="${job.favorite?'取消收藏':'收藏任务'}" aria-label="${job.favorite?'取消收藏':'收藏'}${escapeHTML(job.name)}" aria-pressed="${job.favorite?'true':'false'}">${icon('star')}</button>`}${compact?'':(job.status==='running'||job.status==='queued')&&!job.cancelRequested?`<button class="row-action" data-cancel-row="${escapeHTML(job.id)}" title="取消任务" aria-label="取消${escapeHTML(job.name)}">${icon('stop')}</button>`:''}${compact?'':`${job.status!=='running'?`<button class="row-action" data-delete-row="${escapeHTML(job.id)}" title="删除任务" aria-label="删除${escapeHTML(job.name)}">${icon('trash')}</button>`:''}<button class="row-action" data-rename-row="${escapeHTML(job.id)}" title="重命名" aria-label="重命名${escapeHTML(job.name)}">${icon('edit')}</button>`}<button class="row-action row-open" title="查看任务" aria-label="查看${escapeHTML(job.name)}">↗</button></td></tr>`).join('')||(compact?'<tr><td colspan="7" style="text-align:center;padding:40px">暂无匹配任务</td></tr>':state.search.trim()||state.filter!=='all'?'<tr><td colspan="8"><div class="jobs-empty"><p>没有符合当前搜索与筛选条件的任务</p>'+unmatchedSearchTerms().slice(0,3).map(token=>`<p class="subtle">没有任务包含「${escapeHTML(token)}」</p>`).join('')+'<button type="button" class="text-button" data-clear-job-filters>清除搜索与筛选</button></div></td></tr>':'<tr><td colspan="8"><div class="jobs-empty"><p>还没有任务</p><p class="subtle">新建预测提交自定义序列，或点击右上角“导入结构”查看本地 PDB / mmCIF 文件。</p><button type="button" class="button button-primary" data-empty-new-job>新建预测</button></div></td></tr>')}</tbody></table></div></section>`;}
 // Space-separated terms are combined with AND, as GitHub and Linear do for
 // list search, so "alpha 参考" finds a reference-engine job named Alpha.
 const searchTokens=query=>String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -769,9 +776,12 @@ let lastTick=null;
 // Bulk selection (Gmail, Linear and file managers): tick rows or the header box,
 // then act once on everything ticked. Ticks stay on tasks hidden by the search
 // and drop off tasks that no longer exist.
+// The stop action in the selection bar covers the selected tasks that are still
+// running or queued and not already stopping; finished ones are left alone.
+const bulkStoppable=()=>[...jobSelection].filter(id=>{const job=state.jobs.find(item=>item.id===id);return job&&(job.status==='running'||job.status==='queued')&&!job.cancelRequested;});
 function bulkSelectionBar(){
-  const count=jobSelection.size;
-  return count?`<div class="jobs-bulk" role="region" aria-label="已选任务"><span>已选 ${count} 个任务</span><button type="button" class="text-button" data-bulk-delete>删除所选</button><button type="button" class="text-button" data-bulk-clear>取消选择</button></div>`:'';
+  const count=jobSelection.size,running=bulkStoppable().filter(id=>state.jobs.find(job=>job.id===id).status==='running').length,queued=bulkStoppable().length-running;
+  return count?`<div class="jobs-bulk" role="region" aria-label="已选任务"><span>已选 ${count} 个任务</span>${running+queued?`<button type="button" class="text-button" data-bulk-cancel>停止所选</button>`:''}<button type="button" class="text-button" data-bulk-delete>删除所选</button><button type="button" class="text-button" data-bulk-clear>取消选择</button></div>`:'';
 }
 function refreshJobsTable() {
   const root=$('#jobs-table-container');if(!root)return;
@@ -783,9 +793,10 @@ function refreshJobsTable() {
   root.querySelector('[data-empty-new-job]')?.addEventListener('click',openJobDialog);
   updateJobFilterCounts();
   const status=$('#jobs-result-status');if(status){const active=!!state.search.trim()||state.filter!=='all';status.textContent=(active?'筛选结果：':'任务列表：')+root.querySelectorAll('tbody tr[data-job-id]').length+' 个任务';}
-  root.querySelectorAll('[data-job-id]').forEach(el=>listenOnce(el,'click',event=>{if(!event.target.closest('.job-rename,.job-delete-confirm'))selectJob(el.dataset.jobId);}));
+  root.querySelectorAll('[data-job-id]').forEach(el=>listenOnce(el,'click',event=>{if(!event.target.closest('.job-rename,.job-delete-confirm,.job-cancel-confirm'))selectJob(el.dataset.jobId);}));
   root.querySelectorAll('[data-rename-row]').forEach(el=>listenOnce(el,'click',event=>{event.stopPropagation();renameJob(el);}));
   root.querySelectorAll('[data-delete-row]').forEach(el=>listenOnce(el,'click',event=>{event.stopPropagation();confirmJobDelete(el);}));
+  root.querySelectorAll('[data-cancel-row]').forEach(el=>listenOnce(el,'click',event=>{event.stopPropagation();confirmJobCancel(el);}));
   root.querySelectorAll('[data-favorite-row]').forEach(el=>listenOnce(el,'click',event=>{event.stopPropagation();toggleFavorite(el);}));
   root.querySelectorAll('[data-select-job]').forEach(el=>{
     // Shift-click ticks the rows from the last one ticked to this one, as in mail and file managers.
@@ -806,6 +817,7 @@ function refreshJobsTable() {
   }
   root.querySelector('[data-bulk-clear]')?.addEventListener('click',()=>{jobSelection=new Set();refreshJobsTable();root.querySelector('#jobs-select-all')?.focus();});
   root.querySelector('[data-bulk-delete]')?.addEventListener('click',event=>confirmBulkDelete(event.currentTarget));
+  root.querySelector('[data-bulk-cancel]')?.addEventListener('click',event=>confirmBulkCancel(event.currentTarget));
   $('#export-jobs')?.addEventListener('click',()=>downloadJSON(filteredJobs(),'foldspace-filtered-jobs.json'));
   $('#export-jobs-csv')?.addEventListener('click',()=>downloadCSV(jobsCsv(filteredJobs()),'foldspace-filtered-jobs.csv'));
   const table=root.querySelector('.table-scroll');if(table)table.scrollLeft=scroll;
@@ -815,7 +827,7 @@ function refreshJobsTable() {
   else if(focusedSort)root.querySelector(`[data-jobs-sort="${focusedSort}"]`)?.focus({preventScroll:true});
 }
 function clearJobFilters(){state.search='';state.filter='all';const search=$('#job-search'),filter=$('#job-filter');if(search)search.value='';if(filter)filter.value='all';refreshJobsTable();search?.focus();}
-function renderJobs() {const jobs=sortedJobsForTable(filteredJobs());return `<div class="toolbar"><div class="search-input">${icon('search')}<input id="job-search" type="search" autocomplete="off" placeholder="搜索任务名称、ID、引擎、状态或失败原因" title="多个关键词用空格分隔；按 / 聚焦，按 Esc 清空" value="${escapeHTML(state.search)}" aria-label="搜索任务"></div><select id="job-filter" aria-label="筛选任务状态">${(()=>{const counts=jobFilterCounts();return [['all','全部状态'],['favorite','已收藏'],['running','运行中'],['queued','排队中'],['completed','已完成'],['failed','失败'],['cancelled','已取消']].map(([k,v])=>`<option value="${k}" data-label="${v}" ${state.filter===k?'selected':''}>${v}（${counts[k]||0}）</option>`).join('');})()}</select></div><div id="jobs-table-container">${renderJobsTable(jobs,'全部实验')}</div><p id="jobs-result-status" class="sr-only" role="status"></p><div class="section-note" style="margin-top:16px">点击任务可查看结构、参数和日志。失败或取消的任务可以重新提交，已完成的结果可独立下载；点击星标可收藏常用任务，在“已收藏”中集中查看；勾选任务可批量删除。方向键在任务间移动，回车打开任务，空格勾选。</div>`;}
+function renderJobs() {const jobs=sortedJobsForTable(filteredJobs());return `<div class="toolbar"><div class="search-input">${icon('search')}<input id="job-search" type="search" autocomplete="off" placeholder="搜索任务名称、ID、引擎、状态或失败原因" title="多个关键词用空格分隔；按 / 聚焦，按 Esc 清空" value="${escapeHTML(state.search)}" aria-label="搜索任务"></div><select id="job-filter" aria-label="筛选任务状态">${(()=>{const counts=jobFilterCounts();return [['all','全部状态'],['favorite','已收藏'],['running','运行中'],['queued','排队中'],['completed','已完成'],['failed','失败'],['cancelled','已取消']].map(([k,v])=>`<option value="${k}" data-label="${v}" ${state.filter===k?'selected':''}>${v}（${counts[k]||0}）</option>`).join('');})()}</select></div><div id="jobs-table-container">${renderJobsTable(jobs,'全部实验')}</div><p id="jobs-result-status" class="sr-only" role="status"></p><div class="section-note" style="margin-top:16px">点击任务可查看结构、参数和日志。失败或取消的任务可以重新提交，已完成的结果可独立下载；点击星标可收藏常用任务，在“已收藏”中集中查看；勾选任务可批量删除。方向键在任务间移动，回车打开任务，空格勾选。运行中或排队中的任务可点行尾的停止按钮取消。</div>`;}
 function renderChainReuseArchitecture(){
   const blocks=[['32','48','168','68','固定靶标 T','精确链缓存 · 搜索一次','shared'],['32','150','168','68','候选 B₁ … Bₙ','缺失的链分别准备',''],['294','30','234','48','T + B₁','独立完整输入',''],['294','106','234','48','T + B₂','独立完整输入',''],['294','182','234','48','T + Bₙ','独立完整输入',''],['646','76','246','108','常驻 GPU 执行池','每个组合独立特征化与推理','execution']];
   return `<section class="panel chain-architecture"><div class="panel-heading"><h3>${icon('layers')}固定靶标的输入复用</h3><span class="subtle">AF3 自动准备 · 机制示意</span></div><div class="chain-architecture-canvas"><svg viewBox="0 0 930 264" role="img" aria-label="固定靶标链搜索一次，与不同候选组装完整输入后分别提交常驻GPU执行池。"><defs><marker id="chain-flow-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor"/></marker></defs><g class="chain-diagram-path"><path d="M200 82H242V54H294M242 82V130H294M242 130V206H294"/><path d="M200 184H265V64H294M265 140H294M265 184V216H294"/><path d="M528 54H584V105H646M528 130H646M528 206H584V155H646"/></g>${blocks.map(([x,y,w,h,title,note,kind])=>`<g class="chain-diagram-block ${kind}" transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="12"/><text x="16" y="${kind==='execution'?38:25}" class="chain-diagram-title">${title}</text><text x="16" y="${kind==='execution'?64:43}" class="chain-diagram-note">${note}</text>${kind==='execution'?'<text x="16" y="85" class="chain-diagram-note">本地 / 阿里云兼容节点领取批次</text>':''}</g>`).join('')}</svg></div><div class="chain-architecture-foot"><p><strong>N+1 个唯一链搜索身份 → N 个完整组合预测。</strong> 原始 MSA 与模板按版本复用，完整复合物重新完成配对。共享链等待时释放准备槽位，独立候选继续流动；批次详情展示 MSA 深度、覆盖率和首次准备程序耗时。</p><a href="https://github.com/google-deepmind/alphafold3/blob/v3.0.4/docs/performance.md" target="_blank" rel="noreferrer">AF3 官方依据 ↗</a></div></section>`;
@@ -1689,11 +1701,11 @@ function downloadJSON(value,name) {const blob=new Blob([JSON.stringify(value,nul
 function csvTextCell(value) {let text=value==null?'':String(value);if(/^[\s\u0000-\u001f]*[=+\-@＝＋－＠]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}
 function csvNumberCell(value) {return Number.isFinite(value)?String(value):'';}
 function jobsCsv(jobs) {
-  const rows=[['任务 ID','任务名称','模型 / 来源','状态','平均 pLDDT','序列长度','创建时间','更新时间'].map(v=>csvTextCell(v)).join(',')];
+  const rows=[['任务 ID','任务名称','模型 / 来源','状态','平均 pLDDT','序列长度','创建时间','开始时间','结束时间','更新时间','用时（秒）'].map(v=>csvTextCell(v)).join(',')];
   for(const job of jobs){
     const length=job.result?.sequenceLength||job.chains?.reduce((n,c)=>n+(c.sequence?.length||0),0)||job.chainLength||0;
     const plddt=job.status==='completed'&&Number.isFinite(job.result?.meanPlddt)?job.result.meanPlddt:NaN;
-    rows.push([csvTextCell(job.id||''),csvTextCell(job.name||''),csvTextCell(engineNames[job.engine]||job.engine||''),csvTextCell(statusLabels[job.status]||job.status||''),csvNumberCell(plddt),csvNumberCell(length||NaN),csvTextCell(job.createdAt||job.updatedAt||''),csvTextCell(job.updatedAt||'')].join(','));
+    rows.push([csvTextCell(job.id||''),csvTextCell(job.name||''),csvTextCell(engineNames[job.engine]||job.engine||''),csvTextCell(statusLabels[job.status]||job.status||''),csvNumberCell(plddt),csvNumberCell(length||NaN),csvTextCell(job.createdAt||job.updatedAt||''),csvTextCell(job.startedAt||''),csvTextCell(job.finishedAt||''),csvTextCell(job.updatedAt||''),csvNumberCell(jobDurationSeconds(job))].join(','));
   }
   return '\uFEFF'+rows.join('\r\n')+'\r\n';
 }
@@ -1834,6 +1846,34 @@ function renameJob(button){
 /* Deleting several tasks asks once, naming how many, then reports what happened
    to each: tasks removed elsewhere count as gone, and the rest are listed with
    the reason they stayed. */
+/* Stopping several tasks asks once for the whole batch and says what it covers;
+   one task that cannot be stopped does not hold back the others. */
+function confirmBulkCancel(button){
+  const ids=bulkStoppable();
+  if(!ids.length||button.disabled)return;
+  const running=ids.filter(id=>state.jobs.find(job=>job.id===id).status==='running').length,queued=ids.length-running;
+  const covers=[running?`${running} 个正在运行`:null,queued?(queued===ids.length?'还在排队':`${queued} 个${queued===1?'还在':''}排队`):null].filter(Boolean).join('，');
+  const group=document.createElement('span');
+  group.className='job-delete-confirm job-cancel-confirm';group.setAttribute('role','group');group.setAttribute('aria-label','确认停止所选任务');
+  group.innerHTML=`<span>停止所选的 ${ids.length} 个任务（${covers}）？正在进行的计算不会保留，之后可以重新运行。</span><button type="button" class="text-button" data-bulk-cancel-confirm>停止任务</button><button type="button" class="text-button" data-delete-keep>保留</button>`;
+  button.hidden=true;button.after(group);
+  group.querySelector('[data-delete-keep]').focus();
+  const close=()=>{group.remove();button.hidden=false;if(button.isConnected)button.focus();};
+  group.querySelector('[data-delete-keep]').addEventListener('click',close);
+  group.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}});
+  group.querySelector('[data-bulk-cancel-confirm]').addEventListener('click',()=>runJobAction(group.querySelector('[data-bulk-cancel-confirm]'),'正在取消…',async()=>{
+    const reasons=new Map();let stopped=0;
+    for(const id of ids){
+      try{await api(`/api/jobs/${encodeURIComponent(id)}/cancel`,{method:'POST',body:'{}'});stopped++;}
+      catch(e){if(e.status===404){stopped++;continue;}reasons.set(id,e.message);}
+    }
+    group.remove();
+    await refreshJobs();refreshJobsTable();
+    document.querySelector('#jobs-select-all')?.focus({preventScroll:true});
+    if(stopped)toast(`已请求停止 ${stopped} 个任务`);
+    if(reasons.size)toast(`有 ${reasons.size} 个任务未能停止：${[...new Set(reasons.values())].slice(0,2).join('；')}`,true);
+  }));
+}
 function confirmBulkDelete(button){
   const ids=[...jobSelection].filter(id=>state.jobs.some(job=>job.id===id));
   if(!ids.length||button.disabled)return;
@@ -1864,6 +1904,34 @@ function confirmBulkDelete(button){
       toast(`有 ${reasons.size} 个任务未删除：`+[...byReason].map(([reason,names])=>`${reason}（${names.slice(0,3).join('、')}${names.length>3?' 等':''}）`).join('；'),true);}
   }));
   function rootFocus(){document.querySelector('#jobs-select-all')?.focus({preventScroll:true});}
+}
+/* Cancelling is asked about first (Jenkins and GitHub both confirm a stop that
+   cannot be taken back), and the row says at once that the stop is on its way
+   while the engine winds down. */
+function confirmJobCancel(button){
+  const id=button.dataset.cancelRow,job=state.jobs.find(j=>j.id===id);
+  if(!job||button.disabled)return;
+  const running=job.status==='running',name=job.name.length>40?job.name.slice(0,40)+'…':job.name;
+  const group=document.createElement('span');
+  group.className='job-delete-confirm job-cancel-confirm';group.setAttribute('role','group');group.setAttribute('aria-label','确认取消任务');
+  group.innerHTML=`<span>${running?`停止「${escapeHTML(name)}」？正在进行的计算不会保留，之后可以重新运行。`:`取消排队中的「${escapeHTML(name)}」？`}</span><button type="button" class="text-button" data-cancel-confirm>取消任务</button><button type="button" class="text-button" data-cancel-keep>保留</button>`;
+  const host=button.closest('tr')?.querySelector('.job-name');
+  button.hidden=true;(host||button).after(group);
+  group.querySelector('[data-cancel-keep]').focus();
+  const close=()=>{group.remove();button.hidden=false;button.focus();};
+  group.querySelector('[data-cancel-keep]').addEventListener('click',close);
+  group.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}});
+  group.querySelector('[data-cancel-confirm]').addEventListener('click',()=>runJobAction(group.querySelector('[data-cancel-confirm]'),'正在取消…',async()=>{
+    const outcome=await api(`/api/jobs/${encodeURIComponent(id)}/cancel`,{method:'POST',body:'{}'})
+      .then(()=>({note:running?`正在停止任务「${name}」，引擎结束后状态会变为已取消`:`已取消排队中的任务「${name}」`}))
+      .catch(e=>{
+        if(e.status===404)return{note:`任务「${name}」已不在任务列表中`};
+        throw e;
+      });
+    group.remove();
+    toast(outcome.note);
+    await refreshJobs();
+  }));
 }
 function confirmJobDelete(button){
   const id=button.dataset.delete||button.dataset.deleteRow,job=state.jobs.find(j=>j.id===id)||state.job;
@@ -1926,7 +1994,7 @@ function bindViewEvents() {
   bindCampaignViewEvents();
   document.querySelectorAll('[data-goto]').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.goto)));
   document.querySelectorAll('[data-new-job]').forEach(el=>el.addEventListener('click',openJobDialog));
-  document.querySelectorAll('[data-job-id]').forEach(el=>listenOnce(el,'click',event=>{if(!event.target.closest('.job-rename,.job-delete-confirm'))selectJob(el.dataset.jobId);}));
+  document.querySelectorAll('[data-job-id]').forEach(el=>listenOnce(el,'click',event=>{if(!event.target.closest('.job-rename,.job-delete-confirm,.job-cancel-confirm'))selectJob(el.dataset.jobId);}));
   document.querySelectorAll('[data-cancel]').forEach(el=>el.addEventListener('click',()=>runJobAction(el,'正在取消…',async()=>{await api(`/api/jobs/${el.dataset.cancel}/cancel`,{method:'POST',body:'{}'});toast('已请求取消任务');await refreshJobs();})));
   document.querySelectorAll('[data-favorite-bar]').forEach(el=>el.addEventListener('click',()=>toggleFavorite(el)));
   // Rows of the task list are one tab stop each. Arrow keys move between
@@ -1946,6 +2014,7 @@ function bindViewEvents() {
   document.querySelectorAll('[data-favorite-row]').forEach(el=>listenOnce(el,'click',event=>{event.stopPropagation();toggleFavorite(el);}));
   document.querySelectorAll('[data-rename-row]').forEach(el=>listenOnce(el,'click',event=>{event.stopPropagation();renameJob(el);}));
   document.querySelectorAll('[data-delete-row]').forEach(el=>listenOnce(el,'click',event=>{event.stopPropagation();confirmJobDelete(el);}));
+  document.querySelectorAll('[data-cancel-row]').forEach(el=>listenOnce(el,'click',event=>{event.stopPropagation();confirmJobCancel(el);}));
   document.querySelectorAll('[data-delete]').forEach(el=>el.addEventListener('click',()=>confirmJobDelete(el)));
   document.querySelectorAll('[data-retry]').forEach(el=>el.addEventListener('click',()=>runJobAction(el,'正在重新提交…',async()=>{const job=await api(`/api/jobs/${el.dataset.retry}/retry`,{method:'POST',body:'{}'});toast('已重新提交任务');await refreshJobs();await selectJob(job.id||el.dataset.retry);})));
   $('#toggle-logs')?.addEventListener('click',()=>$('#inline-logs').classList.toggle('hidden'));
@@ -2458,7 +2527,7 @@ function notifyFinishedTasks(before,jobs){
   }
 }
 async function refreshJobs() {
-  const response=await api('/api/jobs');const jobs=Array.isArray(response)?response:response.jobs||[];const listChanged=JSON.stringify(state.jobs.map(j=>[j.id,j.status,j.updatedAt,j.name]))!==JSON.stringify(jobs.map(j=>[j.id,j.status,j.updatedAt,j.name]));state.jobs=jobs;$('#nav-job-count').textContent=String(jobs.length);notifyFinishedTasks(knownJobs,jobs);knownJobs=jobs;showBusyIcon(jobs.some(job=>job.status==='running'||job.status==='queued'));
+  const response=await api('/api/jobs');const jobs=Array.isArray(response)?response:response.jobs||[];const listChanged=JSON.stringify(state.jobs.map(j=>[j.id,j.status,j.updatedAt,j.name,j.cancelRequested]))!==JSON.stringify(jobs.map(j=>[j.id,j.status,j.updatedAt,j.name,j.cancelRequested]));state.jobs=jobs;$('#nav-job-count').textContent=String(jobs.length);notifyFinishedTasks(knownJobs,jobs);knownJobs=jobs;showBusyIcon(jobs.some(job=>job.status==='running'||job.status==='queued'));
   if(state.view==='jobs'&&listChanged)refreshJobsTable();
   if(state.selectedId){const listed=jobs.find(j=>j.id===state.selectedId);if(listed&&(!state.job||listed.updatedAt!==state.job.updatedAt||listed.status!==state.job.status)){const selectedId=state.selectedId,request=state.selectionRequest;// A task deleted while this refresh was in flight is simply no longer selected.
       const job=await api(`/api/jobs/${encodeURIComponent(selectedId)}`).catch(e=>{if(e.status===404)return null;throw e;});if(job&&state.selectedId===selectedId&&state.selectionRequest===request){state.job=job;if(state.view==='studio')renderMain();}}}

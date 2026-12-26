@@ -13,11 +13,14 @@ const jobs=[
  Object.assign({},base,{id:'pf-3',error:'Prediction executable exited with status 1. See run.log.',name:'二聚体 复制前',engine:'alphafold3',updatedAt:2,chains:[{id:'A',sequence:'MKV'},{id:'B',sequence:'WY'}],seeds:[7,8],numSamples:4,numRecycles:12,priority:'high',preset:'multimer'}),
  Object.assign({},base,{id:'pf-4',name:'导入 夹具',engine:'import',updatedAt:1,chains:[{id:'A',sequence:'MKV'}],seeds:[1],numSamples:1,numRecycles:1})
 ];
+const cancellations=[];
 const files={'pf-1/structure':read('1CRN.pdb'),'pf-7/structure':read('1CRN.pdb')};
 function payload(url){
  if(url.pathname==='/api/health')return {status:'ok'};
  if(url.pathname==='/api/system')return {engines:[{id:'reference',available:true},{id:'alphafold3',available:true,defaultNumSamples:5,maxNumSamples:10},{id:'alphafold2',available:true},{id:'colabfold',available:false}]};
  if(url.pathname==='/api/jobs')return [...jobs].sort((a,b)=>b.updatedAt-a.updatedAt);
+ if(/\/(running|queued)$/.test(url.pathname))return {engines:[{id:'reference',available:true}]};
+ const cancel=url.pathname.match(/^\/api\/jobs\/([^/]+)\/cancel$/);if(cancel){cancellations.push(cancel[1]);if(cancel[1]==='pf-9')return {__status:500};jobs.find(job=>job.id===cancel[1]).cancelRequested=true;return {ok:true};}
  const member=jobs.find(job=>url.pathname==='/api/jobs/'+job.id);if(member)return member;
  if(url.pathname==='/api/campaigns')return {campaigns:[]};if(url.pathname==='/api/databases')return {databases:[]};
  if(url.pathname==='/api/pipeline/config')return {capabilities:[],predictionMode:'legacy'};
@@ -132,7 +135,7 @@ try{
  await page.keyboard.press('?');
  await page.waitForSelector('#help-dialog[open]');
  const help=await page.textContent('#help-dialog .help-body');
- for(const part of ['任务列表','↑','↓','Home','End','回车','空格','失败原因'])assert.ok(help.includes(part),'help mentions '+part);
+ for(const part of ['任务列表','↑','↓','Home','End','回车','空格','失败原因','停止按钮','一次停止','「查看」','标签图标带圆点'])assert.ok(help.includes(part),'help mentions '+part);
  await page.keyboard.press('Escape');
  assert.equal(await page.evaluate(()=>$('#help-dialog').open),false);
  checks.push('the help opened with ? lists the task list keys and the search fields');
@@ -171,6 +174,78 @@ try{
  await page.evaluate(end=>{state.job={...state.job,status:'failed',startedAt:state.jobs.find(job=>job.id==='pf-1').startedAt,finishedAt:end,progress:37};renderMain();},finishedAt);
  assert.match(await page.textContent('.pipeline-panel .panel-heading .subtle'),/^失败 · 37% · 用时 2 分 11 秒$/);
  checks.push('the pipeline header states the total time of a finished or failed task');
+ // 13. A running or queued task can be stopped from its row; the question is asked
+ // first, keeping it changes nothing, and confirming marks the row at once.
+ await page.evaluate(()=>navigate('jobs'));await page.waitForSelector('#jobs-table-container tbody tr[data-job-id="pf-7"]');
+ await show({...live,startedAt:Date.now()-65000});
+ const cancel=page.locator('[data-cancel-row="pf-7"]');
+ assert.equal(await cancel.count(),1);
+ assert.equal(await page.locator('[data-cancel-row="pf-1"],[data-cancel-row="pf-3"]').count(),0,'finished tasks offer no stop');
+ await cancel.click();
+ assert.equal(await page.evaluate(()=>state.view),'jobs','asking does not open the task');
+ let question=page.locator('.job-cancel-confirm');
+ assert.match(await question.textContent(),/^停止「进行中」？正在进行的计算不会保留，之后可以重新运行。取消任务保留$/);
+ assert.equal(await page.evaluate(()=>document.activeElement?.hasAttribute('data-cancel-keep')),true);
+ await page.keyboard.press('Escape');
+ assert.equal(await question.count(),0);assert.deepEqual(cancellations,[]);
+ assert.equal(await page.evaluate(()=>document.activeElement?.dataset.cancelRow),'pf-7','focus returns to the stop button');
+ await cancel.click();await page.waitForTimeout(200);await page.locator('#jobs-table-container').screenshot({path:path.join(projectRoot,'artifacts','jobs_cancel.png')});
+ await cancel.click();await page.locator('[data-cancel-keep]').click();
+ assert.deepEqual(cancellations,[]);
+ checks.push('stopping a task from the list is asked first, and keeping it sends nothing');
+ await cancel.click();await page.locator('[data-cancel-confirm]').click();
+ await page.waitForTimeout(600);
+ await page.waitForFunction(()=>document.querySelector('#jobs-table-container .job-stage-note')?.textContent==='正在取消…');
+ assert.deepEqual(cancellations,['pf-7']);
+ assert.equal(await page.locator('[data-cancel-row="pf-7"]').count(),0);
+ assert.match(await page.textContent('#toast-container'),/正在停止任务「进行中」/);
+ await show({...live,status:'cancelled',cancelRequested:true});
+ assert.equal(await page.locator('.job-stage-note').count(),0);
+ assert.equal(await page.locator('[data-cancel-row="pf-7"]').count(),0);
+ checks.push('confirming the stop sends it once, the row reads 正在取消… until the engine stops, and a stopped task offers none');
+ // 14. A queued task is cancelled with its own wording.
+ await show({...live,status:'queued',cancelRequested:false,createdAt:Date.now()-20000});
+ await page.locator('[data-cancel-row="pf-7"]').click();
+ assert.match(await page.locator('.job-cancel-confirm').textContent(),/^取消排队中的「进行中」？取消任务保留$/);
+ await page.locator('[data-cancel-confirm]').click();
+ await page.waitForFunction(()=>document.querySelector('#jobs-table-container .job-stage-note')?.textContent==='正在取消…');
+ assert.deepEqual(cancellations,['pf-7','pf-7']);
+ assert.match(await page.textContent('#toast-container'),/已取消排队中的任务「进行中」/);
+ checks.push('a queued task is cancelled from its row with wording for the queue');
+ // 15. The selection bar stops the selected tasks that are still active, after one
+ // question for the whole batch; finished tasks in the selection are left alone.
+ await show({...live,startedAt:Date.now()-65000,cancelRequested:false,status:'running'});
+ await show({...live,id:'pf-8',name:'等待中',status:'queued',cancelRequested:false,createdAt:Date.now()-30000});
+ await show({...live,id:'pf-9',name:'停不下来',status:'running',cancelRequested:false,startedAt:Date.now()-1000});
+ await page.locator('[data-select-job="pf-1"]').check();
+ assert.equal(await page.locator('[data-bulk-cancel]').count(),0,'finished tasks alone offer no stop');
+ await page.locator('[data-select-job="pf-7"]').check();await page.locator('[data-select-job="pf-8"]').check();
+ await page.locator('[data-select-job="pf-7"]').focus();
+ assert.equal(await page.locator('[data-bulk-cancel]').count(),1);
+ await page.locator('[data-bulk-cancel]').click();
+ const bulk=page.locator('.jobs-bulk .job-cancel-confirm');
+ assert.match(await bulk.textContent(),/^停止所选的 2 个任务（1 个正在运行，1 个还在排队）？正在进行的计算不会保留，之后可以重新运行。停止任务保留$/);
+ assert.equal(await page.evaluate(()=>document.activeElement?.hasAttribute('data-delete-keep')),true);
+ await page.waitForTimeout(200);await page.locator('.jobs-bulk').screenshot({path:path.join(projectRoot,'artifacts','jobs_bulk_cancel.png')});
+ await page.locator('.jobs-bulk [data-delete-keep]').click();
+ assert.deepEqual(cancellations,['pf-7','pf-7']);
+ assert.equal(await page.locator('[data-select-job="pf-7"]').isChecked(),true,'keeping the tasks keeps the selection');
+ await page.locator('[data-bulk-cancel]').click();await page.locator('[data-bulk-cancel-confirm]').click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#jobs-table-container .job-stage-note')].filter(el=>el.textContent==='正在取消…').length===2);
+ assert.equal(await page.locator('#jobs-table-container .job-stage-note').count(),3,'a running task that was not selected keeps its stage note');
+ assert.deepEqual(cancellations,['pf-7','pf-7','pf-7','pf-8']);
+ assert.equal(await page.locator('[data-select-job="pf-7"]').isChecked(),true);
+ assert.equal(await page.locator('[data-bulk-cancel]').count(),0,'nothing left to stop');
+ assert.match(await page.textContent('#toast-container'),/已请求停止 2 个任务/);
+ checks.push('the selection bar stops the selected running and queued tasks after one question and leaves finished ones alone');
+ // 16. A task the service cannot stop is reported and does not hold back the others.
+ await page.locator('[data-select-job="pf-9"]').check();
+ await page.locator('[data-bulk-cancel]').click();await page.locator('[data-bulk-cancel-confirm]').click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('#toast-container .toast')].some(el=>el.textContent.includes('未能停止')));
+ assert.deepEqual(cancellations.slice(4),['pf-9']);
+ assert.equal(await page.locator('[data-bulk-cancel]').count(),1,'the task that could not be stopped can be tried again');
+ assert.match(await page.textContent('#toast-container .toast.error'),/有 1 个任务未能停止/);
+ checks.push('a task the service cannot stop is reported on its own and can be tried again');
  assert.deepEqual(errors,[]);
  console.log(checks.map((check,index)=>`ok ${index+1} - ${check}`).join("\n"));
 }catch(error){console.error(checks.map((check,index)=>`ok ${index+1} - ${check}`).join('\n'));console.error(error);process.exitCode=1;}
